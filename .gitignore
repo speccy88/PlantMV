@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*credential*
+*piwebapi*.yaml
+
+# Plant data and generated projects
+/data/
+/projects/
+/outputs/
+/reports/
+*.parquet
+*.duckdb
+*.db
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

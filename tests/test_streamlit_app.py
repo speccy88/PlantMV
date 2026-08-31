@@ -1,0 +1,365 @@
+from __future__ import annotations
+
+import hashlib
+from datetime import time
+from io import BytesIO
+from pathlib import Path
+
+import pandas as pd
+from streamlit.testing.v1 import AppTest
+
+from plant_energy_modeler.config import (
+    CsvOptions,
+    Frequency,
+    ProcessAggregation,
+    QualityPolicy,
+    TargetConfig,
+    TimeConfig,
+)
+from plant_energy_modeler.workbench import (
+    build_preparation_recipe,
+    discover_project,
+    run_features_and_filters,
+    run_sanitized_walkthrough,
+    save_project_recipe,
+    save_source_snapshot,
+)
+
+
+def _app() -> Path:
+    return Path(__file__).parents[1] / "app.py"
+
+
+def _column_key(prefix: str, column: str) -> str:
+    digest = hashlib.sha256(column.encode("utf-8")).hexdigest()[:12]
+    return f"{prefix}_{digest}"
+
+
+def _nondefault_project(
+    root: Path,
+    name: str = "projet-non-defaut",
+    *,
+    duplicate_policy: str = "keep_last",
+    duplicate_aggregation: str | None = None,
+) -> Path:
+    source = save_source_snapshot(
+        root,
+        f"{name}.csv",
+        (
+            b"horodatage;energie;procede_b;procede_a\n"
+            b"2026-01-01T01:00:00Z;4,0;10,0;2,0\n"
+            b"2026-01-01T02:00:00Z;5,0;12,0;3,0\n"
+            b"2026-01-01T03:00:00Z;6,0;14,0;4,0\n"
+        ),
+    )
+    recipe = build_preparation_recipe(
+        project_name=name,
+        description="Configuration non standard sauvegardée",
+        source_path=source,
+        sheet=None,
+        csv_options=CsvOptions(delimiter=";", decimal=",", encoding="utf-8"),
+        timestamp_column="horodatage",
+        target_column="energie",
+        process_aggregations=[
+            ProcessAggregation(column="procede_b", operation="max", unit_label="t/h"),
+            ProcessAggregation(column="procede_a", operation="sum", unit_label="kg"),
+        ],
+        time=TimeConfig(
+            source_timezone="America/Vancouver",
+            plant_timezone="America/Vancouver",
+            plant_day_start=time(6, 30),
+            ambiguous_time_policy="second",
+            nonexistent_time_policy="shift_backward",
+        ),
+        target=TargetConfig(
+            quantity_kind="interval_energy",
+            timestamp_role="interval_end",
+            source_unit="kWh",
+            nominal_interval_minutes=30,
+            last_interval_policy="exclude",
+        ),
+        frequency=Frequency.HOURLY,
+        completeness_threshold=0.8,
+        quality=QualityPolicy(
+            duplicate_policy=duplicate_policy,
+            duplicate_aggregation=duplicate_aggregation,
+            negative_energy_policy="error",
+            maximum_gap_minutes=45,
+            drop_incomplete_periods=True,
+        ),
+    )
+    save_project_recipe(root, recipe)
+    return source
+
+
+def _xlsx_project(root: Path) -> None:
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        pd.DataFrame({"ignorer": [1]}).to_excel(writer, sheet_name="Premiere", index=False)
+        pd.DataFrame(
+            {
+                "horodatage": ["2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z"],
+                "puissance": [4.0, 5.0],
+                "production": [10.0, 12.0],
+            }
+        ).to_excel(writer, sheet_name="Deuxieme", index=False)
+    source = save_source_snapshot(root, "source.xlsx", output.getvalue())
+    recipe = build_preparation_recipe(
+        project_name="projet-xlsx",
+        description=None,
+        source_path=source,
+        sheet="Deuxieme",
+        csv_options=None,
+        timestamp_column="horodatage",
+        target_column="puissance",
+        process_aggregations=[
+            ProcessAggregation(column="production", operation="mean", unit_label="t/h")
+        ],
+        time=TimeConfig(source_timezone="UTC", plant_timezone="America/Toronto"),
+        target=TargetConfig(
+            quantity_kind="interval_average_power",
+            timestamp_role="interval_start",
+            source_unit="MW",
+            nominal_interval_minutes=60,
+            last_interval_policy="use_nominal_if_configured",
+        ),
+        frequency=Frequency.HOURLY,
+        completeness_threshold=0.95,
+        quality=QualityPolicy(maximum_gap_minutes=120),
+    )
+    save_project_recipe(root, recipe)
+
+
+def test_app_accepts_uploaded_csv_and_preserves_inputs(tmp_path: Path, monkeypatch) -> None:
+    project = tmp_path / "upload-project"
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+
+    app.file_uploader(key="source_upload").upload(
+        "small.csv",
+        (b"timestamp,target,process\n2026-01-01T00:00:00Z,4,1\n2026-01-01T01:00:00Z,5,2\n"),
+        "text/csv",
+    ).run()
+    app.button(key="save_source_button").click().run()
+
+    assert len(app.exception) == 0
+    assert app.text_input(key="project_path_input").value == str(project)
+    assert app.selectbox(key="timestamp_column").value in {"timestamp", "target", "process"}
+    assert len(app.dataframe) >= 1
+    assert list((project / "source").glob("*.csv"))
+
+
+def test_sanitized_app_workflow_renders_all_workspaces_and_reopens(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project = tmp_path / "sample-project"
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+    app = AppTest.from_file(str(_app()), default_timeout=45).run()
+
+    app.button(key="sample_workflow_button").click().run(timeout=45)
+    assert len(app.exception) == 0
+    assert [item.value for item in app.title] == ["Résultats et export"]
+    assert len(app.dataframe) >= 10
+    assert len(app.get("download_button")) == 2
+    assert any("Hydro-Québec method review required" in item.value for item in app.warning)
+
+    for workspace, expected_title in (
+        ("1 · Données et préparation", "Données et préparation"),
+        ("2 · Modèles", "Modèles OLS et PLS"),
+        ("3 · Résultats et export", "Résultats et export"),
+    ):
+        app.radio(key="workspace_radio").set_value(workspace).run(timeout=45)
+        assert len(app.exception) == 0
+        assert [item.value for item in app.title] == [expected_title]
+        if workspace == "1 · Données et préparation":
+            markdown = [item.value for item in app.markdown]
+            assert any("Revue distincte des drapeaux persistés" in item for item in markdown)
+            assert any("Lignes repérées" in item for item in markdown)
+            assert "target_energy_mwh" not in app.selectbox(key="new_feature_input_1").options
+            assert "target_energy_mwh" in app.selectbox(key="new_flag_column").options
+
+    reopened = AppTest.from_file(str(_app()), default_timeout=45).run()
+    reopened.radio(key="workspace_radio").set_value("3 · Résultats et export").run(timeout=45)
+    assert len(reopened.exception) == 0
+    assert len(reopened.get("download_button")) == 2
+    assert any("Candidat exemple assaini" in item.value for item in reopened.caption)
+
+
+def test_reopen_hydrates_every_nondefault_preparation_setting(tmp_path: Path, monkeypatch) -> None:
+    project = tmp_path / "nondefault-project"
+    _nondefault_project(project)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+
+    assert len(app.exception) == 0
+    assert app.text_input(key="csv_delimiter").value == ";"
+    assert app.selectbox(key="csv_decimal").value == ","
+    assert app.text_input(key="csv_encoding").value == "utf-8"
+    assert app.number_input(key="csv_header_row").value == 0
+    assert app.selectbox(key="timestamp_column").value == "horodatage"
+    assert app.selectbox(key="target_column").value == "energie"
+    assert app.multiselect(key="process_columns").value == ["procede_b", "procede_a"]
+    assert app.selectbox(key=_column_key("process_operation", "procede_b")).value == "max"
+    assert app.text_input(key=_column_key("process_unit", "procede_b")).value == "t/h"
+    assert app.selectbox(key=_column_key("process_operation", "procede_a")).value == "sum"
+    assert app.text_input(key=_column_key("process_unit", "procede_a")).value == "kg"
+    assert app.selectbox(key="quantity_kind").value == "Énergie déjà intégrée par intervalle"
+    assert app.selectbox(key="timestamp_role").value == "interval_end"
+    assert app.selectbox(key="source_unit").value == "kWh"
+    assert app.text_input(key="source_timezone").value == "America/Vancouver"
+    assert app.text_input(key="plant_timezone").value == "America/Vancouver"
+    assert app.time_input(key="plant_day_start").value == time(6, 30)
+    assert app.selectbox(key="prepared_frequency").value == "Horaire"
+    assert app.selectbox(key="ambiguous_time_policy").value == "second"
+    assert app.selectbox(key="nonexistent_time_policy").value == "shift_backward"
+    assert app.slider(key="completeness_threshold").value == 0.8
+    assert app.checkbox(key="use_nominal_interval").value is True
+    assert app.number_input(key="nominal_interval_minutes").value == 30
+    assert app.checkbox(key="use_maximum_gap").value is True
+    assert app.number_input(key="maximum_gap_minutes").value == 45
+    assert app.selectbox(key="duplicate_policy").value == "keep_last"
+    assert app.selectbox(key="negative_energy_policy").value == "error"
+    assert app.selectbox(key="last_interval_policy").value == "exclude"
+    assert app.checkbox(key="drop_incomplete_periods").value is True
+    assert app.text_input(key="project_name").value == "projet-non-defaut"
+
+    app.text_area(key="project_description").set_value(
+        "Configuration non standard sauvegardée puis modifiée"
+    ).run()
+    app.button(key="run_preparation_button").click().run(timeout=45)
+
+    assert len(app.exception) == 0
+    reopened_recipe = discover_project(project).preparation_recipe
+    assert reopened_recipe is not None
+    assert reopened_recipe.description == "Configuration non standard sauvegardée puis modifiée"
+    assert reopened_recipe.target.quantity_kind.value == "interval_energy"
+    assert reopened_recipe.target.timestamp_role.value == "interval_end"
+    assert reopened_recipe.target.source_unit.value == "kWh"
+    assert reopened_recipe.time.plant_timezone == "America/Vancouver"
+    assert reopened_recipe.time.plant_day_start == time(6, 30)
+    assert reopened_recipe.aggregation.frequency == Frequency.HOURLY
+    assert reopened_recipe.aggregation.completeness_threshold == 0.8
+    assert reopened_recipe.quality.duplicate_policy.value == "keep_last"
+    assert reopened_recipe.quality.negative_energy_policy.value == "error"
+    assert reopened_recipe.quality.drop_incomplete_periods is True
+
+
+def test_reopen_hydrates_saved_xlsx_sheet_before_mapping(tmp_path: Path, monkeypatch) -> None:
+    project = tmp_path / "xlsx-project"
+    _xlsx_project(project)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+
+    assert len(app.exception) == 0
+    assert app.selectbox(key="source_sheet").value == "Deuxieme"
+    assert app.selectbox(key="timestamp_column").value == "horodatage"
+    assert app.selectbox(key="target_column").value == "puissance"
+    assert app.multiselect(key="process_columns").value == ["production"]
+
+
+def test_malformed_startup_project_is_preserved_with_recovery_guidance(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project = tmp_path / "malformed-project"
+    project.mkdir()
+    project_file = project / "project.json"
+    original = b'{"schema_version": "0.1", broken'
+    project_file.write_bytes(original)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+
+    assert len(app.exception) == 0
+    assert app.text_input(key="project_path_input").value == str(project)
+    assert any(str(project_file) in item.value for item in app.error)
+    assert any(
+        "Réparez project.json ou choisissez un autre dossier" in item.value for item in app.error
+    )
+    assert project_file.read_bytes() == original
+
+
+def test_project_switch_clears_source_preparation_and_model_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project_a = tmp_path / "project-a"
+    project_b = tmp_path / "project-b"
+    run_sanitized_walkthrough(project_a)
+    source_b = _nondefault_project(
+        project_b,
+        "projet-b-isole",
+        duplicate_policy="aggregate",
+        duplicate_aggregation="max",
+    )
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project_a))
+    app = AppTest.from_file(str(_app()), default_timeout=45).run()
+    app.radio(key="workspace_radio").set_value("2 · Modèles").run(timeout=45)
+    assert len(app.exception) == 0
+    assert app.multiselect(key="model_terms").value
+
+    app.text_input(key="project_path_input").set_value(str(project_b)).run()
+    app.button(key="open_project_button").click().run(timeout=45)
+
+    assert len(app.exception) == 0
+    assert [item.value for item in app.title] == ["Données et préparation"]
+    assert not any(item.key == "model_terms" for item in app.get("multiselect"))
+    assert app.selectbox(key="quantity_kind").value == "Énergie déjà intégrée par intervalle"
+    assert app.selectbox(key=_column_key("process_operation", "procede_b")).value == "max"
+    assert app.selectbox(key="duplicate_policy").value == "aggregate"
+    assert app.selectbox(key="duplicate_aggregation").value == "max"
+    assert any(str(source_b) in item.value for item in app.caption)
+    assert not any(str(project_a / "source") in item.value for item in app.caption)
+
+
+def test_real_fit_button_saves_and_navigates_without_session_state_error(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project = tmp_path / "fit-through-ui"
+    run_sanitized_walkthrough(project)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+    app = AppTest.from_file(str(_app()), default_timeout=45).run()
+    app.radio(key="workspace_radio").set_value("2 · Modèles").run(timeout=45)
+    app.text_input(key="candidate_name").set_value("Candidat ajusté par l'interface").run()
+
+    app.button(key="fit_models_button").click().run(timeout=45)
+
+    assert len(app.exception) == 0
+    assert [item.value for item in app.title] == ["Résultats et export"]
+    assert len(discover_project(project).history) == 4
+    assert len(app.get("download_button")) == 2
+
+
+def test_results_show_recovery_message_for_missing_candidate_artifact(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project = tmp_path / "damaged-candidate"
+    walkthrough = run_sanitized_walkthrough(project)
+    (walkthrough.candidate.directory / "pls_terms.parquet").unlink()
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+    app = AppTest.from_file(str(_app()), default_timeout=45).run()
+
+    app.radio(key="workspace_radio").set_value("3 · Résultats et export").run(timeout=45)
+
+    assert len(app.exception) == 0
+    assert any("artefact sauvegardé est absent" in item.value for item in app.error)
+    assert any("aucun réajustement automatique" in item.value for item in app.error)
+
+
+def test_flag_exclusion_requires_persisted_review_and_date_end_includes_last_period(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project = tmp_path / "flag-review-gate"
+    walkthrough = run_sanitized_walkthrough(project)
+    run_features_and_filters(project, [], [], [])
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+    app = AppTest.from_file(str(_app()), default_timeout=45).run()
+
+    app.selectbox(key="new_filter_operation").set_value("Exclure un drapeau revu").run()
+    assert len(app.exception) == 0
+    assert app.button(key="add_filter_button").disabled is True
+    assert any("Exécutez d'abord la recette de drapeau" in item.value for item in app.warning)
+
+    app.selectbox(key="new_filter_operation").set_value("Plage de dates").run()
+    final_end = pd.Timestamp(walkthrough.preparation.prepared["period_end_utc"].iloc[-1])
+    assert app.selectbox(key="new_filter_end").options[-1] == final_end.isoformat()

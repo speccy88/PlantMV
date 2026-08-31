@@ -1,0 +1,198 @@
+# Plant Energy Modeler — Progressive Spec Kit Package
+
+This repository specifies a local Python application for building and comparing industrial energy baseline models from plant process data.
+
+The immediate objective is practical:
+
+> Load a real mill dataset, prepare hourly or daily energy data, build credible OLS and PLS candidates, compare them on the same observations, and save the work.
+
+The project is intentionally **production-shaped but not production-complete**. Its numerical core is kept separate from the prototype interface so that it can be hardened later without forcing a rewrite.
+
+## Current implementation status
+
+**P0 version 0.1.0 is implemented through Feature 004.** The repository contains the tested
+preparation, structured-feature/filter, and paired OLS/PLS core plus a French-first Streamlit
+workbench. The interface saves inspectable JSON/Parquet projects, keeps an append-only named-run
+history, compares candidates from saved artifacts without refitting, and exports self-contained HTML
+and XLSX reports.
+
+Install and verify the current environment:
+
+Prerequisites: Python 3.12 and the `uv` package/project manager.
+
+```bash
+uv sync --extra dev
+uv run pytest -q
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy
+```
+
+For a non-development installation of the interface, use `uv sync --extra ui`.
+
+Start the local workbench:
+
+```bash
+uv run streamlit run app.py
+```
+
+For the shortest complete demonstration, enter a new ignored project directory in the sidebar and
+choose **Exécuter l’exemple assaini**. The application creates synthetic data spanning the Toronto
+spring DST transition, applies documented Feature 002 recipes, fits OLS and PLS on identical rows,
+and opens the saved result. See `docs/PROTOTYPE_WALKTHROUGH.md` for the full walkthrough.
+
+Run the sanitized 4 MW × 1 hour example:
+
+```bash
+uv run python -m plant_energy_modeler.cli prepare \
+  --config examples/preparation.example.json \
+  --output projects/example/prepared
+```
+
+Expected terminal result:
+
+```text
+Prepared 1 hourly period(s).
+Energy: 4 MWh; incomplete: 0; warnings: 0.
+```
+
+The output directory contains `prepared_data.parquet`, `quality_summary.json`, and
+`preparation_manifest.json`. The manifest can be used as `--config` to reproduce the preparation
+while the fingerprinted source remains available and unchanged.
+
+Run the Feature 002 example after the preparation example has created its Parquet file:
+
+```bash
+uv run python - <<'PY'
+from pathlib import Path
+
+from plant_energy_modeler.project import run_feature_pipeline
+from plant_energy_modeler.recipes import load_feature_recipe, load_filter_recipe
+
+features = load_feature_recipe(Path("examples/features.example.json"))
+filters = load_filter_recipe(Path("examples/filters.example.json"))
+run = run_feature_pipeline(features, filters, Path("projects/example/features"))
+print(f"Included {int(run.included_rows['included'].sum())} of {len(run.included_rows)} rows")
+PY
+```
+
+This writes exactly `feature_recipe.json`, `filter_recipe.json`, `prepared_features.parquet`, and
+`included_rows.parquet`. Feature formulas are closed structured recipes—add, subtract, multiply,
+divide, fixed lag, and trailing rolling mean—not arbitrary Python expressions. IQR and sample-SD
+flags are previews until a separate, reasoned exclusion filter is activated.
+
+Run Feature 003 against a model-ready Feature 002 output by saving a recipe like
+`examples/model.example.json`, replacing its paths, columns, and split cutoff with the intended
+project values, then running:
+
+```bash
+uv run python - <<'PY'
+from pathlib import Path
+
+from plant_energy_modeler.model_config import load_model_recipe
+from plant_energy_modeler.project import run_model_pipeline
+
+recipe = load_model_recipe(Path("examples/model.example.json"))
+run = run_model_pipeline(recipe, Path("projects/model-ready/model-run"))
+for row in run.comparison:
+    print(row.method, row.period, row.rmse_prediction, row.cv_rmse_prediction_pct)
+PY
+```
+
+The recipe defaults to at most five model terms, requires a later chronological validation period,
+and fits both methods on the same included and complete observations. It writes `model_run.json`, an
+auditable row mask, separate prediction/residual tables, and PLS term/score/component tables. A saved
+run is replayed with `replay_model_run(Path(".../model_run.json"))`: the upstream Feature 002
+recipes, audits, and UTC-keyed tables are reproduced first, then the refit manifest and all six
+Parquet artifacts are checked against the saved run before any replay output is written.
+
+## The stop point that matters
+
+**WORKING PROTOTYPE COMPLETE AFTER FEATURE 004**
+
+Features 001–004 form milestone **P0 — Working Prototype**. Version 0.1.0 has reached that stop gate;
+development now stops unless Fred explicitly authorizes a later feature after real prototype use.
+
+| Step | Milestone | Feature | Outcome |
+| ---: | --- | --- | --- |
+| 001 | P0 | Data and energy foundation | Import data and correctly create hourly/daily energy tables |
+| 002 | P0 | Features and filtering | Create simple process features and auditable row filters |
+| 003 | P0 | OLS and PLS modeling | Fit and fairly compare both linear methods |
+| 004 | P0 | Streamlit workbench | Use the complete workflow through a local GUI |
+| 005 | P1 | Reproducible model runs | Freeze runs, hash inputs, and migrate project schemas |
+| 006 | P1 | M&V savings application | Apply a baseline, calculate savings, CUSUM, and FSU |
+| 007 | P1 | Advanced exploration and validation | Add PCA/PLS exploration and stronger time validation |
+| 008 | P1 | PI Web API integration | Retrieve and cache historian data directly |
+| 009 | P2 | Reliability and test hardening | Expand testing, recovery, logging, and performance work |
+| 010 | P2 | Product packaging and professional UX | Package and release a professional product if justified |
+
+Features 005–010 are optional future briefs, not commitments.
+
+## OLS and PLS decision
+
+OLS and PLS are both first-class linear modeling options.
+
+Direct stakeholder guidance from Jeffrey Byrns, ing., CEM, CMVP, Hydro-Québec, is that the choice depends on the variables and their multicollinearity, and that PLS is often more robust with industrial variables. This guidance supports implementing both methods and comparing them fairly. It is **not** treated as a published Hydro-Québec rule or as formal approval of a particular PLS significance test.
+
+The application therefore:
+
+- calculates conventional coefficient inference for OLS;
+- calculates PLS coefficients, latent-component information, VIP, and prediction metrics;
+- does not fabricate OLS-style t-statistics or p-values for PLS;
+- records formal Hydro-Québec treatment of PLS significance as an open decision.
+
+See `docs/stakeholder-guidance.md` and `docs/statistical-contract.md`.
+
+## Prototype architecture
+
+```text
+Streamlit prototype UI
+          ↓
+Small application functions
+          ↓
+Reusable Python modeling core
+          ↓
+JSON project configuration + Parquet data
+```
+
+The modeling core must not import Streamlit. The same core can later support PySide6, notebooks, a CLI, or an API.
+
+## How to use this package
+
+1. Read `.specify/memory/constitution.md`.
+2. Read `docs/ROADMAP.md` and `docs/PROTOTYPE_DEFINITION_OF_DONE.md`.
+3. Inspect the accepted handoffs for Features 001 through 004.
+4. Continue in numerical order; plan and verify each active feature before the next.
+5. Continue only through Feature 004 for P0.
+6. Stop and use the prototype on real M&V work.
+
+A copy-paste implementation sequence is in `docs/IMPLEMENTATION_SEQUENCE.md`.
+
+## Specification status
+
+- Features 001 through 004 have implementation artifacts, accepted checklists, and handoffs.
+- Feature 004 supplies the local no-code workbench, project history, saved-candidate views, and both
+  report formats required by the P0 Definition of Done.
+- Features 005–010 are short future briefs only.
+
+## Package contents
+
+- `.specify/memory/constitution.md` — governing principles and scope gates
+- `docs/PRODUCT_VISION.md` — product purpose and long-term direction
+- `docs/ROADMAP.md` — numbered milestones and authorization gates
+- `docs/PROTOTYPE_DEFINITION_OF_DONE.md` — exact P0 stop criteria
+- `docs/ARCHITECTURE_GUARDRAILS.md` — rules that preserve a professional path without overengineering
+- `docs/IMPLEMENTATION_SEQUENCE.md` — prompts for implementing Steps 001–004
+- `docs/SPEC_KIT_USAGE.md` — repository initialization and active-feature workflow
+- `docs/statistical-contract.md` — OLS/PLS and Hydro-Québec statistical policy
+- `docs/OPEN_DECISIONS.md` — unresolved engineering and Hydro-Québec questions
+- `specs/001-*` through `specs/010-*` — sequential feature definitions
+- `schemas/project-v0.1.schema.json` — readable prototype project schema
+- `CHANGELOG_REVISION.md` — changes from the original all-in-one package
+- `REVIEW_SUMMARY.md` — package consistency and remaining limitations
+
+## Explicit prototype exclusions
+
+P0 does not include direct PI Web API connectivity, automated model searches, interactive PCA, rolling-origin validation, bootstrap PLS inference, CUSUM/FSU savings application, a database, authentication, an installer, or enterprise audit infrastructure.
+
+Those capabilities remain possible later because the core, configuration, and data pipeline are separated cleanly from the UI.

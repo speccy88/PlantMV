@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "plant-energy-modeler"
+version = "0.1.0"
+description = "Local workbench for defensible industrial OLS and PLS energy models"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+authors = [{ name = "PlantMV contributors" }]
+dependencies = [
+  "numpy>=2.0,<3",
+  "openpyxl>=3.1,<4",
+  "pandas>=2.2,<3",
+  "pyarrow>=17,<22",
+  "pydantic>=2.9,<3",
+  "scikit-learn>=1.6,<2",
+  "statsmodels>=0.14.4,<1",
+  "tzdata>=2025.2",
+]
+
+[project.optional-dependencies]
+ui = [
+  "streamlit>=1.56,<2",
+]
+dev = [
+  "hypothesis>=6.120,<7",
+  "mypy>=1.13,<2",
+  "pytest>=8.3,<9",
+  "pytest-cov>=6,<8",
+  "ruff>=0.8,<1",
+  "streamlit>=1.56,<2",
+]
+
+[project.scripts]
+plant-energy-modeler = "plant_energy_modeler.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/plant_energy_modeler"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-config --strict-markers"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["plant_energy_modeler"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["openpyxl.*", "pandas.*", "pyarrow.*", "sklearn.*", "statsmodels.*"]
+ignore_missing_imports = true

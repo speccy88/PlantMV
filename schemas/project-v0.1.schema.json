@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/plant-energy-modeler/project-v0.1.schema.json",
+  "title": "Plant Energy Modeler Project v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_name",
+    "created_at",
+    "data",
+    "time",
+    "target",
+    "aggregation"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "application_version": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "format",
+        "timestamp_column",
+        "target_column"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "format": {
+          "enum": [
+            "csv",
+            "xlsx",
+            "parquet"
+          ]
+        },
+        "sheet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timestamp_column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_column": {
+          "type": "string",
+          "minLength": 1
+        },
+        "process_columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "csv_options": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "delimiter": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "encoding": {
+              "type": "string"
+            },
+            "decimal": {
+              "enum": [
+                ".",
+                ","
+              ]
+            },
+            "header_row": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plant_timezone",
+        "plant_day_start",
+        "ambiguous_time_policy",
+        "nonexistent_time_policy"
+      ],
+      "properties": {
+        "source_timezone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plant_timezone": {
+          "type": "string",
+          "default": "America/Toronto"
+        },
+        "plant_day_start": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "default": "00:00"
+        },
+        "ambiguous_time_policy": {
+          "enum": [
+            "raise",
+            "infer",
+            "first",
+            "second",
+            "nat"
+          ]
+        },
+        "nonexistent_time_policy": {
+          "enum": [
+            "raise",
+            "shift_forward",
+            "shift_backward",
+            "nat"
+          ]
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quantity_kind",
+        "timestamp_role",
+        "source_unit",
+        "last_interval_policy"
+      ],
+      "properties": {
+        "quantity_kind": {
+          "enum": [
+            "interval_average_power",
+            "instantaneous_power",
+            "interval_energy"
+          ]
+        },
+        "source_unit": {
+          "enum": [
+            "MW",
+            "kW",
+            "MWh",
+            "kWh"
+          ]
+        },
+        "interval_end_column": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nominal_interval_minutes": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "last_interval_policy": {
+          "enum": [
+            "exclude",
+            "use_explicit_end",
+            "use_nominal_if_configured"
+          ]
+        },
+        "timestamp_role": {
+          "enum": [
+            "sample_time",
+            "interval_start",
+            "interval_end"
+          ]
+        }
+      }
+    },
+    "aggregation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frequency",
+        "completeness_threshold",
+        "process_aggregations"
+      ],
+      "properties": {
+        "frequency": {
+          "enum": [
+            "hourly",
+            "daily"
+          ]
+        },
+        "completeness_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "process_aggregations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "column",
+              "operation"
+            ],
+            "properties": {
+              "column": {
+                "type": "string",
+                "minLength": 1
+              },
+              "operation": {
+                "enum": [
+                  "time_weighted_mean",
+                  "mean",
+                  "sum",
+                  "min",
+                  "max",
+                  "first",
+                  "last"
+                ]
+              },
+              "unit_label": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "duplicate_policy": {
+          "enum": [
+            "error",
+            "keep_first",
+            "keep_last",
+            "aggregate"
+          ]
+        },
+        "duplicate_aggregation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "mean",
+            "sum",
+            "min",
+            "max",
+            null
+          ]
+        },
+        "maximum_gap_minutes": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "negative_energy_policy": {
+          "enum": [
+            "flag",
+            "error"
+          ]
+        },
+        "drop_incomplete_periods": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}
