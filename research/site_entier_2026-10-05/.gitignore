@@ -1,0 +1,12 @@
+# Les observations et les sorties de calcul restent locales.
+/private/
+/.venv/
+*.zip
+*.xlsx
+*.xls
+*.pdf
+*.html
+*.csv
+*.png
+*.log
+__pycache__/

@@ -1,0 +1,5 @@
+# Les empreintes de l'instantané portent sur les octets, y compris les fins de ligne.
+snapshot/** -text whitespace=cr-at-eol
+requirements.txt -text whitespace=cr-at-eol
+reproduce.py -text whitespace=cr-at-eol
+snapshot_manifest.json -text whitespace=cr-at-eol

@@ -8,6 +8,13 @@ The immediate objective is practical:
 
 The project is intentionally **production-shaped but not production-complete**. Its numerical core is kept separate from the prototype interface so that it can be hardened later without forcing a rewrite.
 
+## Site-wide research handoff — 2026-10-05
+
+The [French research dossier](research/site_entier_2026-10-05/README.md) preserves the
+site-wide 2025 baseline study, executable scripts, findings, limitations, and replay
+checks. It is independent of the application. Plant observations remain in a separate
+private archive; the dossier explains how to import and verify it locally.
+
 ## Current implementation status
 
 **P0 version 0.1.0 is implemented through Feature 004.** The repository contains the tested

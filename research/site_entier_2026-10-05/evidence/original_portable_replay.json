@@ -1,0 +1,15 @@
+{
+  "exit_code": 0,
+  "extraction": "nouveau dossier; chemins vérifiés",
+  "source_PI_connection": false,
+  "results": {
+    "finalistes_metrics.csv": "PASS (tolérance absolue1e-9,relative1e-10)",
+    "finalistes_comparaison_commune.csv": "PASS (tolérance absolue1e-9,relative1e-10)",
+    "predictions_finalistes.csv": "PASS (tolérance absolue1e-9,relative1e-10)",
+    "classement_essais.csv": "PASS (tolérance absolue1e-9,relative1e-10)",
+    "table_depuis_sources_portables": "PASS"
+  },
+  "sources_portables_inchangees": true,
+  "qa_pass": 19,
+  "qa_fail": 0
+}
