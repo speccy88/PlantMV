@@ -232,17 +232,46 @@ différente ou une variable manquante sur cette ligne.
 
 ## Prétraitement et comparaison des données
 
-1. Dans **Étapes de prétraitement**, choisissez **Rognage de la sélection** après avoir sélectionné
-   les observations dans un graphique. Indiquez le motif. L’étape retire les lignes sélectionnées
-   de la vue préparée. Le fichier importé est conservé.
-2. Ajoutez **Bornes fixes** sur une variable. L’exercice BLRB utilise `AIC_oxygene` entre 0,8 et
-   1,2, bornes incluses. Le journal indique combien de lignes chaque étape conserve.
-3. Ajoutez **Lissage EWMA** et indiquez la variable et son horodatage. L’exercice utilise une
-   fenêtre de 120 observations et un poids de 0,01. PlantMV initialise le lissage à la mesure
-   la plus ancienne dans chaque fenêtre et le redémarre après une valeur manquante.
-4. Basculez entre **Brutes** et **Préparées** pour examiner l’effet des étapes dans les graphiques
-   ou l’ACP. Dans **Synthèse**, enregistrez un commentaire et comparez les matrices de Pearson
-   côte à côte. Les infobulles indiquent le nombre de paires valides de chaque corrélation.
+Les étapes de préparation appartiennent à l’analyse. Ses feuilles partagent les règles de rognage, tandis que chacune peut afficher un état différent des données. Choisissez **Préparées** pour rejouer, dans l’ordre enregistré, toutes les transformations et uniquement les rognages actifs. PlantMV recalcule les graphiques et l’ACP de la feuille sur les données ainsi obtenues. Les captures ci-dessous proviennent d’une analyse PlantMV de 144 relevés synthétiques. Son ACP à quatre variables compte 140 observations complètes avant rognage.
+
+#### Retirer les lignes d’une sélection ou d’un groupe
+
+1. Dans une série temporelle ou la projection des observations de l’ACP, choisissez le rectangle ou le lasso et entourez les points à examiner. Pour les garder comme groupe, ouvrez **Sélection et groupes**, saisissez son nom et cliquez sur **Enregistrer le groupe**. Notez le nombre d’observations.
+2. Dans la feuille des séries temporelles, ouvrez **Données, filtres et prétraitement**, puis **Étapes de prétraitement**. Dans **Opération**, choisissez **Rognage de la sélection** pour agir sur les points actuellement sélectionnés. Pour utiliser un groupe enregistré, choisissez **Rognage par groupe**, puis son nom dans **Groupes à rogner**. La règle mémorise les numéros de ligne source à sa création, y compris les membres du groupe masqués par un filtre d’affichage. Le groupe peut ensuite évoluer indépendamment.
+3. Sous **Traitement des observations**, choisissez **Retirer les lignes entières**. Vérifiez le nombre de lignes ciblées et le nombre encore présentes. Renseignez le **Motif du rognage** et cliquez sur **Ajouter le rognage**. Dans l’exemple, retirer les 26 lignes du groupe « Débit vapeur élevé » laisse 118 des 144 observations et ramène l’effectif de l’ACP de 140 à 114.
+
+![Rognage par groupe dans PlantMV avec le groupe Débit vapeur élevé, la cible en lignes entières et le motif.](images/rognage-groupe.png)
+
+#### Masquer des cellules et gérer les règles enregistrées
+
+1. Dans la série de `FIC_air1`, sélectionnez au rectangle les relevés à vérifier. Choisissez **Rognage de la sélection → Masquer les cellules de certaines variables**, puis indiquez les **Variables à masquer**. Dans l’exemple, le rectangle cible 17 observations et les variables choisies sont `FIC_air1` et `FIC_air3`. Entrez le motif et validez. Ces 17 lignes restent dans les données préparées avec leurs mesures sur les autres variables.
+![Sélection au rectangle sur le graphique et formulaire Rognage de la sélection avec ses variables, son motif et le bouton d’ajout.](images/rognage-selection.png)
+
+2. Chaque combinaison d’origine et de variable donne une règle distincte. Le tableau des étapes précise les **Observations retirées**, les **Valeurs masquées** et le motif. Le groupe vapeur correspond au premier rognage. Les deux variables masquées donnent les deuxième et troisième rognages, chacun portant sur 17 cellules des mêmes lignes. L’ACP sur les quatre variables compte alors 97 observations complètes parmi les 118 lignes préparées. Les 21 autres comprennent quatre relevés déjà incomplets au départ et les 17 relevés masqués sur les deux variables.
+3. Dans **Rognages enregistrés → Rognage à modifier**, repérez la règle par son étape, son état, son origine, sa cible et son motif. **Désactiver le rognage** conserve la règle à sa place en état **inactif**. **Réactiver le rognage** rétablit son effet. **Supprimer ce rognage** retire uniquement la règle choisie. Les étapes suivantes sont recalculées dans l’ordre. Dans l’exemple, désactiver le premier rognage fait passer l’ACP de 97 à 123 scores. Le réactiver ramène l’effectif à 97. Réafficher seulement les cellules de `FIC_air1` laisse 97 scores, car `FIC_air3` manque encore sur les mêmes 17 observations.
+
+![Rognages enregistrés dans PlantMV avec la règle choisie et les commandes pour la désactiver ou la supprimer.](images/rognage-regles.png)
+
+#### Choisir l’état utilisé par l’ACP
+
+Dans la feuille **ACP**, réglez **Données à afficher** selon la comparaison voulue.
+
+| Choix | Données utilisées |
+| --- | --- |
+| **Brutes** | La feuille source avant toute étape. |
+| **Étape intermédiaire** | Les opérations jusqu’à l’**Étape de préparation à analyser** incluse, dans leur ordre d’enregistrement. Les rognages inactifs sont ignorés. |
+| **Après le dernier rognage actif** | Les opérations jusqu’au dernier rognage actif, y compris les transformations qui le précèdent. Si toutes les règles sont désactivées, la feuille affiche les données brutes. |
+| **Préparées** | Toutes les transformations et uniquement les rognages actifs, dans l’ordre enregistré. Les graphiques et l’ACP sont recalculés sur ce résultat, y compris après un calcul ou un lissage placé en dernier. |
+
+![Choix du premier rognage intermédiaire, puis du dernier rognage actif avec 97 observations analysées par l’ACP.](images/rognage-etape-acp.png)
+
+Ouvrez **Opérations incluses dans cette feuille** pour lire l’état de chaque étape. **Appliquée** indique une opération exécutée. Elle peut retirer zéro ligne si un rognage précédent a déjà exclu toutes les observations ciblées. **Désactivée** indique une règle ignorée dans la partie sélectionnée et **Après l’étape choisie** une opération située au-delà de l’étape affichée. Les effectifs au-dessus du tableau distinguent les lignes source, les lignes après prétraitement et les lignes visibles après application des filtres communs.
+
+Dans l’exemple illustré, une quatrième étape calcule « Rapport vapeur sur air primaire » (`FIC_steam / FIC_air1`). **Après le dernier rognage actif** s’arrête à l’étape 3 et **Préparées** inclut aussi cette nouvelle variable.
+
+Pour étudier **les trois premiers rognages** quand une quatrième règle ou une transformation suit, sélectionnez **Étape intermédiaire**, puis l’étape correspondant au troisième rognage. Par exemple, une variable calculée entre les rognages 1 et 2 place le rognage 3 à l’étape 4. L’ACP utilise alors les données après l’étape 4. Le parcours **Formation EXPLORE dans PlantMV → Prétraitement de la chaudière** donne les effectifs à vérifier sur le classeur BLRB.
+
+Les **Filtres communs aux graphiques** règlent les observations visibles. Dans l’ACP simple, masquer un groupe à l’écran conserve les scores calculés. À l’inverse, un rognage actif de lignes ou de cellules peut modifier les observations complètes et les composantes de l’ACP. Dans **Synthèse**, **Brutes** affiche la matrice de Pearson de la source. Choisissez une étape pour comparer côte à côte la matrice brute et celle de cette étape. Les matrices utilisent les observations avant les filtres d’affichage et indiquent le nombre de paires valides pour chaque coefficient. Les autres graphiques de la feuille utilisent également l’étape choisie.
 
 ## Artefacts à conserver
 

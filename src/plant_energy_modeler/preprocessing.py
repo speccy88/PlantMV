@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated, Literal
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from pydantic import Field, model_validator
 
 from plant_energy_modeler.config import StrictModel
@@ -23,14 +25,20 @@ from plant_energy_modeler.exploration_transforms import (
 from plant_energy_modeler.timebase import display_timestamps
 
 
-class SelectionTrim(StrictModel):
+class TrimRule(StrictModel):
+    trim_id: str = Field(default_factory=lambda: uuid4().hex, pattern=r"^[0-9a-f]{32}$")
+    active: bool = True
+
+
+class SelectionTrim(TrimRule):
     kind: Literal["selection"] = "selection"
     rows: list[Annotated[int, Field(ge=0)]] = Field(min_length=1)
     variable: str | None = None
     reason: str = Field(min_length=1)
+    source_group: str | None = Field(default=None, min_length=1, max_length=80)
 
 
-class FixedLimits(StrictModel):
+class FixedLimits(TrimRule):
     kind: Literal["limits"] = "limits"
     variable: str
     values_only: bool = False
@@ -66,6 +74,16 @@ type PreprocessingStep = Annotated[
 ]
 
 
+def preparation_signature(steps: Sequence[PreprocessingStep]) -> tuple[str, ...]:
+    """Identify the applied recipe using the original representation stored by model snapshots."""
+
+    return tuple(
+        step.model_dump_json(exclude={"trim_id", "active", "source_group"})
+        for step in steps
+        if not isinstance(step, TrimRule) or step.active
+    )
+
+
 @dataclass(frozen=True)
 class PreparedObservations:
     frame: pd.DataFrame
@@ -95,6 +113,54 @@ def _smooth_window(values: pd.Series, window: int, alpha: float) -> pd.Series:
     return smoothed.where(values.notna())
 
 
+def _apply_trim(
+    data: pd.DataFrame,
+    rows: NDArray[np.intp],
+    keep: NDArray[np.bool_],
+    step: SelectionTrim | FixedLimits,
+) -> tuple[str, str, int]:
+    """Apply a rule to retained observations. Mask counts exclude already missing cells."""
+
+    if isinstance(step, SelectionTrim):
+        variable = step.variable
+        operation = "Rognage par groupe" if step.source_group else "Rognage par sélection"
+        if variable is not None:
+            operation += f" · valeurs de {variable}"
+        detail = step.reason
+        cells = variable is not None
+    else:
+        variable = step.variable
+        limits = []
+        if step.lower is not None:
+            limits.append(f"≥ {step.lower:g}")
+        if step.upper is not None:
+            limits.append(f"≤ {step.upper:g}")
+        operation = f"Bornes fixes · {variable}"
+        detail = f"{', '.join(limits)} · {step.reason}"
+        cells = step.values_only
+
+    if not step.active:
+        return operation, detail, 0
+    if isinstance(step, SelectionTrim):
+        affected = keep & np.isin(rows, step.rows)
+    else:
+        values = data[step.variable]
+        outside = np.zeros(len(data), dtype=bool)
+        if step.lower is not None:
+            outside |= values.lt(step.lower).fillna(False).to_numpy(dtype=bool)
+        if step.upper is not None:
+            outside |= values.gt(step.upper).fillna(False).to_numpy(dtype=bool)
+        affected = keep & outside
+
+    if cells and variable is not None:
+        column = data[variable]
+        count = int(column.iloc[affected].count())
+        data[variable] = column.astype(float).mask(affected)
+        return operation, f"{detail} · {count} valeurs masquées", count
+    keep &= ~affected
+    return operation, detail, 0
+
+
 def prepare_exploration(
     frame: pd.DataFrame, steps: Sequence[PreprocessingStep]
 ) -> PreparedObservations:
@@ -106,35 +172,9 @@ def prepare_exploration(
     audit = []
     for number, step in enumerate(steps, start=1):
         before = int(keep.sum())
-        if isinstance(step, SelectionTrim):
-            selected = keep & np.isin(rows, step.rows)
-            if step.variable is None:
-                keep &= ~selected
-                operation, detail = "Rognage par sélection", step.reason
-            else:
-                column = data[step.variable].astype(float)
-                count = int(column.iloc[selected].notna().sum())
-                data[step.variable] = column.mask(selected)
-                operation = f"Rognage de valeurs · {step.variable}"
-                detail = f"{step.reason} · {count} valeurs masquées"
-        elif isinstance(step, FixedLimits):
-            values = data[step.variable]
-            limits = []
-            outside = np.zeros(len(data), dtype=bool)
-            if step.lower is not None:
-                outside |= values.lt(step.lower).fillna(False).to_numpy(dtype=bool)
-                limits.append(f"≥ {step.lower:g}")
-            if step.upper is not None:
-                outside |= values.gt(step.upper).fillna(False).to_numpy(dtype=bool)
-                limits.append(f"≤ {step.upper:g}")
-            operation = f"Bornes fixes · {step.variable}"
-            detail = f"{', '.join(limits)} · {step.reason}"
-            if step.values_only:
-                mask = outside & keep
-                data[step.variable] = values.astype(float).mask(mask)
-                detail += f" · {int(mask.sum())} valeurs masquées"
-            else:
-                keep &= ~outside
+        masked = 0
+        if isinstance(step, SelectionTrim | FixedLimits):
+            operation, detail, masked = _apply_trim(data, rows, keep, step)
         elif isinstance(step, CalculatedMeasurement):
             add_calculation(data, step)
             operation, detail = f"Variable calculée · {step.name}", step.formula
@@ -161,13 +201,19 @@ def prepare_exploration(
             data[step.variable] = values
             operation = f"Lissage EWMA · {step.variable}"
             detail = f"Fenêtre de {step.window} observations, poids {step.alpha:g}"
+        after = int(keep.sum())
         audit.append(
             {
                 "Étape": number,
                 "Opération": operation,
+                "Actif": step.active if isinstance(step, TrimRule) else True,
                 "Paramètres et motif": detail,
+                "Groupe source": step.source_group if isinstance(step, SelectionTrim) else None,
                 "Lignes avant": before,
-                "Lignes après": int(keep.sum()),
+                "Lignes après": after,
+                "Observations retirées": before - after,
+                "Valeurs masquées": masked,
+                "Identifiant du rognage": step.trim_id if isinstance(step, TrimRule) else None,
             }
         )
     return PreparedObservations(data, pd.Index(rows[keep]), pd.DataFrame(audit))

@@ -1,11 +1,15 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 from plant_energy_modeler.config import CsvOptions
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
+from plant_energy_modeler.preprocessing import SelectionTrim
 from plant_energy_modeler.workbench import (
     load_observation_groups,
     observation_source_key,
     save_observation_groups,
+    update_observation_groups,
 )
 
 
@@ -28,3 +32,23 @@ def test_group_reassignment_preserves_styles_and_scope(tmp_path: Path) -> None:
     assert loaded.groups[1].color == "#2211aa"
     other = observation_source_key(source, None, CsvOptions(delimiter=";"))
     assert not load_observation_groups(tmp_path, other).groups
+
+
+def test_concurrent_group_edits_preserve_other_groups_and_trim(tmp_path: Path) -> None:
+    key = "c" * 64
+    step = SelectionTrim(rows=[7], reason="Vanne fermée")
+    save_observation_groups(tmp_path, key, ObservationGroups(steps=[step]))
+    start = Barrier(3)
+
+    def add_group(row: int) -> None:
+        group = ObservationGroup(name=f"Équipe {row}", color="#116699")
+        start.wait(timeout=10)
+        update_observation_groups(tmp_path, key, lambda current: current.assign(group, [row]))
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(add_group, range(3)))
+    saved = load_observation_groups(tmp_path, key)
+    assert {group.name: group.rows for group in saved.groups} == {
+        f"Équipe {i}": [i] for i in range(3)
+    }
+    assert saved.steps == [step]

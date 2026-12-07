@@ -79,6 +79,9 @@ class AnalysisDisplay(StrictModel):
     mode: str = "ACP"
     stage: str = "Brutes"
     intermediate: int = 1
+    intermediate_anchor: str | None = None
+    intermediate_label: str | None = None
+    stage_notice: str | None = None
     pca_variables: list[str] | None = None
     pca_color_mode: Literal["Par groupe", "Par valeur de variable"] | None = None
     pca_color: str | None = None

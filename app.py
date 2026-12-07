@@ -45,7 +45,7 @@ from plant_energy_modeler.ingestion import list_xlsx_sheets, read_source_frame, 
 from plant_energy_modeler.live_preparation import live_preparation_reader
 from plant_energy_modeler.model_config import ChronologicalSplit
 from plant_energy_modeler.multivariate import COMPONENTS, PcaProjection, project_pca
-from plant_energy_modeler.preprocessing import prepare_exploration
+from plant_energy_modeler.preprocessing import TrimRule, preparation_signature
 from plant_energy_modeler.project_catalog import (
     create_project,
     list_projects,
@@ -1440,6 +1440,14 @@ def _multivariate_workspace() -> None:
     )
     from plant_energy_modeler.analysis_sheets import SHEET_LABELS
     from plot_view import bind_plot_view
+    from preparation_stage_view import (
+        INTERMEDIATE,
+        LAST_TRIM,
+        explain_stage,
+        prepared_prefix,
+        select_stage,
+        stage_options,
+    )
     from sheet_view import render_sheet_picker
     from sqlite_view import render_sqlite_import, sqlite_live_loader
 
@@ -1448,6 +1456,7 @@ def _multivariate_workspace() -> None:
     source_info = st.empty()
     series_navigation = st.container()
     sheet_navigation = st.container()
+    stage_panel = st.container()
     series_content = st.container()
     opening_historian = bool(st.session_state.get("open_sqlite_import"))
     recipe = discover_project(root).preparation_recipe
@@ -1644,66 +1653,72 @@ def _multivariate_workspace() -> None:
         data_settings = (
             st.expander("Données, filtres et prétraitement") if focused_view else st.container()
         )
-        with data_settings:
-            with st.expander("Aperçu de la feuille"):
-                st.dataframe(raw_frame.head(20), width="stretch", hide_index=True)
-            groups = load_observation_groups(workspace, source_key)
-            steps_key = (source_key, tuple(step.model_dump_json() for step in groups.steps))
-            cached_prepared = st.session_state.get("exploration_prepared")
-            if cached_prepared is None or cached_prepared[0] != steps_key:
-                prepared = prepare_exploration(full_frame, groups.steps)
-                st.session_state["exploration_prepared"] = (steps_key, prepared)
-            else:
-                prepared = cached_prepared[1]
-            stage_identity = work_sheet.presentation_identity(source_key)
-            stage_key = f"exploration_stage_{stage_identity}"
-            if st.session_state.pop(f"prepared_next_{source_key}", False):
-                st.session_state[stage_key] = "Préparées"
-            choices = ["Brutes", "Préparées"]
-            if len(groups.steps) > 1:
-                choices.append("Étape intermédiaire")
-            if stage_key in st.session_state and st.session_state[stage_key] not in choices:
-                st.session_state.pop(stage_key)
-            stage = st.radio(
-                "Données à afficher",
-                choices,
-                index=None
-                if stage_key in st.session_state
-                else _index(choices, display.settings.stage),
-                horizontal=True,
-                key=stage_key,
+        groups = load_observation_groups(workspace, source_key)
+        options = stage_options(groups.steps)
+        with stage_panel:
+            stage, step_count = select_stage(
+                options,
+                display,
+                work_sheet.presentation_identity(source_key),
+                added_step=st.session_state.pop(f"prepared_next_{source_key}", False),
             )
-            display.save(stage=stage)
-            step_count = len(groups.steps) if stage == "Préparées" else 0
-            active_preparation = prepared
-            if stage == "Étape intermédiaire":
-                step_count = st.selectbox(
-                    "Étape de préparation à analyser",
-                    list(range(1, len(groups.steps))),
-                    index=max(0, min(display.settings.intermediate, len(groups.steps) - 1) - 1),
-                    format_func=lambda n: f"{n} · {prepared.audit.iloc[n - 1]['Opération']}",
-                    key=f"intermediate_step_{stage_identity}",
-                )
-                display.save(intermediate=step_count)
-                active_key = (source_key, steps_key[1][:step_count])
-                cached_stage = st.session_state.get("analysis_intermediate")
-                if cached_stage is None or cached_stage[0] != active_key:
-                    active_preparation = prepare_exploration(full_frame, groups.steps[:step_count])
-                    st.session_state["analysis_intermediate"] = (active_key, active_preparation)
-                else:
-                    active_preparation = cached_stage[1]
-            project_frame = active_preparation.frame if step_count else full_frame
-            if active.columns is not None:
-                prepared = visible_preparation(prepared, full_frame.columns, raw_frame.columns)
-                active_preparation = (
-                    visible_preparation(active_preparation, full_frame.columns, raw_frame.columns)
-                    if stage == "Étape intermédiaire"
-                    else prepared
-                )
-            data_key = (variable_key, steps_key[1][:step_count])
-            frame = active_preparation.frame if step_count else raw_frame
-            included = active_preparation.rows if step_count else pd.RangeIndex(len(frame))
+        selected_steps = groups.steps[:step_count]
+        active_steps = [s for s in selected_steps if not isinstance(s, TrimRule) or s.active]
+        data_key = (variable_key, preparation_signature(selected_steps))
+        try:
+            selected_preparation = prepared_prefix(
+                full_frame, source_key, selected_steps, full=step_count == len(groups.steps)
+            )
+        except (PlantEnergyModelerError, ValueError, KeyError) as exc:
+            stage_panel.error(
+                f"Impossible de calculer les données de cette étape ({exc}). "
+                "Choisissez les données brutes ou une étape antérieure pour vérifier la recette."
+            )
+            return
+        project_frame = selected_preparation.frame
+        active_preparation = (
+            visible_preparation(selected_preparation, full_frame.columns, raw_frame.columns)
+            if active.columns is not None
+            else selected_preparation
+        )
+        frame, included = active_preparation.frame, active_preparation.rows
+        with data_settings:
+            preview = st.expander("Aperçu de la feuille")
             view = observation_controls(source_key, frame, groups, included, root=workspace)
+            preview.dataframe(frame.iloc[view.visible[:20]], width="stretch", hide_index=True)
+        with stage_panel:
+            explain_stage(stage, options, step_count, selected_preparation, len(view.visible))
+            if analysis in {"ACP", "Diagnostics ACP"}:
+                st.caption(
+                    "L’ACP retient les observations complètes et finies pour ses variables. "
+                    "Masquer une cellule peut donc réduire le nombre de scores sans retirer sa "
+                    "ligne. Les filtres communs limitent les points affichés."
+                )
+        with data_settings:
+            if stage in {INTERMEDIATE, LAST_TRIM}:
+                st.caption(
+                    "L’ajout d’une opération se fait à la fin de la préparation complète. "
+                    "Les ajouts ouvrent ensuite les données préparées de cette feuille."
+                )
+            try:
+                full_preparation = (
+                    selected_preparation
+                    if step_count == len(groups.steps)
+                    else prepared_prefix(full_frame, source_key, groups.steps, full=True)
+                )
+            except (PlantEnergyModelerError, ValueError, KeyError) as exc:
+                st.warning(
+                    f"Impossible de calculer la préparation complète ({exc}). "
+                    "La feuille utilise toujours l’étape choisie. "
+                    "Vérifiez les opérations suivantes dans les étapes de prétraitement."
+                )
+                full_preparation = selected_preparation
+            editor_preparation = (
+                visible_preparation(full_preparation, full_frame.columns, raw_frame.columns)
+                if active.columns is not None
+                else full_preparation
+            )
+            render_preprocessing(workspace, full_frame, editor_preparation, view)
     except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
         st.error(str(exc))
         return
@@ -1763,14 +1778,6 @@ def _multivariate_workspace() -> None:
         with series_content:
             render_quartiles(frame, view, display, project_frame=project_frame)
         return
-    with data_settings:
-        if stage == "Étape intermédiaire":
-            st.caption(
-                "Cette vue reprend les opérations jusqu’à l’étape choisie. "
-                "Pour modifier la préparation, affichez les données préparées."
-            )
-        else:
-            render_preprocessing(workspace, full_frame, prepared, view)
     if (
         analysis in {"Séries temporelles", "Synthèse", "Diagnostics ACP", "ACP"}
         and sheet is not None
@@ -1794,7 +1801,7 @@ def _multivariate_workspace() -> None:
     retrospective = any(
         (isinstance(op, TimeShift) and op.minutes < 0)
         or (isinstance(op, FillMissing) and op.method == "linear")
-        for op in groups.steps[:step_count]
+        for op in active_steps
     )
     if retrospective and analysis in {"Modélisation prédictive", "Surveillance"}:
         st.warning(
@@ -1811,8 +1818,14 @@ def _multivariate_workspace() -> None:
         from monitoring_view import render_monitoring
 
         reader = None if retrospective else sqlite_live_loader(root, source)
-        if reader is not None and step_count:
-            reader = live_preparation_reader(reader, full_frame, groups.steps[:step_count])
+        if reader is not None:
+            st.caption(
+                "La relecture utilise les observations retenues après les filtres communs. "
+                "L’actualisation SQLite rejoue les opérations actives de l’étape choisie "
+                "sur les mesures de la fenêtre courante."
+            )
+        if reader is not None and active_steps:
+            reader = live_preparation_reader(reader, full_frame, active_steps)
         if reader is not None and active.columns is not None:
             read_all = reader
             selected_columns = frame.columns.tolist()
@@ -1894,7 +1907,8 @@ def _multivariate_workspace() -> None:
     summary[1].metric("Lignes exclues", projection.source_rows - retained)
     summary[2].metric("Variance expliquée par CP1 et CP2", f"{variance:.1f} %")
     st.caption(
-        "Les lignes avec des valeurs manquantes ou non finies dans la sélection sont exclues."
+        "« Lignes exclues » compte, parmi les observations présentes à l’étape choisie, "
+        "celles qui ont une valeur manquante ou non finie pour au moins une variable de l’ACP."
     )
     _render_pca_plots(projection, frame, color, view, workspace)
     _render_score_contributions(projection, view)

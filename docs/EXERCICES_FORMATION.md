@@ -6,21 +6,54 @@ Les numéros de page ci-dessous correspondent à la position de la page dans le 
 
 1. Dans la barre latérale, cliquez sur **Exercices de formation ↗**. Dans la fenêtre **Tutoriel**, choisissez le parcours **Formation EXPLORE dans PlantMV**. Dans **Exercice ou étude de cas**, sélectionnez un exercice pour consulter ses consignes et la référence du PDF. Cliquez sur **Ouvrir dans l’atelier de formation** pour travailler dans l’atelier du tutoriel. Si PlantMV demande un classeur, sélectionnez votre copie du fichier indiqué. Pour l’exercice SQLite, le bouton ouvre la configuration de la connexion. Cliquez sur **Retour au tutoriel** pour retrouver vos consignes. **Reprendre l’atelier** rouvre votre travail pratique.
 2. Pour effectuer l’exercice dans votre propre projet, ouvrez **Analyse multivariée**, importez le classeur et choisissez la feuille indiquée. Dans **Nouvelle analyse**, donnez un nom à votre travail et sélectionnez toutes les variables ou les mesures de l’exercice. Vérifiez la colonne d’horodatage pour une série temporelle. Chaque analyse conserve ses groupes, filtres et préparations.
-3. Utilisez **Brutes** pour examiner la source. Après une opération de préparation, choisissez **Préparées** pour poursuivre avec les données transformées. **Étape intermédiaire** permet de reprendre l’analyse juste avant une opération précise.
+3. Utilisez **Brutes** pour examiner la source. Choisissez **Préparées** pour rejouer, dans l’ordre enregistré, toutes les transformations et uniquement les rognages actifs. Les graphiques et l’ACP sont recalculés sur ces données. **Étape intermédiaire** reprend toutes les opérations actives jusqu’à l’étape choisie incluse. Pour examiner les données avant une opération, sélectionnez l’étape précédente ou **Brutes** si cette opération vient en premier.
 4. Dans les graphiques interactifs, cliquez sur un point ou utilisez le rectangle ou le lasso. Ouvrez **Sélection et groupes** pour nommer le groupe et lui affecter une couleur, un symbole et une taille. Un groupe permet de retrouver les mêmes observations dans les séries temporelles et les scores.
 
 ## Prétraitement de la chaudière
 
 *Exercices Prétraitement*, p. 10 à 18. Ouvrez `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`. L’horodatage est `Time`, avec des mesures toutes les dix minutes.
 
-1. Dans **Séries temporelles**, tracez `FIC_LiqueurNoire`. Sélectionnez les chutes à examiner avec le rectangle ou le lasso. Le contour et le zoom restent visibles au relâchement de la souris. Dans **Étapes de prétraitement**, ajoutez un **Rognage de la sélection** avec un motif. Le nombre de lignes retirées dépend du contour tracé.
+1. Dans **Séries temporelles**, tracez `FIC_LiqueurNoire`. Choisissez le rectangle ou le lasso dans la barre du graphique et entourez les chutes d’alimentation à examiner. Ouvrez **Données, filtres et prétraitement**, puis **Étapes de prétraitement**. Dans **Opération**, choisissez **Rognage de la sélection**. Sous **Traitement des observations**, choisissez **Retirer les lignes entières** pour exclure les relevés de la période retenue. Si seule une mesure est en cause, choisissez **Masquer les cellules de certaines variables** et sélectionnez son nom sous **Variables à masquer**. Vérifiez le nombre de lignes ciblées, saisissez votre justification dans **Motif du rognage** et cliquez sur **Ajouter le rognage**. Choisissez ensuite **Données à afficher → Préparées**. Les graphiques et l’ACP sont recalculés en appliquant toutes les transformations et uniquement les rognages actifs, dans l’ordre enregistré.
+
+![Sélection graphique, portée du rognage, motif et commande Ajouter le rognage sur les 17 relevés du jeu synthétique.](images/rognage-selection.png)
+
 2. Ajoutez `AI_SO2Chem` aux **Variables à tracer**. Dans **Grille des variables**, cliquez sur **Ouvrir le détail** pour cette mesure. Choisissez **Points** et encadrez le plateau de valeurs élevées en août. Dans **Sélection et groupes**, nommez le groupe « Plateau SO₂ » et cliquez sur **Enregistrer le groupe**. Sur la même **Période affichée**, comparez la distribution et la médiane du groupe à celles des observations sans groupe dans **Distribution** et **Statistiques de groupes**.
 3. Sur `AIC_oxygene`, appliquez **Bornes fixes** de 0,8 à 1,2, puis un **Lissage EWMA** avec `Time`, 120 observations et un poids de 0,01 pour la valeur la plus récente.
-4. Dans **Synthèse**, enregistrez votre commentaire et comparez les corrélations avant et après préparation. Vérifiez les effectifs indiqués pour interpréter les différences.
+4. Dans **Synthèse**, choisissez **Préparées** pour comparer la matrice de la source à celle obtenue après les transformations. Vérifiez les effectifs de chaque paire de variables et consignez vos observations dans le commentaire.
 
 Pour examiner les autres mesures pendant le plateau, ouvrez **Séries temporelles**, ajoutez `AIC_oxygene` aux variables à tracer et affichez la grille. Comparez `AI_SO2Chem`, `AIC_oxygene` et `FIC_LiqueurNoire` sur la même période avec une échelle Y propre à chaque mesure. Dans **ACP**, choisissez **Couleur des observations → Par groupe** pour retrouver « Plateau SO₂ » dans la projection des observations. Pour essayer dans l’autre sens, entourez des scores au lasso, créez un groupe avec un symbole distinct puis retrouvez-le sur la série de `FIC_air3`. Le parcours **Tutoriel → Fonctions de PlantMV → Analyse en composantes principales** donne un relevé de contrôle avec sa date et son débit.
 
 Le même classeur contient cinq mesures dont le nom commence par `FIC`. Pour les étudier en parallèle, créez une analyse avec ces cinq variables et une feuille de superposition avec des axes Y indépendants. Dans **Tutoriel → Fonctions de PlantMV**, choisissez **Superposer cinq débits de la chaudière** pour retrouver les noms, les unités et les valeurs d’un relevé de référence.
+
+#### Vérifier les trois premiers rognages sur la chaudière
+
+Cette variante chiffrée reprend le classeur de l’exercice dans une **nouvelle analyse** de la feuille `Data`, avec toutes ses variables. Les seuils ci-dessous servent à reproduire le calcul. Les captures PlantMV illustrent les commandes sur un jeu synthétique distinct, où les effectifs sont plus petits.
+
+1. Choisissez **Brutes**. Dans **Filtres communs aux graphiques**, sélectionnez `FIC_vapeur` sous **Variables à filtrer par valeur** et donnez-lui un maximum de 1. Cliquez sur **Sélectionner les observations visibles**. Dans **Sélection et groupes**, enregistrez ces 14 observations sous « Vapeur au plus à 1 ». Retirez ensuite `FIC_vapeur` des variables à filtrer pour réafficher l’ensemble de la source.
+2. Dans **Étapes de prétraitement**, choisissez **Rognage par groupe**, sélectionnez « Vapeur au plus à 1 », puis **Retirer les lignes entières**. Pour le **Motif du rognage**, saisissez « Débit de vapeur inférieur ou égal à 1 t/h ». Confirmez avec **Ajouter le rognage**. Vous venez de créer le premier rognage de l’analyse.
+
+![Exemple visuel de la règle par groupe sur un jeu synthétique, avec retrait des lignes entières.](images/rognage-groupe.png)
+
+3. Ajoutez une **Variable calculée** en utilisant le préréglage **Ratio air 1**. Cette transformation occupe l’étape 2. Affichez **Préparées** et filtrez maintenant `AI_SO2Chem` avec un minimum de 500. Sélectionnez les observations visibles. Sous **Rognage de la sélection**, choisissez **Masquer les cellules de certaines variables** puis `AI_SO2Chem` comme seule variable. Donnez le motif « Plateau de SO₂ à vérifier ». Cliquez sur **Ajouter le rognage** puis retirez le filtre d’affichage. Ce deuxième rognage masque 1 292 valeurs de SO₂.
+4. Ajoutez des **Bornes fixes** sur `AIC_oxygene` de 0,8 à 1,2 inclus. Cochez **Masquer uniquement les valeurs de cette variable**, indiquez « Plage d’oxygène retenue pour l’exercice » et cliquez sur **Ajouter les bornes fixes**. Ce troisième rognage masque 2 278 valeurs. Ajoutez ensuite un **Lissage EWMA** sur `AIC_oxygene` avec `Time`, une fenêtre de 120 observations et un poids de 0,01.
+5. Vérifiez que les trois règles sont actives dans **Rognages enregistrés** et que les filtres d’affichage sont levés. Vous pouvez **Désactiver le rognage**, observer le résultat puis **Réactiver le rognage**. Pour retirer définitivement une seule règle de cette analyse, sélectionnez-la dans **Rognage à modifier** et cliquez sur **Supprimer ce rognage**.
+
+![Choix d’un rognage enregistré et commandes de modification de son état dans l’atelier synthétique.](images/rognage-regles.png)
+
+6. Ouvrez une feuille **ACP** de cette analyse. Sélectionnez exactement `FIC_vapeur`, `AI_SO2Chem` et `AIC_oxygene`. Sous **Données à afficher**, comparez les états du tableau. Les effectifs supposent le classeur brut de 12 139 lignes et les seuils ci-dessus.
+
+| État examiné | Lignes présentes | Observations complètes pour l’ACP |
+| --- | ---: | ---: |
+| **Brutes** | 12 139 | 12 139 |
+| Étape 1, retrait des lignes du premier rognage | 12 125 | 12 125 |
+| Étape 2, ajout de `Ratio air 1` | 12 125 | 12 125 |
+| Étape 3, masquage de `AI_SO2Chem` | 12 125 | 10 833 |
+| Étape 4, bornes sur `AIC_oxygene` | 12 125 | 8 824 |
+| **Préparées**, toutes les transformations et les trois rognages actifs dans l’ordre, jusqu’au lissage de l’étape 5 | 12 125 | 8 824 |
+
+![Choix de l’étape et effectifs de l’ACP sur les données synthétiques, avec 97 observations complètes après les trois rognages.](images/rognage-etape-acp.png)
+
+**Étape intermédiaire → Étape 4** s’arrête après les trois premiers rognages. **Après le dernier rognage actif** donne ici le même résultat. L’option **Préparées** inclut aussi le lissage. L’effectif reste à 8 824, mais la variance expliquée par CP2 passe d’environ **33,2 % à 34,7 %** car le lissage change les valeurs d’oxygène. Pour retrouver l’état initial sur une autre feuille de l’analyse, choisissez **Brutes** sur cette feuille.
 
 ## ACP des plaquettes de silicium
 

@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -345,6 +346,21 @@ def save_observation_groups(project_root: Path, source_key: str, groups: Observa
         _observation_groups_path(project_root, source_key),
         _json_bytes(groups.model_dump(mode="json")),
     )
+
+
+def update_observation_groups(
+    project_root: Path, source_key: str, change: Callable[[ObservationGroups], ObservationGroups]
+) -> ObservationGroups:
+    """Apply a change to the latest groups, preparation steps and notes in one transaction."""
+    from plant_energy_modeler.analysis_catalog import analysis_write_lock
+
+    directory = _observation_groups_path(project_root, source_key).parent
+    with analysis_write_lock(directory):
+        current = load_observation_groups(project_root, source_key)
+        updated = change(current)
+        if updated != current:
+            save_observation_groups(project_root, source_key, updated)
+        return updated
 
 
 def source_format_from_path(path: Path) -> SourceFormat:

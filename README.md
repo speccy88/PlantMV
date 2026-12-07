@@ -17,7 +17,7 @@ private archive; the dossier explains how to import and verify it locally.
 
 ## Process analysis exercises
 
-The **Exercices de formation** sidebar link opens a separate window for the tutorials and a temporary training workspace. Each exercise identifies its source and opens the appropriate analysis. The French guide covers the course workbooks, PCA diagnostics, predictive modeling and SQLite monitoring. [Guide des exercices](docs/EXERCICES_FORMATION.md)
+The **Exercices de formation** sidebar link opens a separate window for the tutorials and a temporary training workspace. Each exercise identifies its source and opens the appropriate analysis. The French guide covers the course workbooks, PCA diagnostics, predictive modeling and SQLite monitoring. The illustrated boiler exercise shows how to remove observations, mask individual measurements, and reproduce a PCA at a chosen preparation step. [Guide des exercices](docs/EXERCICES_FORMATION.md)
 
 ## Installation
 

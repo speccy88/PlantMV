@@ -77,13 +77,15 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
     "pca": SheetHelp(
         "Quels groupes d’observations se distinguent quand on examine plusieurs mesures ensemble ?",
         "Les deux graphiques projettent les observations et les variables sur les deux "
-        "premières composantes principales des mesures centrées et réduites.",
+        "premières composantes principales des mesures centrées et réduites. "
+        "Dans « Données à afficher », choisissez les données brutes ou l’étape de préparation "
+        "à utiliser pour calculer les projections.",
         "Projections des observations et des variables sur les deux premiers axes de l’ACP.",
     ),
     "summary": SheetHelp(
         "Comment le prétraitement modifie-t-il les relations entre les variables ?",
-        "Deux matrices de corrélation comparent les données brutes et préparées, et un espace "
-        "de commentaires permet de consigner les changements observés.",
+        "Choisissez une étape de préparation pour comparer ses corrélations à celles des "
+        "données brutes. Vous pouvez consigner les changements dans les commentaires.",
         "Deux matrices de corrélation comparant les mesures avant et après préparation.",
     ),
     "diagnostics": SheetHelp(

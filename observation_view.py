@@ -19,7 +19,7 @@ from plant_energy_modeler.display_filters import (
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
-from plant_energy_modeler.workbench import load_observation_groups, save_observation_groups
+from plant_energy_modeler.workbench import update_observation_groups
 from plot_view import remember_plot_view, scoped_chart_key
 
 _GROUP_COLORS = ("#c15330", "#27795e", "#7147a8", "#946711", "#3469a8", "#a54972")
@@ -113,17 +113,12 @@ def _edit_groups(
 
     def save_group() -> None:
         try:
-            current = load_observation_groups(root, key)
             name = (
                 editing
                 or st.session_state.get(name_input, st.session_state.get(draft_key, "")).strip()
             )
             if not name:
                 raise ValueError("Saisissez un nom pour le nouveau groupe.")
-            if group is None and any(
-                name.casefold() == existing.name.casefold() for existing in current.groups
-            ):
-                raise ValueError("Choisissez un nom différent des groupes existants.")
             style = ObservationGroup.model_validate(
                 {
                     "name": name,
@@ -135,8 +130,15 @@ def _edit_groups(
             if style.name != editing and not selection:
                 raise ValueError("Sélectionnez des observations dans un graphique.")
             add_selection = group is None or st.session_state[f"{form_key}_add_selection"]
-            updated = current.assign(style, selection if add_selection else ())
-            save_observation_groups(root, key, updated)
+
+            def assign_group(current: ObservationGroups) -> ObservationGroups:
+                if group is None and any(
+                    name.casefold() == existing.name.casefold() for existing in current.groups
+                ):
+                    raise ValueError("Choisissez un nom différent des groupes existants.")
+                return current.assign(style, selection if add_selection else ())
+
+            update_observation_groups(root, key, assign_group)
         except (PlantEnergyModelerError, OSError, ValueError) as exc:
             st.session_state[error_key] = str(exc)
         else:

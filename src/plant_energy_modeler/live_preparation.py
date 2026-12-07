@@ -19,14 +19,21 @@ def live_preparation_reader(
         fresh = read()
         replay: list[PreprocessingStep] = []
         for step in steps:
-            if isinstance(step, SelectionTrim):
+            if isinstance(step, SelectionTrim) and step.active:
+                positions = [row for row in step.rows if row < len(source)]
+                if not positions:
+                    continue
                 if "Time" not in source or "Time" not in fresh:
                     raise ConfigurationError(
                         "Le rognage en surveillance nécessite la colonne Time."
                     )
                 if source["Time"].duplicated().any() or fresh["Time"].duplicated().any():
                     raise ConfigurationError("Le rognage en surveillance exige des dates uniques.")
-                excluded = source["Time"].iloc[step.rows]
+                excluded = source["Time"].iloc[positions]
+                if excluded.isna().any():
+                    raise ConfigurationError(
+                        "Une observation rognée doit avoir une date pour la surveillance."
+                    )
                 rows = fresh["Time"].isin(excluded).to_numpy().nonzero()[0].tolist()
                 if rows:
                     replay.append(step.model_copy(update={"rows": rows}))

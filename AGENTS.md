@@ -52,7 +52,7 @@ This repository is a specification package. Follow the numbered feature sequence
 - Run formatting, linting, and type checks defined by the active plan.
 - Confirm every acceptance item with evidence.
 - Record known limitations instead of concealing them.
-- Update documentation when behavior changes.
+- Review the in-app tutorials and documentation with every change. Update the affected tutorials and documentation in the same commit as the implementation. When a user workflow changes, update the control labels, click instructions, and screenshots, then verify the illustrated steps in PlantMV.
 
 ## Stop conditions
 

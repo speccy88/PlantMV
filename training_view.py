@@ -179,6 +179,17 @@ def _choose(
     return selected
 
 
+def _show_training_text(text: str) -> None:
+    start = 0
+    for image in re.finditer(r"^!\[([^\]\n]+)\]\((images/[\w.-]+\.png)\)$", text, re.MULTILINE):
+        if paragraph := text[start : image.start()].strip():
+            st.markdown(paragraph)
+        st.image(_DOCS / image[2], caption=image[1], width="stretch", output_format="PNG")
+        start = image.end()
+    if paragraph := text[start:].strip():
+        st.markdown(paragraph)
+
+
 def render_training(
     root: Path, data_dir: Path, activate: Callable[[Path | None, str], None]
 ) -> None:
@@ -189,15 +200,7 @@ def render_training(
     if track == _FUNCTIONS:
         _, sections = _chapters(_DOCS / "PROTOTYPE_WALKTHROUGH.md", subchapters=True)
         topic = _choose("Fonction à consulter", _FUNCTION_TOPICS, "function", "tutorial_function")
-        text = sections[topic]
-        start = 0
-        for image in re.finditer(r"^!\[([^\]\n]+)\]\((images/[\w.-]+\.png)\)$", text, re.MULTILINE):
-            if paragraph := text[start : image.start()].strip():
-                st.markdown(paragraph)
-            st.image(_DOCS / image[2], caption=image[1], width="stretch", output_format="PNG")
-            start = image.end()
-        if paragraph := text[start:].strip():
-            st.markdown(paragraph)
+        _show_training_text(sections[topic])
         return
     if track == _ENERGY:
         intro, chapters = _chapters(_DOCS / "TUTORIEL_MODELE_ENERGETIQUE.md")
@@ -216,7 +219,7 @@ def render_training(
     exercise = exercises[name]
     st.caption("Les exercices utilisent un atelier temporaire propre à cette fenêtre.")
     _launch_exercise(exercise, root, data_dir, activate)
-    st.markdown(sections[exercise.section])
+    _show_training_text(sections[exercise.section])
     with st.expander("Utiliser les données et les sélections dans l’atelier"):
         st.markdown(sections["Ouvrir un exercice"])
     comparison = data_dir / "formation" / "Comparatif-PlantMV-EXPLORE.pdf"
