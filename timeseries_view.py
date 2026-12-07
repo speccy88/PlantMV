@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timedelta
+import unicodedata
+from datetime import datetime
 from itertools import batched
 from pathlib import Path
 
@@ -12,19 +13,37 @@ import altair as alt
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from plotly.colors import qualitative
 
+from analysis_display import AnalysisDisplayStore
 from observation_view import (
     ObservationView,
     add_observation_points,
     draw_selectable,
-    render_observation_groups,
 )
+from plant_energy_modeler.distribution import measurement_distribution
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.timeseries import ObservedSeries, prepare_observed_series
+from series_axes import apply_overlay_axes, overlay_axis_controls, y_bounds
+from series_inspector import render_series_inspector
+from time_range_view import select_period
+
+_GRID = "Grille des variables"
+_DETAIL = "Vue détaillée"
+_OVERLAY = "Superposer les variables (axe Y commun)"
+_LAYOUTS = [_GRID, _DETAIL, _OVERLAY]
+_PAGE_SIZE = 6
 
 _TIME_NAMES = {"time", "temps", "timestamp", "datetime", "dateheure", "date", "horodatage"}
 _OBSERVATION_COLOR = "#267299"
-_SERIES_COLORS = ("#267299", "#916c23", "#926a99", "#296e57", "#9d5c44")
+_SERIES_COLORS = tuple(dict.fromkeys([*qualitative.D3, *qualitative.Dark24, *qualitative.Alphabet]))
+
+
+def _variable_color(position: int) -> str:
+    if position < len(_SERIES_COLORS):
+        return _SERIES_COLORS[position]
+    hue = (position * 137.508) % 360
+    return f"hsl({hue:.2f}, 62%, 41%)"
 
 
 def _time_options(frame: pd.DataFrame, preferred: str | None) -> tuple[list[str], int]:
@@ -42,73 +61,43 @@ def _time_options(frame: pd.DataFrame, preferred: str | None) -> tuple[list[str]
     return columns, columns.index(default)
 
 
-def _select_variables(catalog: pd.DataFrame, key: str) -> list[str]:
-    left, right = st.columns(2, gap="medium")
-    with left:
-        st.markdown("#### Variables disponibles")
-        st.dataframe(catalog.reset_index(), hide_index=True, height=212, width="stretch")
-    with right:
-        st.markdown("#### Variables sélectionnées")
-        available = catalog.index.tolist()
-        defaults = catalog.index[catalog["Observations"].gt(0)].tolist()[:1]
-        widget_key = f"series_variables_{key}"
-        saved_key = f"series_variables_saved_{key}"
-        if widget_key not in st.session_state:
-            saved = st.session_state.get(saved_key, defaults)
-            st.session_state[widget_key] = [name for name in saved if name in available]
-        variables = st.multiselect(
-            "Variables à tracer",
-            available,
-            placeholder="Rechercher une variable",
-            key=widget_key,
-        )
-        st.session_state[saved_key] = variables
-        if variables:
-            st.dataframe(catalog.loc[variables].reset_index(), hide_index=True, width="stretch")
+def _select_variables(
+    catalog: pd.DataFrame, key: str, analysis_variables: list[str] | None
+) -> list[str]:
+    from variable_selector import select_from_catalog
+
+    available = catalog.index.tolist()
+    defaults = (
+        catalog.index[catalog["Observations"].gt(0)].tolist()[:1]
+        if analysis_variables is None
+        else [name for name in analysis_variables if name in available]
+    )
+    saved_key = f"series_variables_saved_{key}"
+    variables = select_from_catalog(
+        catalog,
+        key=f"series_picker_{key}",
+        widget_key=f"series_variables_{key}",
+        label="Variables à tracer",
+        defaults=st.session_state.get(saved_key, defaults),
+        select_all_key=f"series_all_{key}",
+    )
+    st.session_state[saved_key] = variables
     return variables
 
 
-def _select_period(series: ObservedSeries, key: str) -> tuple[datetime, datetime] | None:
-    first = series.data.index.min().floor("min").to_pydatetime()
-    last = series.data.index.max().ceil("min").to_pydatetime()
-    if first == last:
-        last += timedelta(minutes=1)
-    start_key, end_key = f"series_start_{key}", f"series_end_{key}"
-
-    def reset() -> None:
-        st.session_state[start_key] = first
-        st.session_state[end_key] = last
-
-    st.markdown("#### Période affichée")
-    if series.utc:
-        st.caption("Les dates et heures sont affichées en UTC.")
-    left, middle, right = st.columns([1, 1, 0.65], vertical_alignment="bottom")
-    options = {"min_value": first, "max_value": last, "format": "DD/MM/YYYY", "step": 60}
-    start = left.datetime_input("Début", value=first, key=start_key, **options)
-    end = middle.datetime_input("Fin", value=last, key=end_key, **options)
-    right.button("Toute la période", key=f"series_reset_{key}", on_click=reset, width="stretch")
-    if start is None or end is None:
-        st.info("Renseignez le début et la fin de la période.")
-        return None
-    if start > end:
-        st.error("La fin doit être à la même date et heure que le début ou après.")
-        return None
-    return start, end
+def _select_period(
+    series: ObservedSeries,
+    key: str,
+    *,
+    variable: str | None = None,
+    view: ObservationView | None = None,
+) -> tuple[datetime, datetime] | None:
+    return select_period(series, key, variable=variable, view=view)
 
 
 def _axis_label(variable: str, units: dict[str, str]) -> str:
     unit = units.get(variable)
     return f"{variable} ({unit})" if unit else variable
-
-
-def _y_bounds(key: str) -> tuple[float | None, float | None] | None:
-    left, right = st.columns(2)
-    minimum = left.number_input("Y minimum", value=None, placeholder="Auto", key=f"y_min_{key}")
-    maximum = right.number_input("Y maximum", value=None, placeholder="Auto", key=f"y_max_{key}")
-    if minimum is not None and maximum is not None and minimum >= maximum:
-        st.error("Le minimum Y doit être inférieur au maximum Y.")
-        return None
-    return minimum, maximum
 
 
 def _add_measurements(
@@ -121,7 +110,9 @@ def _add_measurements(
     *,
     line: bool,
     color: str,
+    overlay_color: str | None = None,
 ) -> None:
+    first_trace = len(figure.data)
     values = window[variable].where(rows.isin(view.visible))
     if line:
         figure.add_trace(
@@ -149,17 +140,43 @@ def _add_measurements(
         },
         index=rows[available],
     )
-    add_observation_points(figure, points, view, name=label, color=color)
+    point_color = _OBSERVATION_COLOR if overlay_color == "Par groupe" else color
+    add_observation_points(figure, points, view, name=label, color=point_color)
+    if overlay_color is None:
+        return
+
+    traces = figure.data[first_trace:]
+    for trace in traces:
+        if trace.mode == "markers":
+            trace.meta = trace.name
+            trace.hovertemplate = "%{text}<extra>%{meta}</extra>"
+            if overlay_color == "Par variable":
+                trace.marker.color = color
+        trace.update(showlegend=False, legendgroup=variable)
+    if not traces or (overlay_color == "Par groupe" and not line):
+        # Group-colored markers have no single variable color. A neutral legend key
+        # toggles every trace of that variable, including genuinely empty series.
+        legend_color = "#68737d" if overlay_color == "Par groupe" else color
+        figure.add_scattergl(
+            x=[None],
+            y=[None],
+            mode="markers",
+            marker={"color": legend_color},
+            hoverinfo="skip",
+            legendgroup=variable,
+            showlegend=True,
+            name=label,
+        )
+    else:
+        traces[0].update(name=label, showlegend=True)
 
 
-def _time_plot(
+def _configure_time_plot(
     figure: go.Figure,
     x: dict[str, object],
     bounds: tuple[float | None, float | None],
     y_label: str,
-    view: ObservationView,
     *,
-    key: str,
     height: int,
 ) -> None:
     minimum, maximum = bounds
@@ -172,11 +189,122 @@ def _time_plot(
             y["autorange"] = "max"
         else:
             y["autorange"] = False
-    figure.update_layout(xaxis=x, yaxis=y, height=height)
-    draw_selectable(figure, view, key=key)
+    figure.update_layout(
+        xaxis=x,
+        yaxis=y,
+        height=height,
+        margin={"l": 46, "r": 22, "t": 58, "b": 50},
+        legend={
+            "orientation": "h",
+            "x": 0,
+            "y": 1.02,
+            "yanchor": "bottom",
+            "groupclick": "togglegroup",
+            "traceorder": "normal",
+        },
+    )
 
 
-def _render_measurement_charts(
+def _open_detail(key: str, variable: str) -> None:
+    st.session_state[f"series_detail_{key}"] = variable
+    st.session_state[f"series_detail_saved_{key}"] = variable
+    st.session_state["series_layout"] = _DETAIL
+
+
+def _return_to_grid() -> None:
+    st.session_state["series_layout"] = _GRID
+
+
+def _detail_controls(variables: list[str], key: str) -> str:
+    detail_key = f"series_detail_{key}"
+    saved_key = f"series_detail_saved_{key}"
+    if st.session_state.get(detail_key) not in variables:
+        saved = st.session_state.get(saved_key)
+        st.session_state[detail_key] = saved if saved in variables else variables[0]
+    field, back = st.columns([2.5, 1], vertical_alignment="bottom")
+    variable = field.selectbox("Variable affichée", variables, key=detail_key)
+    st.session_state[saved_key] = variable
+    back.button("Revenir à la grille", key=f"series_return_{key}", on_click=_return_to_grid)
+    return variable
+
+
+def _grid_page(variables: list[str], key: str) -> list[str]:
+    sort_key, page_key = f"series_grid_sort_{key}", f"series_grid_page_{key}"
+    saved_sort, saved_page = f"series_grid_sort_saved_{key}", f"series_grid_page_saved_{key}"
+    orders = ["Ordre de sélection", "Ordre alphabétique"]
+    if sort_key not in st.session_state:
+        st.session_state[sort_key] = st.session_state.get(saved_sort, orders[0])
+    left, right = st.columns([1.5, 1])
+
+    def first_page() -> None:
+        st.session_state[page_key] = 1
+        st.session_state[saved_page] = 1
+
+    order = left.selectbox("Tri de la grille", orders, key=sort_key, on_change=first_page)
+    st.session_state[saved_sort] = order
+
+    def alphabetical(variable: str) -> str:
+        decomposed = unicodedata.normalize("NFD", variable.casefold())
+        return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+    ordered = sorted(variables, key=alphabetical) if order == orders[1] else variables
+    pages = (len(ordered) + _PAGE_SIZE - 1) // _PAGE_SIZE
+    if pages == 1:
+        st.session_state[saved_page] = 1
+        return ordered
+    current = st.session_state.get(page_key, st.session_state.get(saved_page, 1))
+    st.session_state[page_key] = min(max(1, current), pages)
+    page = right.selectbox(
+        "Page de la grille",
+        list(range(1, pages + 1)),
+        key=page_key,
+        format_func=lambda p: f"{p} sur {pages}",
+    )
+    st.session_state[saved_page] = page
+    first = (page - 1) * _PAGE_SIZE
+    return ordered[first : first + _PAGE_SIZE]
+
+
+def _variable_plot(
+    window: pd.DataFrame,
+    rows: pd.Index,
+    variable: str,
+    label: str,
+    x: dict[str, object],
+    view: ObservationView,
+    *,
+    key: str,
+    line: bool,
+    detail: bool,
+) -> None:
+    identifier = hashlib.sha256(variable.encode()).hexdigest()[:12]
+    chart_key = f"{key}_{identifier}"
+    if not detail:
+        title, action = st.columns([1.8, 1], vertical_alignment="center")
+        title.markdown(f"##### {label}")
+        action.button(
+            "Ouvrir le détail",
+            key=f"series_open_{chart_key}",
+            on_click=_open_detail,
+            args=(key, variable),
+            help=f"Afficher {variable} en vue détaillée.",
+        )
+    chart = st.container()
+    with st.expander("Bornes Y"):
+        bounds = y_bounds(chart_key)
+    with chart:
+        if not window.loc[rows.isin(view.visible), variable].notna().any():
+            st.info("Aucune mesure dans la période affichée.")
+        elif bounds is not None:
+            figure = go.Figure()
+            _add_measurements(
+                figure, window, rows, variable, label, view, line=line, color=_OBSERVATION_COLOR
+            )
+            _configure_time_plot(figure, x, bounds, label, height=440 if detail else 270)
+            draw_selectable(figure, view, key=chart_key)
+
+
+def _overlay_plot(
     window: pd.DataFrame,
     rows: pd.Index,
     variables: list[str],
@@ -186,54 +314,53 @@ def _render_measurement_charts(
     *,
     key: str,
     line: bool,
-    overlay: bool,
 ) -> None:
-    if overlay:
+    st.markdown("#### Variables multiples")
+    color_mode = "Par variable"
+    if view.groups.groups:
+        color_key, saved = f"series_overlay_color_{key}", f"series_overlay_color_saved_{key}"
+        if color_key not in st.session_state:
+            st.session_state[color_key] = st.session_state.get(saved, color_mode)
+        color_mode = st.radio(
+            "Couleur des points", ["Par variable", "Par groupe"], horizontal=True, key=color_key
+        )
+        st.session_state[saved] = color_mode
+
+    chart = st.container()
+    axes = overlay_axis_controls(variables, units, key)
+    if axes is False:
+        return
+    bounds = (None, None)
+    if axes is None:
         with st.expander("Bornes Y de l’axe commun"):
-            bounds = _y_bounds(f"{key}_overlay")
+            bounds = y_bounds(f"{key}_overlay")
         if bounds is None:
             return
-        figure = go.Figure()
-        for position, variable in enumerate(variables):
-            _add_measurements(
-                figure,
-                window,
-                rows,
-                variable,
-                _axis_label(variable, units),
-                view,
-                line=line,
-                color=_SERIES_COLORS[position % len(_SERIES_COLORS)],
-            )
-        _time_plot(figure, x, bounds, "Valeur", view, key=f"{key}_overlay", height=340)
-        return
-
-    for row in batched(variables, 2):
-        panels = st.columns(2) if len(variables) > 1 else [st.container()]
-        for panel, variable in zip(panels, row, strict=False):
-            with panel:
-                label = _axis_label(variable, units)
-                st.markdown(f"##### {label}")
-                variable_key = hashlib.sha256(variable.encode()).hexdigest()[:12]
-                with st.expander("Bornes Y"):
-                    bounds = _y_bounds(f"{key}_{variable_key}")
-                if not window.loc[rows.isin(view.visible), variable].notna().any():
-                    st.info("Aucune mesure dans la période affichée.")
-                elif bounds is not None:
-                    figure = go.Figure()
-                    _add_measurements(
-                        figure,
-                        window,
-                        rows,
-                        variable,
-                        label,
-                        view,
-                        line=line,
-                        color=_OBSERVATION_COLOR,
-                    )
-                    _time_plot(
-                        figure, x, bounds, label, view, key=f"{key}_{variable_key}", height=295
-                    )
+    figure = go.Figure()
+    numeric = [
+        name for name, dtype in window.dtypes.items() if pd.api.types.is_numeric_dtype(dtype)
+    ]
+    colors = {name: _variable_color(i) for i, name in enumerate(numeric)}
+    trace_variables = []
+    for variable in variables:
+        before = len(figure.data)
+        _add_measurements(
+            figure,
+            window,
+            rows,
+            variable,
+            _axis_label(variable, units),
+            view,
+            line=line,
+            color=colors[variable],
+            overlay_color=color_mode,
+        )
+        trace_variables.extend([variable] * (len(figure.data) - before))
+    with chart:
+        _configure_time_plot(figure, x, bounds, "Valeur", height=455)
+        if axes is not None:
+            apply_overlay_axes(figure, variables, units, colors, trace_variables, axes)
+        draw_selectable(figure, view, key=f"{key}_overlay")
 
 
 @st.fragment
@@ -244,47 +371,92 @@ def _render_distribution(
     units: dict[str, str],
     view: ObservationView,
     key: str,
+    *,
+    display: AnalysisDisplayStore | None = None,
 ) -> None:
     with st.expander("Distribution et statistiques", expanded=True):
+        if not variables:
+            return
         variable = variables[0]
         if len(variables) > 1:
-            variable = st.selectbox("Variable à décrire", variables, key=f"series_summary_{key}")
-        data = pd.DataFrame({"valeur": window[variable].to_numpy(), "groupe": "Période affichée"})
-        if view.groups.groups:
-            data["groupe"] = view.labels(rows).fillna("Sans groupe").to_numpy()
-        if data["valeur"].notna().sum() == 0:
-            st.info("Aucune mesure de cette variable dans la période affichée.")
+            summary_key = f"series_summary_{key}"
+            if st.session_state.get(summary_key) not in variables:
+                previous = display.settings.histogram_variable if display is not None else None
+                st.session_state[summary_key] = previous if previous in variables else variable
+            variable = st.selectbox("Variable à décrire", variables, key=summary_key)
+            if display is not None:
+                display.save(histogram_variable=variable)
+        left, right = st.columns([1, 1.5], gap="medium")
+        left.markdown("#### Distribution")
+        chart_area = left.container()
+        input_key = f"series_histogram_bins_{display.series_key if display else view.key}"
+        initial = display.settings.histogram_bins if display else 10
+        bins = left.number_input(
+            "Nombre de classes",
+            min_value=1,
+            max_value=250,
+            value=initial,
+            key=input_key,
+            help="Nombre de contenants de l’histogramme.",
+        )
+        if display is not None and bins != display.settings.histogram_bins:
+            display.save(histogram_bins=bins)
+        right.markdown("#### Statistiques de groupes")
+        visible = rows.isin(view.visible)
+        labels = view.labels(rows[visible]) if view.groups.groups else None
+        result = measurement_distribution(
+            window[variable].iloc[visible],
+            labels,
+            bins,
+            group_names=[g.name for g in view.groups.groups],
+        )
+        if result.histogram.empty:
+            chart_area.info("Aucune mesure finie de cette variable dans la sélection.")
             return
-        left, right = st.columns([1, 1.2], gap="medium")
-        histogram = alt.Chart(data.dropna(subset=["valeur"])).mark_bar(color=_OBSERVATION_COLOR)
-        histogram = histogram.encode(
-            x=alt.X("valeur:Q", title=_axis_label(variable, units), bin=alt.Bin(maxbins=35)),
-            y=alt.Y("count():Q", title="Observations"),
+        histogram = (
+            alt.Chart(result.histogram)
+            .mark_bar(color=_OBSERVATION_COLOR)
+            .encode(
+                x=alt.X(
+                    "Borne inférieure:Q",
+                    bin="binned",
+                    title=_axis_label(variable, units),
+                    scale=alt.Scale(zero=False),
+                ),
+                x2=alt.X2("Borne supérieure:Q"),
+                y=alt.Y("Effectif:Q", stack="zero", title="Observations"),
+                tooltip=["Groupe:N", "Borne inférieure:Q", "Borne supérieure:Q", "Effectif:Q"],
+            )
         )
         if view.groups.groups:
+            names = result.histogram["Groupe"].unique().tolist()
+            colors = {group.name: group.color for group in view.groups.groups}
             histogram = histogram.encode(
                 color=alt.Color(
-                    "groupe:N",
-                    title="Groupe",
+                    "Groupe:N",
                     scale=alt.Scale(
-                        domain=["Sans groupe", *(group.name for group in view.groups.groups)],
-                        range=[_OBSERVATION_COLOR, *(group.color for group in view.groups.groups)],
+                        domain=names,
+                        range=[colors.get(name, _OBSERVATION_COLOR) for name in names],
                     ),
+                    legend=alt.Legend(orient="bottom"),
                 )
             )
-        left.altair_chart(histogram.properties(height=180), width="stretch")
-        summary = data.groupby("groupe", sort=False)["valeur"].agg(
-            Observations="count",
-            Minimum="min",
-            Maximum="max",
-            Moyenne="mean",
-            Médiane="median",
-            **{"Écart-type": "std"},
-        )
+        chart_area.altair_chart(histogram.properties(height=205), width="stretch")
         right.dataframe(
-            summary.rename_axis("Groupe" if view.groups.groups else "Sélection").reset_index(),
+            result.statistics,
             hide_index=True,
             width="stretch",
+            column_config={
+                "Groupe": st.column_config.TextColumn(pinned=True),
+                "Effectif": st.column_config.NumberColumn(help="Nombre de mesures finies."),
+                "Écart-type": st.column_config.NumberColumn(
+                    help="Écart-type d’échantillon (n − 1)."
+                ),
+                "Variance": st.column_config.NumberColumn(help="Variance d’échantillon (n − 1)."),
+                "Écart médian absolu": st.column_config.NumberColumn(
+                    help="Médiane des écarts absolus à la médiane."
+                ),
+            },
         )
 
 
@@ -296,79 +468,124 @@ def render_time_series(
     preferred_time: str | None,
     units: dict[str, str],
     group_project: Path | None = None,
+    analysis_variables: list[str] | None = None,
+    display_store: AnalysisDisplayStore | None = None,
 ) -> None:
-    charts = st.container()
+    st.subheader("Séries temporelles")
+    if not len(frame.columns):
+        st.info("Choisissez une feuille contenant un horodatage et des mesures.")
+        return
+    mode, style = st.columns([2.5, 1])
+    previous_layout = st.session_state.get("series_layout")
+    if previous_layout not in _LAYOUTS:
+        st.session_state["series_layout"] = _OVERLAY if previous_layout == "Axe Y commun" else _GRID
+    layout = mode.radio(
+        "Présentation",
+        _LAYOUTS,
+        horizontal=True,
+        key="series_layout",
+        format_func=lambda choice: "Superposer les variables" if choice == _OVERLAY else choice,
+    )
+    line = (
+        style.radio("Tracé", ["Points", "Courbes"], horizontal=True, key="series_mark") == "Courbes"
+    )
+
+    options = st.expander("Variables et horodatage")
+    columns, default = _time_options(frame, preferred_time)
+    series_key = display_store.series_key if display_store is not None else view.key
+    clock_key = f"series_clock_{series_key}"
+    if st.session_state.get(clock_key) not in columns:
+        st.session_state[clock_key] = columns[default]
+    clock = options.selectbox("Colonne d’horodatage", columns, index=None, key=clock_key)
+    if clock is None:
+        st.info("Choisissez une colonne dans Variables et horodatage.")
+        return
+    key = hashlib.sha256(f"{series_key}/{clock}".encode()).hexdigest()[:12]
+    cache_key = (key, data_key)
+    try:
+        cached = st.session_state.get("observed_series")
+        if cached is None or cached[0] != cache_key:
+            series = prepare_observed_series(frame, clock)
+            st.session_state["observed_series"] = (cache_key, series)
+        else:
+            series = cached[1]
+        profile = st.session_state.get("observed_series_catalog")
+        if profile is None or profile[0] != cache_key or not profile[1].equals(view.visible):
+            catalog = series.availability(visible_rows=view.visible)
+            catalog.insert(0, "Unité", [units.get(column, "") for column in catalog.index])
+            st.session_state["observed_series_catalog"] = (cache_key, view.visible.copy(), catalog)
+        else:
+            catalog = profile[2]
+    except (PlantEnergyModelerError, ValueError, OverflowError) as exc:
+        st.error(str(exc))
+        return
+    if not series.numeric_columns:
+        st.info("Choisissez une feuille contenant au moins une colonne numérique.")
+        return
+    if series.invalid_timestamps:
+        options.caption(f"{series.invalid_timestamps} lignes sans horodatage lisible.")
+    with options:
+        variables = _select_variables(catalog, key, analysis_variables)
+    if not variables:
+        st.info("Ouvrez Variables et horodatage pour choisir au moins une mesure.")
+        render_series_inspector(group_project, view, series_key=series_key)
+        return
+
+    if layout == _DETAIL:
+        chart_variables = [_detail_controls(variables, key)]
+    elif layout == _GRID and len(variables) > 1:
+        chart_variables = _grid_page(variables, key)
+    else:
+        chart_variables = variables
+    period = _select_period(series, key, variable=chart_variables[0], view=view)
+    if period is None:
+        return
+    start, end = period
+    window, rows = series.between(start, end)
+    visible = rows.isin(view.visible)
+    x = {
+        "title": "Temps (UTC)" if series.utc else "Temps",
+        "type": "date",
+        "range": [start, end],
+    }
+
+    if layout == _DETAIL and group_project is not None:
+        charts, inspector = st.columns([3.5, 1.25], gap="medium")
+    else:
+        charts, inspector = st.container(), st.container()
     if group_project is not None:
-        render_observation_groups(group_project, view)
+        with inspector:
+            render_series_inspector(group_project, view, series_key=series_key)
+    if not visible.any():
+        charts.info("Aucune observation sur la période avec les filtres actuels.")
+        return
     with charts:
-        st.subheader("Séries temporelles")
-        if not len(frame.columns):
-            st.info("Choisissez une feuille contenant un horodatage et des mesures.")
-            return
-        columns, default = _time_options(frame, preferred_time)
-        clock = st.selectbox(
-            "Colonne d’horodatage", columns, index=default, key=f"series_clock_{view.key}"
-        )
-        key = hashlib.sha256(f"{view.key}/{clock}".encode()).hexdigest()[:12]
-        cache_key = (key, data_key)
-        try:
-            cached = st.session_state.get("observed_series")
-            if cached is None or cached[0] != cache_key:
-                series = prepare_observed_series(frame, clock)
-                catalog = series.availability()
-                catalog.insert(0, "Unité", [units.get(column, "") for column in catalog.index])
-                st.session_state["observed_series"] = (cache_key, series, catalog)
-            else:
-                _, series, catalog = cached
-        except (PlantEnergyModelerError, ValueError, OverflowError) as exc:
-            st.error(str(exc))
-            return
-        if not series.numeric_columns:
-            st.info("Choisissez une feuille contenant au moins une colonne numérique.")
-            return
-        if series.invalid_timestamps:
-            st.caption(f"{series.invalid_timestamps} lignes sans horodatage lisible.")
-
-        variables = _select_variables(catalog, key)
-        period = _select_period(series, key)
-        if not variables or period is None:
-            return
-        start, end = period
-        window, rows = series.between(start, end)
-        visible = rows.isin(view.visible)
-        if not visible.any():
-            st.info("Aucune observation sur la période avec les filtres actuels.")
-            return
-
-        kind, layout = st.columns(2)
-        line = (
-            kind.radio("Tracé", ["Points", "Courbes"], horizontal=True, key="series_mark")
-            == "Courbes"
-        )
-        overlay = (
-            len(variables) > 1
-            and layout.radio(
-                "Présentation",
-                ["Panneaux séparés", "Superposer les variables (axe Y commun)"],
-                horizontal=True,
-                key="series_layout",
-            )
-            == "Superposer les variables (axe Y commun)"
-        )
-        x = {
-            "title": "Temps (UTC)" if series.utc else "Temps",
-            "type": "date",
-            "range": [start, end],
-        }
-        _render_measurement_charts(
-            window,
-            rows,
-            variables,
+        if layout == _OVERLAY:
+            _overlay_plot(window, rows, variables, units, x, view, key=key, line=line)
+        else:
+            for row in batched(chart_variables, 2):
+                panels = (
+                    st.columns(2) if layout == _GRID and len(variables) > 1 else [st.container()]
+                )
+                for panel, variable in zip(panels, row, strict=False):
+                    with panel:
+                        _variable_plot(
+                            window,
+                            rows,
+                            variable,
+                            _axis_label(variable, units),
+                            x,
+                            view,
+                            key=key,
+                            line=line,
+                            detail=layout == _DETAIL,
+                        )
+        _render_distribution(
+            window.loc[visible],
+            rows[visible],
+            chart_variables if layout == _DETAIL else variables,
             units,
-            x,
             view,
-            key=key,
-            line=line,
-            overlay=overlay,
+            key,
+            display=display_store,
         )
-    _render_distribution(window.loc[visible], rows[visible], variables, units, view, key)

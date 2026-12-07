@@ -4,11 +4,11 @@
 from pathlib import Path
 
 import altair as alt
-import numpy as np
 import pandas as pd
 import streamlit as st
 
 from observation_view import ObservationView
+from plant_energy_modeler.correlations import correlation_measurements, pairwise_pearson
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exploration_transforms import (
     CalculatedMeasurement,
@@ -230,17 +230,14 @@ def _lag_diagnostic(frame: pd.DataFrame, rows: pd.Index, key: str) -> None:
 
 
 def _correlation_chart(frame: pd.DataFrame, columns: list[str]) -> None:
-    measurements = frame[columns].replace([np.inf, -np.inf], np.nan)
-    correlations = measurements.corr(min_periods=2)
-    present = measurements.notna().astype(int)
-    counts = present.T @ present
+    matrix = pairwise_pearson(frame[columns])
     data = (
-        correlations.rename_axis(index="ligne", columns="colonne")
+        matrix.coefficients.rename_axis(index="ligne", columns="colonne")
         .stack(future_stack=True)
         .rename("r")
         .reset_index()
     )
-    data["paires"] = counts.to_numpy().ravel()
+    data["paires"] = matrix.counts.to_numpy().ravel()
     chart = (
         alt.Chart(data)
         .mark_rect()
@@ -248,7 +245,9 @@ def _correlation_chart(frame: pd.DataFrame, columns: list[str]) -> None:
             x=alt.X("colonne:N", title=None, sort=columns, axis=alt.Axis(labelAngle=-45)),
             y=alt.Y("ligne:N", title=None, sort=columns),
             color=alt.Color(
-                "r:Q", title="r de Pearson", scale=alt.Scale(domain=[-1, 1], scheme="redblue")
+                "r:Q",
+                title="r de Pearson",
+                scale=alt.Scale(domain=[-1, 0, 1], range=["#2166ac", "#ffffff", "#b2182b"]),
             ),
             tooltip=[
                 "ligne:N",
@@ -275,7 +274,8 @@ def render_summary(
                 st.error(str(exc))
             else:
                 st.success("Commentaires enregistrés.")
-    numeric = prepared.frame.select_dtypes(include="number").columns.tolist()
+    prepared_measures = correlation_measurements(prepared.frame)
+    numeric = prepared_measures.columns.tolist()
     columns = st.multiselect(
         "Variables de la matrice", numeric, default=numeric[:6], key=f"corr_vars_{view.key}"
     )
@@ -286,14 +286,15 @@ def render_summary(
     with left:
         st.markdown("#### Corrélations des données brutes")
         st.caption(f"{len(raw):,} lignes avant préparation")
-        original = [column for column in columns if column in raw]
+        raw_measures = correlation_measurements(raw)
+        original = [column for column in columns if column in raw_measures]
         if len(original) != len(columns):
             st.caption("Les variables calculées figurent dans la matrice des données préparées.")
         if len(original) >= 2:
-            _correlation_chart(raw, original)
+            _correlation_chart(raw_measures, original)
         else:
             st.info("La sélection contient moins de deux variables présentes dans la source brute.")
     with right:
         st.markdown("#### Corrélations des données préparées")
         st.caption(f"{len(prepared.rows):,} lignes après préparation")
-        _correlation_chart(prepared.frame.iloc[prepared.rows], columns)
+        _correlation_chart(prepared_measures.iloc[prepared.rows], columns)

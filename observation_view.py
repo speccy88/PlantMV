@@ -11,9 +11,15 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from plant_energy_modeler.display_filters import (
+    DisplayFilters,
+    load_display_filters,
+    update_display_filters,
+)
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
 from plant_energy_modeler.workbench import load_observation_groups, save_observation_groups
+from plot_view import remember_plot_view, scoped_chart_key
 
 _GROUP_COLORS = ("#c15330", "#27795e", "#7147a8", "#946711", "#3469a8", "#a54972")
 _SYMBOLS = {
@@ -60,6 +66,7 @@ def set_observation_selection(
     key: str, rows: tuple[int, ...], *, origin: _ChartSelection | None = None
 ) -> None:
     st.session_state[_selection_key(key)] = rows
+    st.session_state[f"observation_pending_selection_{key}"] = True
     st.session_state[f"observation_chart_origin_{key}"] = origin
     revision_key = f"observation_revision_{key}"
     st.session_state[revision_key] = st.session_state.get(revision_key, 0) + 1
@@ -160,9 +167,58 @@ def render_observation_groups(root: Path, view: ObservationView) -> None:
 
 
 def observation_controls(
-    key: str, frame: pd.DataFrame, groups: ObservationGroups, included: pd.Index
+    key: str,
+    frame: pd.DataFrame,
+    groups: ObservationGroups,
+    included: pd.Index,
+    *,
+    root: Path | None = None,
 ) -> ObservationView:
-    selected = frozenset(st.session_state.get(_selection_key(key), ()))
+    stored = load_display_filters(root, key) if root is not None else DisplayFilters()
+    selected = frozenset(st.session_state.get(_selection_key(key), stored.selection))
+    if _selection_key(key) not in st.session_state:
+        st.session_state[_selection_key(key)] = tuple(stored.selection)
+    pending_key = f"observation_pending_selection_{key}"
+    if st.session_state.get(pending_key) and not selected:
+        st.session_state[f"observation_filter_selection_{key}"] = False
+        stored = stored.model_copy(update={"only_selected": False})
+
+    def save_control(control: str, widget: str) -> None:
+        if root is not None:
+            update_display_filters(
+                root,
+                key,
+                lambda current: current.model_copy(update={control: st.session_state[widget]}),
+            )
+
+    numeric = frame.select_dtypes(include="number").columns.tolist()
+
+    def save_columns() -> None:
+        if root is None:
+            return
+        chosen = st.session_state[f"observation_filters_{key}"]
+
+        def change(current: DisplayFilters) -> DisplayFilters:
+            ranges = {c: value for c, value in current.ranges.items() if c not in numeric}
+            ranges.update({c: current.ranges.get(c, (None, None)) for c in chosen})
+            return current.model_copy(update={"ranges": ranges})
+
+        update_display_filters(root, key, change)
+
+    def save_bounds(column: str) -> None:
+        if root is None:
+            return
+        lower = st.session_state.get(f"filter_min_{key}_{column}")
+        upper = st.session_state.get(f"filter_max_{key}_{column}")
+        if lower is None or upper is None or lower <= upper:
+            update_display_filters(
+                root,
+                key,
+                lambda current: current.model_copy(
+                    update={"ranges": {**current.ranges, column: (lower, upper)}}
+                ),
+            )
+
     mask = np.isin(np.arange(len(frame)), included)
     with st.expander("Filtres communs aux graphiques"):
         names = [group.name for group in groups.groups]
@@ -170,7 +226,12 @@ def observation_controls(
             "Groupes masqués",
             [None, *names],
             format_func=lambda name: "Sans groupe" if name is None else name,
+            default=None
+            if f"observation_hidden_{key}" in st.session_state
+            else [group for group in stored.hidden if group is None or group in names],
             key=f"observation_hidden_{key}",
+            on_change=save_control,
+            args=("hidden", f"observation_hidden_{key}"),
         )
         if hidden:
             hidden_rows = {
@@ -184,23 +245,37 @@ def observation_controls(
             st.checkbox(
                 "Afficher uniquement la sélection",
                 disabled=not selected,
+                value=stored.only_selected and bool(selected),
                 key=f"observation_filter_selection_{key}",
+                on_change=save_control,
+                args=("only_selected", f"observation_filter_selection_{key}"),
             )
             and selected
         ):
             mask &= np.isin(np.arange(len(frame)), list(selected))
         columns = st.multiselect(
             "Variables à filtrer par valeur",
-            frame.select_dtypes(include="number").columns.tolist(),
+            numeric,
+            default=[name for name in stored.ranges if name in numeric],
             key=f"observation_filters_{key}",
+            on_change=save_columns,
         )
         for column in columns:
             left, right = st.columns(2)
+            lower_default, upper_default = stored.ranges.get(column, (None, None))
             lower = left.number_input(
-                f"Minimum de {column}", value=None, key=f"filter_min_{key}_{column}"
+                f"Minimum de {column}",
+                value=lower_default,
+                key=f"filter_min_{key}_{column}",
+                on_change=save_bounds,
+                args=(column,),
             )
             upper = right.number_input(
-                f"Maximum de {column}", value=None, key=f"filter_max_{key}_{column}"
+                f"Maximum de {column}",
+                value=upper_default,
+                key=f"filter_max_{key}_{column}",
+                on_change=save_bounds,
+                args=(column,),
             )
             if lower is not None and upper is not None and lower > upper:
                 st.error(f"Vérifiez les bornes de {column}. Le minimum dépasse le maximum.")
@@ -210,14 +285,30 @@ def observation_controls(
                 mask &= values.ge(lower).to_numpy(dtype=bool, na_value=False)
             if upper is not None:
                 mask &= values.le(upper).to_numpy(dtype=bool, na_value=False)
-        st.button(
+        selected_by_button = st.button(
             "Sélectionner les observations visibles",
             key=f"observation_select_visible_{key}",
             disabled=not mask.any(),
-            on_click=set_observation_selection,
-            args=(key, tuple(np.flatnonzero(mask).tolist())),
             help="Utilisez ensuite Sélection et groupes pour enregistrer ce sous-ensemble.",
         )
+        if selected_by_button:
+            # Use this run's filter values even if the last bound and click arrive together.
+            rows = tuple(np.flatnonzero(mask).tolist())
+            set_observation_selection(key, rows)
+            selected = frozenset(rows)
+    if st.session_state.pop(pending_key, False) and root is not None:
+        update_display_filters(
+            root,
+            key,
+            lambda current: current.model_copy(
+                update={
+                    "selection": sorted(selected),
+                    "only_selected": bool(selected) and current.only_selected,
+                }
+            ),
+        )
+    if selected_by_button:
+        st.rerun()
     return ObservationView(
         key,
         groups,
@@ -295,7 +386,7 @@ def add_observation_points(
 
 
 def draw_selectable(figure: go.Figure, view: ObservationView, *, key: str) -> None:
-    chart_key = f"observation_chart_{view.key}_{key}"
+    chart_key = scoped_chart_key(f"observation_chart_{view.key}_{key}")
     fingerprint = hashlib.sha256(figure.to_json().encode()).digest()
     origin_key = f"observation_chart_origin_{view.key}"
     origin = st.session_state.get(origin_key)
@@ -342,15 +433,21 @@ def draw_selectable(figure: go.Figure, view: ObservationView, *, key: str) -> No
         template="plotly_white",
         dragmode="select",
         clickmode="event+select",
-        margin={"l": 18, "r": 18, "t": 20, "b": 20},
+        margin={"l": 18, "r": 18, "t": 20, "b": 20, **figure.layout.margin.to_plotly_json()},
         selectionrevision=rendered.revision,
-        legend={"orientation": "h", "yanchor": "top", "y": -0.30},
+        legend={
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.30,
+            **figure.layout.legend.to_plotly_json(),
+        },
     )
-    st.plotly_chart(
-        figure,
-        key=chart_key,
-        on_select=receive_selection,
-        selection_mode=("points", "box", "lasso"),
-        config={"displaylogo": False, "displayModeBar": True},
-        width="stretch",
-    )
+    with remember_plot_view(figure, key):
+        st.plotly_chart(
+            figure,
+            key=chart_key,
+            on_select=receive_selection,
+            selection_mode=("points", "box", "lasso"),
+            config={"displaylogo": False, "displayModeBar": True},
+            width="stretch",
+        )

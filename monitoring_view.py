@@ -29,6 +29,7 @@ from plant_energy_modeler.exercise_monitoring import (
 )
 from plant_energy_modeler.exercise_pca import ExploratoryPCA, fit_exercise_pca
 from plant_energy_modeler.exercise_predictive import PredictiveArtifact
+from plot_view import display_plotly
 
 _ERRORS = (PlantEnergyModelerError, ValueError, OSError, KeyError)
 
@@ -389,7 +390,9 @@ def _history_chart(
         yaxis_title=signals[0],
         legend={"orientation": "h"},
     )
-    st.plotly_chart(fig, width="stretch", key=key)
+    if pd.api.types.is_datetime64_any_dtype(read.order):
+        fig.update_xaxes(type="date")
+    display_plotly(fig, width="stretch", key=key)
 
 
 def _diagnose(
@@ -459,7 +462,8 @@ def _diagnose(
             margin={"t": 12},
             height=330,
         )
-        st.plotly_chart(fig, width="stretch", key=f"{key}_contrib")
+        fig.update_xaxes(type="category")
+        display_plotly(fig, width="stretch", key=f"{key}_contrib_{indicator}")
         st.dataframe(
             details.loc[sort].rename_axis("Variable").reset_index(),
             hide_index=True,
@@ -490,7 +494,9 @@ def _diagnose(
             margin={"t": 15},
             height=245,
         )
-        st.plotly_chart(trace, width="stretch", key=f"{key}_detail_chart")
+        if pd.api.types.is_datetime64_any_dtype(read.order):
+            trace.update_xaxes(type="date")
+        display_plotly(trace, width="stretch", key=f"{key}_detail_chart_{variable}")
 
 
 def _display(

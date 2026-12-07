@@ -54,6 +54,31 @@ uv sync --locked --python 3.12 --extra ui
 uv run --no-sync streamlit run app.py --server.address 127.0.0.1
 ```
 
+### Create or reopen a project
+
+On the welcome screen, choose **Nouveau**. In the **Nouveau projet** dialog, enter a name under
+**Nom du projet** and click **Créer**. PlantMV stores the project under `projects/` in the
+installation directory. To resume work, click **Ouvrir**, select a name in **Projet à ouvrir**
+and click **Ouvrir le projet**.
+
+A project can contain several named process analyses. They all use the project’s active data source. For example,
+one analysis can track steam production and another can examine SO₂ emissions from the same boiler
+workbook. In **Analyse multivariée**, use **Nouvelle analyse** to choose all variables or a subset.
+Select an analysis card in **Analyses** to return to its variables, groups and filters. The current card is marked **Active**.
+
+Within an analysis, choose **Nouvelle feuille** to save a time chart, a scatter plot, a box plot,
+a correlation matrix, a statistics table or a PCA view. Use **Feuille active** to reopen its settings. The sheets share
+observation groups, so a group selected on a time chart can also be compared in a box plot or PCA scores.
+
+In a **Corrélations** sheet, choose **Toutes les variables du projet** to compare every numeric
+measurement in the active source worksheet, even if the analysis uses only a few variables.
+Select a matrix cell to see its scatter plot, Pearson coefficient and number of valid pairs.
+
+The sidebar’s **Espace de travail** control offers **Analyse multivariée**, **Analyse énergétique**
+and **Exercices de formation**. In **Analyse énergétique**, use **Données et préparation** to import
+data, **Modèles OLS et PLS** to fit models, and **Résultats et export** to compare and export them.
+[Guide de prise en main](docs/PROTOTYPE_WALKTHROUGH.md)
+
 ### Exercise data
 
 Import your `.xlsx` workbooks through the interface or put them in the repository's `data/` folder
@@ -77,11 +102,6 @@ uv run ruff format --check .
 uv run ruff check .
 uv run mypy
 ```
-
-For the shortest complete demonstration, enter a new ignored project directory in the sidebar and
-choose **Exécuter l’exemple assaini**. The application creates synthetic data spanning the Toronto
-spring DST transition, applies documented Feature 002 recipes, fits OLS and PLS on identical rows,
-and opens the saved result. See `docs/PROTOTYPE_WALKTHROUGH.md` for the full walkthrough.
 
 Run the sanitized 4 MW × 1 hour example:
 

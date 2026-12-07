@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 from __future__ import annotations
 
 import hashlib
@@ -146,7 +147,8 @@ def test_app_accepts_uploaded_csv_and_preserves_inputs(tmp_path: Path, monkeypat
     app.button(key="save_source_button").click().run()
 
     assert len(app.exception) == 0
-    assert app.text_input(key="project_path_input").value == str(project)
+    assert Path(app.session_state["active_project_root"]) == project
+    assert app.radio(key="workspace_radio").value == "Analyse énergétique"
     assert app.selectbox(key="timestamp_column").value in {"timestamp", "target", "process"}
     assert len(app.dataframe) >= 1
     assert list((project / "source").glob("*.csv"))
@@ -188,8 +190,7 @@ def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypat
         "Projection des observations",
         "Projection des variables",
     }
-    assert len(app.get("plotly_chart")) == 1
-    assert len(app.get("vega_lite_chart")) == 1
+    assert len(app.get("plotly_chart")) == 2
     assert not (project / "project.json").exists()
     app.multiselect(key="pca_variables").set_value(["FIC_vapeur", "FIC_air2", "PIC_air1"]).run()
     app.selectbox(key="pca_color").set_value("Efficacité").run()
@@ -200,8 +201,22 @@ def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypat
     reopened.radio(key="workspace_radio").set_value("Analyse multivariée").run()
     assert len(reopened.exception) == 0
     assert reopened.selectbox(key="pca_sheet").value == "Data"
-    assert len(reopened.get("plotly_chart")) == 1
-    assert len(reopened.get("vega_lite_chart")) == 1
+    _, loading_chart = reopened.get("plotly_chart")
+    assert "pca_loadings" in loading_chart.proto.id
+    figure = json.loads(loading_chart.proto.spec)
+    [trace] = figure["data"]
+    from plant_energy_modeler.multivariate import project_pca
+
+    model = project_pca(
+        pd.read_excel(BytesIO(output.getvalue()), sheet_name="Data"),
+        ["FIC_vapeur", "FIC_air2", "PIC_air1"],
+    )
+    pd.testing.assert_frame_equal(
+        pd.DataFrame({"CP1": trace["x"], "CP2": trace["y"]}, index=trace["text"]), model.loadings
+    )
+    assert figure["layout"]["xaxis"]["range"] == figure["layout"]["yaxis"]["range"]
+    assert trace["mode"] == "markers+text"
+    assert len(figure["layout"]["shapes"]) == 2
 
 
 def test_time_windows_axis_limits_and_groups_are_shared_with_scores(
@@ -310,8 +325,13 @@ def test_time_series_keeps_the_selecting_chart_and_can_group_its_points(
     lasso = [{"curve_number": 0, "point_number": 2}]
     select_points(lasso, "lasso")
     assert app.get("plotly_chart")[0].proto.id == originating_id
+    bins = next(w for w in app.number_input if w.label == "Nombre de classes")
+    assert bins.value == 10
+    bins.set_value(23)
+    select_points(lasso, "lasso")
     next(w for w in app.selectbox if w.label == "Variable à décrire").set_value("oxygene")
     select_points(lasso, "lasso")
+    assert app.number_input(key=bins.key).value == 23
     assert app.multiselect(key=variables.key).value == ["debit", "oxygene"]
     assert app.get("plotly_chart")[0].proto.id == originating_id
     next(w for w in app.text_input if w.label == "Nom du nouveau groupe").set_value("Régime test")
@@ -332,38 +352,32 @@ def test_time_series_keeps_the_selecting_chart_and_can_group_its_points(
     assert not app.exception and not app.error
 
 
-def test_sanitized_app_workflow_renders_all_workspaces_and_reopens(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_saved_energy_project_renders_all_steps_and_reopens(tmp_path: Path, monkeypatch) -> None:
     project = tmp_path / "sample-project"
+    run_sanitized_walkthrough(project)
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
     app = AppTest.from_file(str(_app()), default_timeout=45).run()
 
-    app.button(key="sample_workflow_button").click().run(timeout=45)
-    assert len(app.exception) == 0
-    assert [item.value for item in app.title] == ["Résultats et export"]
-    assert len(app.dataframe) >= 10
-    assert len(app.get("download_button")) == 2
-    assert any("Hydro-Québec method review required" in item.value for item in app.warning)
-
-    for workspace, expected_title in (
-        ("1 · Données et préparation", "Données et préparation"),
-        ("2 · Modèles", "Modèles OLS et PLS"),
-        ("3 · Résultats et export", "Résultats et export"),
-    ):
-        app.radio(key="workspace_radio").set_value(workspace).run(timeout=45)
-        assert len(app.exception) == 0
-        assert [item.value for item in app.title] == [expected_title]
-        if workspace == "1 · Données et préparation":
+    assert app.radio(key="workspace_radio").value == "Analyse énergétique"
+    assert app.radio(key="energy_step").value == "Données et préparation"
+    for step in ("Données et préparation", "Modèles OLS et PLS", "Résultats et export"):
+        app.radio(key="energy_step").set_value(step).run(timeout=45)
+        assert not app.exception
+        assert [item.value for item in app.title] == [step]
+        if step == "Données et préparation":
             markdown = [item.value for item in app.markdown]
             assert any("Revue distincte des drapeaux persistés" in item for item in markdown)
             assert any("Lignes repérées" in item for item in markdown)
             assert "target_energy_mwh" not in app.selectbox(key="new_feature_input_1").options
             assert "target_energy_mwh" in app.selectbox(key="new_flag_column").options
 
+    assert len(app.dataframe) >= 10
+    assert len(app.get("download_button")) == 2
+    assert any("Hydro-Québec method review required" in item.value for item in app.warning)
+
     reopened = AppTest.from_file(str(_app()), default_timeout=45).run()
-    reopened.radio(key="workspace_radio").set_value("3 · Résultats et export").run(timeout=45)
-    assert len(reopened.exception) == 0
+    reopened.radio(key="energy_step").set_value("Résultats et export").run(timeout=45)
+    assert not reopened.exception
     assert len(reopened.get("download_button")) == 2
     assert any("Candidat exemple assaini" in item.value for item in reopened.caption)
 
@@ -455,11 +469,9 @@ def test_malformed_startup_project_is_preserved_with_recovery_guidance(
     app = AppTest.from_file(str(_app()), default_timeout=30).run()
 
     assert len(app.exception) == 0
-    assert app.text_input(key="project_path_input").value == str(project)
-    assert any(str(project_file) in item.value for item in app.error)
-    assert any(
-        "Réparez project.json ou choisissez un autre dossier" in item.value for item in app.error
-    )
+    assert any("project.json" in item.value for item in app.error)
+    assert any(item.key == "open_project_button" for item in app.button)
+    assert not any(item.key == "project_path_input" for item in app.text_input)
     assert project_file.read_bytes() == original
 
 
@@ -475,14 +487,18 @@ def test_project_switch_clears_source_preparation_and_model_state(
         duplicate_policy="aggregate",
         duplicate_aggregation="max",
     )
+    monkeypatch.setenv("PLANTMV_PROJECTS_DIR", str(tmp_path))
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project_a))
     app = AppTest.from_file(str(_app()), default_timeout=45).run()
-    app.radio(key="workspace_radio").set_value("2 · Modèles").run(timeout=45)
+    app.radio(key="energy_step").set_value("Modèles OLS et PLS").run(timeout=45)
     assert len(app.exception) == 0
     assert app.multiselect(key="model_terms").value
 
-    app.text_input(key="project_path_input").set_value(str(project_b)).run()
     app.button(key="open_project_button").click().run(timeout=45)
+    projects = app.selectbox(key="project_to_open")
+    assert set(projects.options) == {project_a.name, project_b.name}
+    projects.set_value(project_b.name)
+    app.button(key="confirm_open_project").click().run()
 
     assert len(app.exception) == 0
     assert [item.value for item in app.title] == ["Données et préparation"]
@@ -491,8 +507,8 @@ def test_project_switch_clears_source_preparation_and_model_state(
     assert app.selectbox(key=_column_key("process_operation", "procede_b")).value == "max"
     assert app.selectbox(key="duplicate_policy").value == "aggregate"
     assert app.selectbox(key="duplicate_aggregation").value == "max"
-    assert any(str(source_b) in item.value for item in app.caption)
-    assert not any(str(project_a / "source") in item.value for item in app.caption)
+    assert any(source_b.name in item.value for item in app.caption)
+    assert Path(app.session_state["active_project_root"]) == project_b
 
 
 def test_real_fit_button_saves_and_navigates_without_session_state_error(
@@ -502,7 +518,7 @@ def test_real_fit_button_saves_and_navigates_without_session_state_error(
     run_sanitized_walkthrough(project)
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
     app = AppTest.from_file(str(_app()), default_timeout=45).run()
-    app.radio(key="workspace_radio").set_value("2 · Modèles").run(timeout=45)
+    app.radio(key="energy_step").set_value("Modèles OLS et PLS").run(timeout=45)
     app.text_input(key="candidate_name").set_value("Candidat ajusté par l'interface").run()
 
     app.button(key="fit_models_button").click().run(timeout=45)
@@ -522,7 +538,7 @@ def test_results_show_recovery_message_for_missing_candidate_artifact(
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
     app = AppTest.from_file(str(_app()), default_timeout=45).run()
 
-    app.radio(key="workspace_radio").set_value("3 · Résultats et export").run(timeout=45)
+    app.radio(key="energy_step").set_value("Résultats et export").run(timeout=45)
 
     assert len(app.exception) == 0
     assert any("artefact sauvegardé est absent" in item.value for item in app.error)
@@ -546,3 +562,204 @@ def test_flag_exclusion_requires_persisted_review_and_date_end_includes_last_per
     app.selectbox(key="new_filter_operation").set_value("Plage de dates").run()
     final_end = pd.Timestamp(walkthrough.preparation.prepared["period_end_utc"].iloc[-1])
     assert app.selectbox(key="new_filter_end").options[-1] == final_end.isoformat()
+
+
+def test_project_home_creates_reopens_and_cancels_in_the_catalog(
+    tmp_path: Path, monkeypatch
+) -> None:
+    catalog = tmp_path / "Mes projets"
+    monkeypatch.delenv("PLANTMV_PROJECT_PATH", raising=False)
+    monkeypatch.setenv("PLANTMV_PROJECTS_DIR", str(catalog))
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+    assert not app.exception
+    assert not any(widget.key == "workspace_radio" for widget in app.radio)
+    assert not any(widget.key == "project_path_input" for widget in app.text_input)
+    assert not any(widget.key == "sample_workflow_button" for widget in app.button)
+
+    name = "Essai chaudière"
+    project = catalog / name
+    app.button(key="create_project_button").click().run()
+    app.text_input(key="new_project_name").set_value(name)
+    next(button for button in app.button if button.label == "Annuler").click().run()
+    assert not project.exists()
+    assert not any(widget.key == "new_project_name" for widget in app.text_input)
+
+    app.button(key="create_project_button").click().run()
+    app.text_input(key="new_project_name").set_value(name)
+    app.button(key="confirm_create_project").click().run()
+    assert not app.exception
+    assert project.is_dir()
+    menu = app.radio(key="workspace_radio")
+    assert menu.value == "Analyse multivariée"
+    assert set(menu.options) == {
+        "Analyse multivariée",
+        "Analyse énergétique",
+        "Exercices de formation",
+    }
+    assert any(item.value == name for item in app.sidebar.text)
+    assert not any(item.value == str(project) for item in app.sidebar.text)
+    app.radio(key="workspace_radio").set_value("Analyse énergétique").run()
+    assert app.radio(key="energy_step").value == "Données et préparation"
+    app.radio(key="workspace_radio").set_value("Exercices de formation").run()
+    assert [title.value for title in app.title] == ["Exercices de formation"]
+    assert not (project / "project.json").exists()
+
+    # An empty project must survive a new browser session and appear by name.
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+    app.button(key="open_project_button").click().run()
+    projects = app.selectbox(key="project_to_open")
+    assert projects.options == [name]
+    projects.set_value(name)
+    app.button(key="confirm_open_project").click().run()
+    assert not app.exception
+    assert Path(app.session_state["active_project_root"]) == project
+    assert app.radio(key="workspace_radio").value == "Analyse multivariée"
+
+    app.button(key="open_project_button").click().run()
+    next(button for button in app.button if button.label == "Annuler").click().run()
+    assert Path(app.session_state["active_project_root"]) == project
+    assert not any(widget.key == "project_to_open" for widget in app.selectbox)
+
+
+def test_new_project_rejects_collisions_and_paths(tmp_path: Path, monkeypatch) -> None:
+    catalog = tmp_path / "catalogue"
+    occupied = catalog / "Projet existant"
+    occupied.mkdir(parents=True)
+    sentinel = occupied / "à conserver.txt"
+    sentinel.write_text("mesures", encoding="utf-8")
+    monkeypatch.delenv("PLANTMV_PROJECT_PATH", raising=False)
+    monkeypatch.setenv("PLANTMV_PROJECTS_DIR", str(catalog))
+
+    for invalid in (occupied.name, "../hors-catalogue", str(tmp_path / "absolu")):
+        app = AppTest.from_file(str(_app()), default_timeout=30).run()
+        app.button(key="create_project_button").click().run()
+        app.text_input(key="new_project_name").set_value(invalid)
+        app.button(key="confirm_create_project").click().run()
+        assert not app.exception
+        assert app.error
+        assert not any(widget.key == "workspace_radio" for widget in app.radio)
+    assert sentinel.read_text(encoding="utf-8") == "mesures"
+    assert list(occupied.iterdir()) == [sentinel]
+    assert not (tmp_path / "hors-catalogue").exists()
+    assert not (tmp_path / "absolu").exists()
+
+
+def test_named_analyses_keep_independent_settings_after_reopening(
+    tmp_path: Path, monkeypatch
+) -> None:
+    catalog = tmp_path / "catalogue"
+    monkeypatch.setenv("PLANTMV_PROJECTS_DIR", str(catalog))
+    monkeypatch.delenv("PLANTMV_PROJECT_PATH", raising=False)
+    app = AppTest.from_file(str(_app()), default_timeout=40).run()
+    app.button(key="create_project_button").click().run()
+    app.text_input(key="new_project_name").set_value("Chaudière")
+    app.button(key="confirm_create_project").click().run()
+    output = BytesIO()
+    pd.DataFrame(
+        {
+            "Time": pd.date_range("2025-04-01", periods=6, freq="h"),
+            "Débit": [15, 27, 20, 13, 36, 13],
+            "Vapeur": [21, 25, 19, 38, 31, 20],
+            "SO2": [3, 7, 6, 2, 1, 5],
+            "Oxygène": [2, 8, 4, 1, 3, 9],
+        }
+    ).to_excel(output, sheet_name="Mesures", index=False)
+    app.file_uploader(key="source_upload").upload(
+        "chaudiere.xlsx",
+        output.getvalue(),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ).run()
+    app.button(key="save_source_button").click().run()
+
+    def add_analysis(name: str, variables: list[str]) -> None:
+        panel = next(item for item in app.expander if item.label == "Nouvelle analyse")
+        panel.radio[0].set_value("Choisir les variables").run()
+        panel = next(item for item in app.expander if item.label == "Nouvelle analyse")
+        panel.text_input[0].set_value(name)
+        panel.multiselect[0].set_value(variables)
+        next(w for w in panel.button if w.label == "Créer l’analyse").click().run()
+        assert not app.exception and not app.error
+
+    add_analysis("Production", ["Débit", "Vapeur"])
+    prep = next(w for w in app.expander if w.label == "Étapes de prétraitement")
+    next(w for w in prep.selectbox if w.label == "Opération").set_value("Bornes fixes").run()
+    prep = next(w for w in app.expander if w.label == "Étapes de prétraitement")
+    next(w for w in prep.selectbox if w.label == "Variable").set_value("Débit")
+    next(w for w in prep.number_input if w.label == "Limite inférieure").set_value(14.0)
+    next(w for w in prep.text_input if w.label == "Motif du rognage").set_value("Débit en marche")
+    next(w for w in prep.button if w.label == "Ajouter les bornes fixes").click().run()
+    assert next(w for w in app.radio if w.label == "Données à afficher").value == "Préparées"
+    mode = next(w for w in app.radio if w.label == "Type d’analyse")
+    mode.set_value("Séries temporelles").run()
+    measure = next(w for w in app.multiselect if w.label == "Variables à tracer")
+    measure.set_value(["Vapeur"]).run()
+    start = datetime(2025, 4, 1, 1)
+    next(w for w in app.datetime_input if w.label == "Début").set_value(start).run()
+    next(w for w in app.number_input if w.label == "Y minimum").set_value(10.0).run()
+    next(w for w in app.number_input if w.label == "Nombre de classes").set_value(17).run()
+    next(w for w in app.multiselect if w.label == "Variables à filtrer par valeur").set_value(
+        ["Vapeur"]
+    ).run()
+    next(w for w in app.number_input if w.label == "Maximum de Vapeur").set_value(35.0).run()
+    chart = app.get("plotly_chart")[0]
+    states = app._tree.get_widget_states()
+    states.widgets.add(
+        id=chart.proto.id,
+        string_value=json.dumps(
+            {"selection": {"points": [{"customdata": [2]}], "box": [{"x": [], "y": []}]}}
+        ),
+    )
+    app._run(states)
+    next(w for w in app.text_input if w.label == "Nom du nouveau groupe").set_value("Débit stable")
+    next(w for w in app.button if w.label == "Enregistrer le groupe").click().run()
+
+    add_analysis("Fumées", ["SO2", "Oxygène"])
+    assert next(w for w in app.radio if w.label == "Type d’analyse").value == "ACP"
+    variables = next(w for w in app.multiselect if w.label == "Variables de l’ACP")
+    assert set(variables.options) == {"SO2", "Oxygène"}
+    assert next(w for w in app.radio if w.label == "Données à afficher").value == "Brutes"
+    assert not any(w.label == "Retirer la dernière étape" for w in app.button)
+    assert (
+        next(w for w in app.multiselect if w.label == "Variables à filtrer par valeur").value == []
+    )
+    assert (
+        "Débit stable"
+        not in next(w for w in app.multiselect if w.label == "Groupes masqués").options
+    )
+    assert len(list((catalog / "Chaudière" / "source").glob("*.xlsx"))) == 1
+
+    reopened = AppTest.from_file(str(_app()), default_timeout=40).run()
+    reopened.button(key="open_project_button").click().run()
+    reopened.selectbox(key="project_to_open").set_value("Chaudière")
+    reopened.button(key="confirm_open_project").click().run()
+    assert not reopened.exception and not reopened.error
+    assert "Active" in next(w for w in reopened.button if "**Fumées**" in w.label).label
+    next(w for w in reopened.button if "**Production**" in w.label).click().run()
+    assert not reopened.exception and not reopened.error
+    assert (
+        next(w for w in reopened.radio if w.label == "Type d’analyse").value == "Séries temporelles"
+    )
+    assert next(w for w in reopened.radio if w.label == "Données à afficher").value == "Préparées"
+    assert any(w.label == "Retirer la dernière étape" for w in reopened.button)
+    lines = next(w for w in reopened.multiselect if w.label == "Variables à tracer")
+    assert lines.value == ["Vapeur"]
+    assert set(lines.options) == {"Débit", "Vapeur"}
+    assert next(w for w in reopened.datetime_input if w.label == "Début").value == start
+    assert next(w for w in reopened.number_input if w.label == "Y minimum").value == 10
+    assert next(w for w in reopened.number_input if w.label == "Nombre de classes").value == 17
+    stats = next(
+        widget.value.set_index("Groupe")
+        for widget in reopened.dataframe
+        if "Écart médian absolu" in widget.value
+    )
+    assert stats["Effectif"].to_dict() == {
+        "Ensemble des observations": 3,
+        "Sans groupe": 2,
+        "Débit stable": 1,
+    }
+    assert stats.loc["Ensemble des observations", "Écart médian absolu"] == 6
+    assert stats.loc["Ensemble des observations", "Variance"] == 36
+    assert next(w for w in reopened.number_input if w.label == "Maximum de Vapeur").value == 35
+    traces = json.loads(reopened.get("plotly_chart")[0].proto.spec)["data"]
+    group = next(trace for trace in traces if trace["name"] == "Débit stable")
+    assert pd.to_datetime(group["x"]).tolist() == [datetime(2025, 4, 1, 2)]

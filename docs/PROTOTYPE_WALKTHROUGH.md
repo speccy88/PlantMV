@@ -1,46 +1,63 @@
-# PlantMV 0.1.0 — Parcours du prototype
+# PlantMV — Projets et espaces de travail
 
-Ce parcours utilise uniquement des données synthétiques et ne demande aucune modification de code.
+Ce guide décrit la création d’un projet, l’importation des données et les parcours d’analyse de procédé et de modélisation énergétique.
 
 ## Démarrer
 
-Depuis la racine du dépôt :
+Lancez PlantMV depuis la racine du dépôt.
 
 ```bash
-uv sync --extra dev
-uv run streamlit run app.py
+uv sync --locked --python 3.12 --extra ui
+uv run --no-sync streamlit run app.py --server.address 127.0.0.1
 ```
 
 Le navigateur ouvre normalement `http://localhost:8501`.
 
-## Parcours assaini en un clic
+## Créer et rouvrir un projet
 
-1. Dans **Dossier du projet**, entrez un nouveau dossier, par exemple
-   `projects/demonstration-assainie`.
-2. Cliquez **Exécuter l’exemple assaini**.
-3. Attendez la fin du parcours. L’application crée environ 109 jours synthétiques, incluant le jour
-   de 23 heures du passage à l’heure avancée de Toronto.
-4. Le résultat s’ouvre dans **Résultats et export**.
+L’accueil s’affiche au démarrage lorsqu’aucun projet n’est ouvert.
 
-Vérifiez les éléments suivants :
+1. Cliquez sur **Nouveau**. Dans la fenêtre **Nouveau projet**, renseignez **Nom du projet**, par exemple `Suivi chaudière`, puis cliquez sur **Créer**.
+2. PlantMV crée un dossier sous `projects/`, à la racine de l’installation. Le projet actif reçoit les sources importées et les analyses enregistrées.
+3. Pour reprendre une analyse, cliquez sur **Ouvrir**. Dans la fenêtre **Ouvrir un projet**, sélectionnez un nom dans **Projet à ouvrir** et cliquez sur **Ouvrir le projet**. À la réouverture, un projet avec une préparation énergétique enregistrée s’affiche dans **Données et préparation**. Les autres projets s’ouvrent dans **Analyse multivariée**.
 
-- quatre lignes de comparaison : OLS/PLS × entraînement/validation;
-- l’étiquette OLS de dépistage quantitatif, sans affirmation de base officielle;
-- l’étiquette exacte **PLS candidate — Hydro-Québec method review required**;
-- les coefficients OLS, Student-t, p-values, intervalles, VIF et vérifications orientées guide;
-- les coefficients PLS en espace original, VIP, scores, poids, chargements et rotations;
-- les graphiques réel/prédit, prédit/réel, résidus, corrélation, VIP, chargements et scores;
-- l’audit des sept types de filtres P0 et le masque inclus/exclus;
-- les deux boutons d’export HTML et XLSX.
+## Choisir un espace de travail
 
-Fermez ensuite l’application, relancez la commande, saisissez le même dossier et cliquez **Ouvrir**.
-Le candidat et ses résultats réapparaissent depuis les artefacts sauvegardés, sans réajustement.
+La barre latérale affiche **Espace de travail** une fois le projet ouvert.
 
-## Parcours avec un fichier réel ou assaini
+- **Analyse multivariée** donne accès aux séries temporelles, à l’ACP, à la modélisation prédictive et à la surveillance.
+- **Analyse énergétique** regroupe **Données et préparation**, **Modèles OLS et PLS** et **Résultats et export**.
+- **Exercices de formation** permet de sélectionner un exercice et d’ouvrir le jeu de données correspondant lorsqu’il est installé. [Guide des exercices](EXERCICES_FORMATION.md)
+
+## Créer plusieurs analyses à partir d’une source commune
+
+Le projet conserve la copie des sources importées. Le fichier actif est commun à toutes les analyses du projet. Si vous changez de source, chaque analyse utilise le nouveau fichier. En revenant à une source déjà configurée, vous retrouvez la feuille et les variables retenues pour cette analyse. Chaque analyse conserve ses groupes, ses filtres et ses étapes de prétraitement. Les **Séries temporelles**, l’**ACP** et les autres vues permettent d’étudier les observations de l’analyse active.
+
+1. Ouvrez **Analyse multivariée**, importez votre fichier et enregistrez la copie locale. Pour un classeur, choisissez la feuille de mesures. Pour une base SQLite, importez l’extraction qui contient les signaux à étudier.
+2. Ouvrez **Nouvelle analyse** et saisissez le **Nom de l’analyse**. Sélectionnez **Toutes les variables** pour utiliser toute la feuille Excel. Pour un sous-ensemble, sélectionnez **Choisir les variables**, saisissez un nom ou un préfixe dans **Rechercher par nom**, puis choisissez les mesures dans **Variables à inclure** ou cliquez sur **Ajouter les correspondances**. Vérifiez la liste de droite avant de cliquer sur **Créer l’analyse**. Un horodatage reconnu, comme `Time`, reste disponible pour les séries temporelles.
+3. Pour étudier un autre aspect du procédé, créez une deuxième analyse sur la même source. Par exemple, dans la feuille `Data` du classeur BLRB, une analyse de production peut retenir les mesures `FIC_vapeur` et `FIC_LiqueurNoire`. Une analyse des fumées peut retenir `AI_SO2Chem` et `AIC_oxygene`. Les deux utilisent `Time` comme axe temporel.
+4. Dans **Analyses**, cliquez sur la carte d’une analyse pour reprendre ses réglages. Chaque carte indique le nom, **Basée sur le temps** ou **Basée sur les observations**, et le nombre de variables hors horodatages. La carte sélectionnée porte la mention **Active**. Au-delà de six analyses, utilisez **Rechercher une analyse** ou **Page des analyses**. Pour modifier une analyse nommée, ouvrez **Variables de l’analyse** et confirmez avec **Enregistrer les variables**. Dans une série temporelle, **Variables à tracer** sert ensuite à choisir les courbes du graphique courant.
+
+La carte **Analyse principale** donne accès au travail réalisé avant la création des analyses nommées.
+
+Un groupe créé sur le plateau de SO₂ dans l’analyse des fumées peut servir à comparer ces mêmes observations dans son ACP. Dans l’analyse de production, vous pouvez créer un groupe différent sur les arrêts et fixer des plages de débit propres à cette analyse.
+
+### Organiser les feuilles de travail d’une analyse
+
+La feuille Excel, par exemple `Data`, fournit les observations du projet. Les feuilles de travail PlantMV organisent les graphiques et tableaux d’une analyse. Vous pouvez créer deux feuilles du même type pour suivre des variables différentes. Elles utilisent la même source et les mêmes groupes, filtres et étapes de préparation de l’analyse.
+
+1. Cliquez sur la carte de l’analyse. **Feuille active** indique la feuille de travail ouverte. La **Feuille principale** donne accès à la présentation initiale.
+2. Cliquez sur **Nouvelle feuille**, entrez le **Nom de la feuille**, puis choisissez le **Type de feuille**. Par exemple, nommez une feuille « Tendances des débits » et choisissez **Superposition de variables**. **Créer la feuille** l’ouvre immédiatement. Le nom doit être unique dans l’analyse. **Annuler** ferme le formulaire.
+3. Pour comparer cette tendance à une ACP ou à un tableau statistique, créez une autre feuille dans la même analyse, en choisissant **ACP** ou **Statistiques par groupe**. Un groupe créé sur les séries temporelles est disponible dans les scores et dans le tableau.
+4. Ouvrez **Feuille active** et choisissez le nom d’une feuille pour y revenir. Chaque feuille conserve ses réglages de présentation. À la réouverture du projet, l’analyse retrouve sa dernière feuille active.
+
+Dans les séries temporelles, **Graphique affiché** permet de passer de la grille à la courbe d’une variable ou à la superposition à l’intérieur de la feuille ouverte.
+
+## Modélisation énergétique et export
 
 ### 1. Données et préparation
 
-1. Choisissez **Nouveau**, puis téléversez un CSV, XLSX ou Parquet.
+1. Dans **Analyse énergétique**, ouvrez **Données et préparation** et téléversez un fichier CSV, XLSX ou Parquet.
 2. Enregistrez la copie locale; un nom assaini et un identifiant de contenu évitent les chemins
    temporaires du navigateur.
 3. Pour XLSX, choisissez la feuille. Pour CSV, vérifiez séparateur, décimales, encodage et ligne
@@ -61,9 +78,9 @@ Le candidat et ses résultats réapparaissent depuis les artefacts sauvegardés,
    drapeau revu ou exclusion manuelle exacte.
 4. Appliquez les recettes. Examinez le compte avant/après de chaque règle et le masque Parquet.
 
-### 3. Modèles
+### 3. Modèles OLS et PLS
 
-1. Choisissez Y et jusqu’à cinq termes X par défaut.
+1. Dans **Modèles OLS et PLS**, choisissez Y et jusqu’à cinq termes X par défaut.
 2. Choisissez une coupure chronologique ou des plages explicites; aucune coupure aléatoire n’est
    offerte.
 3. Déclarez si la validation a déjà servi à choisir le modèle.
@@ -75,14 +92,12 @@ Le candidat et ses résultats réapparaissent depuis les artefacts sauvegardés,
 
 1. Comparez un ou plusieurs candidats sauvegardés. Cette table lit l’historique et ne réajuste pas.
 2. Sélectionnez un candidat pour les diagnostics complets.
-3. Téléchargez le rapport HTML autonome et le classeur XLSX.
+3. Consultez les lignes de comparaison OLS et PLS pour les périodes d’apprentissage et de validation, les mesures prédites, les résidus et l’audit des filtres. Téléchargez le rapport HTML autonome ou le classeur XLSX.
 
 ## Analyse en composantes principales
 
-1. Ouvrez **Analyse multivariée**. Téléversez un classeur XLSX et enregistrez sa copie locale.
-   Pour un classeur déjà présent dans `data/`, utilisez **Importer un classeur du dossier data/**.
-2. Choisissez la feuille. PlantMV présélectionne `Data` lorsqu’elle existe. Les sources importées
-   sont accessibles en rouvrant le dossier du projet.
+1. Ouvrez **Analyse multivariée** et choisissez l’analyse à étudier. Pour une nouvelle source Excel, importez le classeur et sélectionnez la feuille. **Importer un classeur du dossier data/** donne accès aux classeurs déjà placés dans ce dossier.
+2. Choisissez **ACP** pour projeter les mesures de l’analyse active. PlantMV présélectionne la feuille `Data` lorsqu’elle existe.
 3. Sélectionnez les colonnes numériques à projeter. La coloration des scores peut utiliser une
    autre colonne numérique du fichier. Pour les classeurs BLRB, `FIC_vapeur` est la colonne de
    débit de vapeur en t/h.
@@ -95,32 +110,92 @@ standardisés. Elle apparaît lorsque la projection comporte deux dimensions de 
 
 ## Séries temporelles
 
-1. Dans **Analyse multivariée**, choisissez **Séries temporelles**. Importez un fichier ou
-   sélectionnez une source du projet. Pour un classeur BLRB, la feuille `Data` contient les
-   mesures et `Time` donne l’horodatage.
-2. Sélectionnez les variables à tracer. Le catalogue affiche le nombre de mesures disponibles,
-   les dates du premier et du dernier relevé et les unités documentées dans le classeur.
-3. Dans **Période affichée**, choisissez le début et la fin avec les calendriers et les champs
-   d’heure. **Toute la période** rétablit les bornes du fichier. Les heures avec un décalage
-   explicite sont affichées en UTC. Les heures sans fuseau gardent leur valeur dans le fichier.
-4. Choisissez des points ou des courbes. Les panneaux séparés partagent la période X et proposent
-   chacun des **Bornes Y**. Laissez une borne vide pour utiliser l’échelle automatique. Le mode
-   **Superposer les variables (axe Y commun)** affiche les mesures sur la même échelle.
-5. Consultez **Distribution et statistiques** pour décrire une variable sur la période choisie.
-   Les bornes Y ajustent le graphique et les statistiques utilisent toutes les mesures valides
-   de la période X.
+1. Dans **Analyse multivariée**, cliquez sur la carte de votre analyse, puis ouvrez **Séries temporelles**. Sous **Variables et horodatage**, choisissez la colonne de temps. Pour le classeur de la chaudière BLRB, utilisez `Time` dans la feuille `Data`.
+2. Dans **Variables à tracer**, choisissez les mesures à examiner, ou utilisez **Toutes les variables**. Le catalogue indique l’unité documentée, le nombre de mesures et les dates du premier et du dernier relevé de chaque variable.
+3. Repérez l’intervalle voulu dans **Période affichée**. L’aperçu montre la variable sur toute la chronologie. Cliquez au début de l’intervalle et faites glisser la souris jusqu’à la fin pour le surligner. Déplacez ensuite la poignée verticale **Début** ou **Fin** pour affiner une borne. Au clavier, atteignez la poignée avec la touche de tabulation et déplacez-la avec les flèches. Pour entrer une date et une heure précises, ouvrez **Saisir les dates et heures**. L’aperçu et les calendriers règlent le même intervalle pour les trois présentations, l’histogramme et le tableau statistique. **Toute la période** rétablit les dates extrêmes du fichier.
+4. Sous **Tracé**, choisissez **Points** pour repérer les relevés individuels ou **Courbes** pour suivre leur évolution. Une cellule manquante interrompt la courbe de la variable concernée.
 
-Les graphiques utilisent les valeurs et les horodatages disponibles dans le fichier. Les courbes
-s’interrompent aux cellules manquantes et les observations de chaque variable sont traitées
-indépendamment.
+Quand la source précise un décalage horaire, PlantMV affiche les heures en UTC. Les horodatages sans fuseau conservent l’heure du fichier.
 
-## Groupes d’observations et filtres partagés
+| Présentation | Utilisation |
+| --- | --- |
+| **Grille des variables** | Comparez les tendances sur la même période avec une échelle Y propre à chaque variable. La grille présente jusqu’à six graphiques par page, sur deux colonnes. Choisissez **Ordre de sélection** ou **Ordre alphabétique** sous **Tri de la grille**, puis cliquez sur **Ouvrir le détail** à côté du nom de la variable qui vous intéresse. |
+| **Vue détaillée** | Examinez une mesure en grand. **Variable affichée** permet de passer à une autre mesure. Utilisez **Bornes Y** pour rapprocher la vue d’un plateau ou d’une pointe. **Revenir à la grille** restitue la comparaison. |
+| **Superposer les variables** | Affichez les mesures sur le graphique **Variables multiples**. Cliquez sur une variable dans la légende pour masquer ou réafficher sa série. Par exemple, un axe commun convient aux puissances mesurée et calculée d’une turbine, toutes deux en MW. |
+
+Les **Bornes Y** règlent l’échelle du graphique. Laissez une borne vide pour la calculer automatiquement. Pour retenir uniquement les observations qui satisfont une condition de valeur, utilisez **Filtres communs aux graphiques**. Pour créer un groupe, tracez un rectangle ou un lasso sur les points du graphique principal et ouvrez **Sélection et groupes**. En superposition, choisissez **Couleur des points → Par groupe** pour montrer ces observations avec la couleur et le symbole utilisés dans les scores de l’ACP. **Par variable** permet de distinguer les mesures.
+
+Pour comparer les groupes, ouvrez **Distribution et statistiques**. En **Vue détaillée**, l’histogramme décrit la variable affichée. Si la grille ou la superposition contient plusieurs mesures, choisissez la **Variable à décrire**. Sous **Distribution**, le **Nombre de classes** est réglable de 1 à 250, avec 10 classes au départ. Les groupes utilisent les mêmes limites de classe.
+
+Le tableau **Statistiques de groupes** indique les effectifs, les extrêmes, la moyenne, la médiane, l’écart-type, l’écart médian absolu et la variance. Lorsqu’un groupe a été créé, la ligne **Ensemble des observations** permet de comparer chaque groupe visible à l’ensemble des mesures, y compris les observations **Sans groupe**. Les calculs portent sur les valeurs finies de la période après application des filtres.
+
+### Superposer cinq débits de la chaudière
+
+1. Ouvrez `Chaudiere-BLRB-Detection.xlsx`, feuille Excel `Data`. Dans **Nouvelle analyse**, donnez un nom à l’analyse, choisissez **Choisir les variables** et saisissez `FIC` dans **Rechercher par nom**. La recherche trouve `FIC_LiqueurNoire`, `FIC_vapeur`, `FIC_air1`, `FIC_air2` et `FIC_air3`. Cliquez sur **Ajouter les correspondances**, vérifiez les cinq noms dans la sélection, puis cliquez sur **Créer l’analyse**. La colonne de temps `Time` est conservée automatiquement.
+2. Cliquez sur **Nouvelle feuille**, nommez-la « Débits chaudière » et choisissez **Superposition de variables**. Après **Créer la feuille**, vérifiez les cinq **Variables à tracer** sous **Variables et horodatage**. Dans une analyse existante, cette même recherche permet aussi d’ajouter les courbes à une sélection en cours. L’ajout conserve les variables déjà tracées.
+3. Choisissez **Courbes**, puis **Un axe Y par variable** sous **Échelle Y**. Ouvrez **Réglages des axes Y**. Dans **Variable à régler**, choisissez `FIC_LiqueurNoire` et placez son **Côté** à **Gauche**. Répétez pour `FIC_vapeur` à **Droite**. **Y minimum** et **Y maximum** règlent les bornes de la variable choisie. Conservez également les trois débits d’air dans **Axes gradués visibles** pour voir leurs échelles. Chaque axe porte le nom, l’unité et la couleur de la variable. Masquer les graduations d’une variable laisse sa courbe visible.
+4. Dans les données brutes, le 1ᵉʳ juin 2015 à 0 h, le débit de liqueur noire est d’environ 1 017,1 l/min sur son axe de gauche et la production de vapeur d’environ 134,0 mT/h sur son axe de droite. Les trois débits d’air sont en m³/min. Utilisez l’axe associé à chaque courbe pour comparer les valeurs au même instant.
+
+## Nuage de points X/Y et diagramme de quartiles
+
+Dans une analyse du classeur de chaudière, créez une feuille **Nuage de points X/Y**. Choisissez `FIC_LiqueurNoire` en X et `FIC_air1` en Y. Chaque point est une observation avec deux mesures finies. **Afficher la droite de régression** ajuste Y sur X sur les paires visibles et indique la pente et R². Une sélection au lasso sur le nuage peut devenir un groupe de l’analyse.
+
+Créez ensuite une feuille **Diagramme de quartiles** et choisissez une ou plusieurs mesures. Sous **Comparer selon**, choisissez **Groupes de l’analyse** pour retrouver vos sélections au lasso, ou **Une colonne** pour comparer des catégories de la source. Par exemple, avec `FIC_vapeur` comme mesure et `Equipe` comme colonne de comparaison, vous pouvez afficher côte à côte les équipes A, B, C et D. Pour chaque mesure, les boîtes partagent une échelle. Le trait central indique la médiane et la boîte s’étend du premier au troisième quartile. Les moustaches rejoignent les mesures extrêmes à l’intérieur des seuils de Tukey. Les observations au-delà de ces seuils apparaissent comme des points individuels. Sélectionnez ces points pour retrouver les mêmes observations dans le nuage, les séries temporelles et les scores.
+
+Dans **Tableau des données**, la colonne **Groupe** identifie les membres de chaque groupe parmi les lignes affichées. Reprenez **Grille des variables** et **Toute la période** pour examiner ces observations sur l’ensemble des dates et des mesures retenues dans l’analyse.
+
+## Matrice de corrélation de toutes les variables du projet
+
+1. Dans l’analyse ouverte, cliquez sur **Nouvelle feuille**, donnez-lui un nom et choisissez **Corrélations**. Sous **Variables de la matrice**, choisissez **Toutes les variables du projet** pour inclure chaque mesure numérique de la feuille source active. Cette portée est disponible même dans une analyse limitée à deux variables. Les deux autres choix affichent les mesures de l’analyse ou une sélection de celles-ci.
+2. La couleur de chaque cellule représente le coefficient de Pearson. Le bleu correspond à une corrélation négative, le blanc à une valeur proche de zéro et le rouge à une corrélation positive. Le gris indique que le coefficient est indéfini, par exemple si une mesure est constante ou que la paire compte moins de deux observations valides. Pour consulter les valeurs exactes de toute la matrice, ouvrez **Tableaux des coefficients et des effectifs**.
+3. Cliquez sur une cellule pour afficher le nuage de points des deux variables, leur coefficient et leur nombre de mesures appariées. Vous pouvez aussi choisir **Variable X** et **Variable Y** directement. Par exemple, dans les données brutes du classeur BLRB, `FIC_LiqueurNoire` et `FIC_air1` ont une corrélation de **0,3613** sur **12 139 paires**. **Afficher la droite de régression** ajoute l’ajustement linéaire.
+4. Dans **Groupes et période de la matrice**, choisissez un groupe ou une plage de temps pour recalculer la matrice et le nuage sur les mêmes observations. La feuille conserve la portée, la paire et ces réglages. Un groupe créé depuis le nuage reste disponible dans les autres feuilles de l’analyse.
+
+La matrice du classeur BLRB comprend **33 mesures** et **528 paires distinctes**. Les colonnes `STR`, `Excès d'air` et `AI_NOxChem` contiennent à la fois des nombres et des messages de qualité de l’historien. Le calcul utilise les mesures finies communes à chaque paire. L’horodatage `Time` sert à choisir la période et la catégorie `Equipe` sert aux comparaisons entre équipes.
+
+## Statistiques des variables
+
+Dans la **Feuille principale**, choisissez **Statistiques des variables** sous **Type d’analyse**. Vous pouvez aussi créer une feuille de type **Statistiques de toutes les variables** ou **Statistiques par groupe**. Le tableau utilise les observations visibles après application de l’étape de préparation et des filtres de l’analyse.
+
+Une nouvelle feuille statistique décrit d’abord toute cette population. Avec des mesures datées, cochez **Limiter à une période**. Sous **Période des statistiques**, choisissez l’**Horodatage des statistiques** et délimitez l’intervalle avec les poignées de l’aperçu ou le calendrier. La **Feuille principale** reprend la période déjà choisie dans ses séries temporelles. Décochez **Limiter à une période** pour inclure toutes les dates qui satisfont les filtres de l’analyse.
+
+Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par variable numérique. Choisissez **Par groupe** et les **Groupes à comparer** pour obtenir une ligne par variable et par groupe. Dans **Colonnes affichées**, cochez les indicateurs à comparer. **Compte** dénombre les mesures finies de chaque variable. Une valeur manquante dans une colonne laisse les autres mesures de la ligne disponibles.
+
+- **Premier quartile** (Q1), **Médiane** et **Troisième quartile** (Q3) correspondent aux 25ᵉ, 50ᵉ et 75ᵉ percentiles. **Minimum statistique** et **Maximum statistique** donnent les seuils théoriques de Tukey, respectivement Q1 − 1,5 × (Q3 − Q1) et Q3 + 1,5 × (Q3 − Q1). Comparez ces seuils au **Minimum** et au **Maximum** observés pour repérer une valeur à examiner.
+- **Écart-type** et **Variance** utilisent le dénominateur d’échantillon n − 1. L’**Écart médian absolu** est la médiane des écarts absolus à la médiane.
+- **Asymétrie** utilise le coefficient de Pearson 3 × (moyenne − médiane) / écart-type. **Aplatissement** donne l’excès d’aplatissement corrigé de Fisher. Il exige au moins quatre mesures et un écart-type positif.
+- **Mode** affiche une valeur lorsqu’elle se répète plus souvent que chacune des autres. La cellule reste vide si toutes les valeurs sont uniques ou si plusieurs valeurs sont à égalité en tête.
+
+## Types de feuilles d’EXPLORE et vues correspondantes dans PlantMV
+
+| Type de feuille dans EXPLORE | Où trouver la fonction dans PlantMV |
+| --- | --- |
+| Générique | **Synthèse** conserve les commentaires d’analyse. La composition libre d’une feuille reste à développer. |
+| Variables, Variables d’analyse | Une feuille de type **Catalogue des variables** décrit les colonnes et les observations visibles. **Analyses → Variables de l’analyse** définit les colonnes retenues pour cette analyse. |
+| Variable, Variables multiples | Dans **Séries temporelles**, choisissez **Vue détaillée**, **Grille des variables** ou **Superposer les variables**. |
+| Corrélations | **Corrélations** affiche la matrice de Pearson et le nuage X/Y de la cellule choisie, avec une droite de régression facultative. |
+| Analyse de délai | Dans **Étapes de prétraitement**, activez **Analyser les corrélations par décalage temporel** pour tracer la corrélation selon le retard entre deux mesures. L’opération **Décalage temporel** permet ensuite de créer une variable décalée du délai choisi. |
+| Diagramme de quartiles | **Diagramme de quartiles** compare les médianes, les quartiles, les moustaches et les valeurs atypiques par variable et par groupe. |
+| Distributions | Dans **Séries temporelles**, **Distribution** affiche l’histogramme et le **Nombre de classes** règle sa résolution. |
+| Résumé du modèle | Dans **Diagnostics ACP → Projections et validation**, examinez la variance expliquée et les résultats de validation par composante. Après un ajustement prédictif, **Modélisation prédictive** affiche la performance de l’apprentissage et de la validation. |
+| Scores, Loadings | Dans **ACP**, consultez **Projection des observations** et **Projection des variables**. **Diagnostics ACP → Projections et validation** permet de choisir les composantes. |
+| Indicateur T², Indicateur SPE | **Diagnostics ACP → Indicateurs T² et SPE** montre les deux séries et leur relation. **Surveillance** permet de définir des avertissements et des alarmes. |
+| Contributions | **Diagnostics ACP → Contributions et mesures** compare les contributions des variables pour une observation ou un groupe. |
+| Projection double | **ACP** affiche les scores et les poids dans deux graphiques côte à côte. Leur superposition dans un seul graphique reste à développer. |
+| Coefficients de régression, IVP | Après un ajustement PSL dans **Modélisation prédictive**, examinez les coefficients normalisés et l’importance des variables en projection. **Coefficients physiques et loadings PSL** donne également les coefficients en unités physiques. |
+| Prédiction | Dans **Modélisation prédictive**, comparez les mesures, les prédictions et les résidus de la sortie choisie. |
+| Matrice des corrélations | Dans **Corrélations**, choisissez **Toutes les variables du projet** pour obtenir la matrice complète. **Synthèse** permet aussi de comparer les corrélations de Pearson avant et après préparation. |
+| Statistiques de groupes, Statistiques | Pour comparer les groupes d’une variable, utilisez **Séries temporelles → Statistiques de groupes**. Pour comparer plusieurs variables sur la population filtrée, ouvrez **Statistiques des variables**. |
+| Données des variables | Créez une feuille de type **Tableau des données**. Sous **Données de l’analyse**, le tableau présente toutes les observations visibles de l’étape de préparation et des colonnes retenues. |
+| Résultats des modèles | **Diagnostics ACP** donne les résultats du modèle ACP. **Modélisation prédictive** permet de télécharger les mesures, prédictions et résidus par observation. **Analyse énergétique → Résultats et export** fournit le rapport et le classeur des candidats énergétiques. |
+
+## Groupes et filtres communs aux vues d’une analyse
 
 1. Sur une série temporelle ou dans **Projection des observations**, cliquez sur un point ou
    utilisez le rectangle ou le lasso de la barre du graphique.
 2. Dans **Sélection et groupes**, donnez un nom à la sélection, puis choisissez sa couleur,
    son symbole et sa taille. Enregistrez le groupe. La même observation utilise le style du
-   groupe dans les deux vues de la même feuille. L’ajout à un groupe réaffecte les observations
+   groupe dans les deux vues de l’analyse active. L’ajout à un groupe réaffecte les observations
    qui étaient déjà membres d’un autre groupe.
 3. Dans **Filtres communs aux graphiques**, masquez les groupes, isolez la sélection ou
    définissez des bornes sur une ou plusieurs variables. Les filtres portent sur l’affichage.
@@ -128,7 +203,7 @@ indépendamment.
 4. Dans l’ACP, ouvrez **Contributions au score moyen** et choisissez un groupe ou la sélection
    active. Les contributions signées d’un axe s’additionnent pour donner son score moyen.
 
-Les groupes sont enregistrés dans le dossier du projet, pour le fichier et la feuille analysés.
+À la réouverture de l’analyse, ses groupes et ses filtres sont disponibles dans le projet.
 Une même observation peut apparaître dans une seule des deux vues si l’autre utilise une période
 différente ou une variable manquante sur cette ligne.
 
@@ -148,6 +223,4 @@ différente ou une variable manquante sur cette ligne.
 
 ## Artefacts à conserver
 
-Le dossier du projet contient `project.json`, la source locale, les trois artefacts de préparation,
-les quatre artefacts de variables/filtres, un historique JSONL append-only, et sept artefacts par
-candidat. Les projets générés sont ignorés par Git et ne doivent pas être ajoutés au dépôt.
+Pour sauvegarder votre travail, conservez le dossier complet du projet sous `projects/`. Il contient les sources importées et les analyses enregistrées. Un projet énergétique préparé y conserve aussi sa recette `project.json`, les artefacts de préparation et de filtrage, ainsi que l’historique et les résultats des candidats que vous avez ajustés.

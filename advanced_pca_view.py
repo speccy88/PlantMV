@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from analysis_display import AnalysisDisplayStore
 from observation_view import (
     ObservationView,
     add_observation_points,
@@ -25,6 +26,7 @@ from plant_energy_modeler.exercise_pca import (
 )
 from plant_energy_modeler.pca_library import PcaDataKey, PcaDisplay, SavedPCA
 from plant_energy_modeler.timebase import display_timestamps
+from plot_view import display_plotly
 
 
 def _numeric_candidates(frame: pd.DataFrame) -> list[str]:
@@ -119,15 +121,37 @@ def _projections(
     validation: pd.DataFrame,
     view: ObservationView,
     time: pd.Series,
+    display: AnalysisDisplayStore | None,
 ) -> None:
     scores = projection.scores
     names = scores.columns.tolist()
     if len(names) > 1:
+        axis_key = display.series_key if display else view.key
+        x_key, y_key = f"diag_axis1_{axis_key}", f"diag_axis2_{axis_key}"
+        stored_axes = display.settings.diagnostic_axes if display else None
+        desired_x, desired_y = stored_axes or ("CP1", "CP2")
+        rank_key, edited_key = f"diag_rank_{axis_key}", f"diag_axes_edited_{axis_key}"
+        rank_changed = st.session_state.get(rank_key) != len(names)
+        st.session_state[rank_key] = len(names)
+
+        def axes_changed() -> None:
+            st.session_state[edited_key] = True
+
+        if rank_changed or st.session_state.get(x_key) not in names:
+            st.session_state[x_key] = desired_x if desired_x in names else names[0]
         a, b = st.columns(2)
-        first = a.selectbox("Composante horizontale", names, key=f"diag_axis1_{view.key}")
-        second = b.selectbox(
-            "Composante verticale", [n for n in names if n != first], key=f"diag_axis2_{view.key}"
+        first = a.selectbox(
+            "Composante horizontale", names, index=None, key=x_key, on_change=axes_changed
         )
+        vertical = [n for n in names if n != first]
+        if rank_changed or st.session_state.get(y_key) not in vertical:
+            st.session_state[y_key] = desired_y if desired_y in vertical else vertical[0]
+        second = b.selectbox(
+            "Composante verticale", vertical, index=None, key=y_key, on_change=axes_changed
+        )
+        edited = st.session_state.pop(edited_key, False)
+        if display and (edited or stored_axes is None):
+            display.save(diagnostic_axes=(first, second))
         indices = [names.index(first), names.index(second)]
         variances = np.array(model.eigenvalues)[indices]
         percentages = 100 * variances / sum(model.eigenvalues)
@@ -148,7 +172,7 @@ def _projections(
                 scores[first],
                 scores[second],
                 view,
-                "advanced_scores",
+                f"advanced_scores_{first}_{second}",
                 xtitle,
                 ytitle,
                 ellipse=ellipse,
@@ -175,7 +199,7 @@ def _projections(
                 height=370,
                 margin={"l": 40, "r": 40, "t": 30, "b": 30},
             )
-            st.plotly_chart(fig, key=f"advanced_loadings_{view.key}", width="stretch")
+            display_plotly(fig, key=f"advanced_loadings_{view.key}_{first}_{second}")
     else:
         st.caption("Retenez deux composantes pour afficher les projections sur un plan.")
         st.dataframe(
@@ -195,7 +219,7 @@ def _projections(
         yaxis_title="Coefficient cumulé",
         margin={"t": 20, "b": 25},
     )
-    st.plotly_chart(chart, key=f"advanced_validation_{view.key}", width="stretch")
+    display_plotly(chart, key=f"advanced_validation_{view.key}", width="stretch")
     st.caption(
         "R² mesure la variance expliquée dans la référence. Q² mesure la prédiction d’une "
         "variable masquée à partir des autres sur des blocs de lignes tenus à l’écart. "
@@ -356,8 +380,14 @@ def _contributions(
             name=f"{group} ({len(indices)})",
             marker_color=colors.get(group, "#237495" if col == "Profil examiné" else "#8996a4"),
         )
-    chart.update_layout(height=385, barmode="group", yaxis_title=metric, margin={"t": 20, "b": 55})
-    st.plotly_chart(chart, key=f"diag_bars_{view.key}", width="stretch")
+    chart.update_layout(
+        height=385,
+        barmode="group",
+        xaxis_type="category",
+        yaxis_title=metric,
+        margin={"t": 20, "b": 55},
+    )
+    display_plotly(chart, key=f"diag_bars_{view.key}", width="stretch")
     st.caption(note)
     variable = st.selectbox(
         "Mesure à examiner dans la source", means.index.tolist(), key=f"diag_measure_{view.key}"
@@ -409,6 +439,7 @@ def _save_snapshot(
     validation: pd.DataFrame,
     ref: pd.Index,
     scope: str,
+    sheet_display: AnalysisDisplayStore | None,
 ) -> None:
     with st.expander("Enregistrer l’analyse ACP dans le projet"):
         with st.form(f"diag_save_form_{view.key}"):
@@ -419,11 +450,16 @@ def _save_snapshot(
                 st.error("Saisissez un nom pour enregistrer l’analyse.")
                 return
             state = st.session_state
+            axis_key = sheet_display.series_key if sheet_display else view.key
+            saved_axes = (sheet_display.settings.diagnostic_axes if sheet_display else None) or (
+                "CP1",
+                "CP2",
+            )
             display = PcaDisplay(
                 time_column=state.get(f"diag_dates_{view.key}"),
                 tab=state.get(f"diag_page_{view.key}", "Projections et validation"),
-                x_component=state.get(f"diag_axis1_{view.key}", "CP1"),
-                y_component=state.get(f"diag_axis2_{view.key}", "CP2"),
+                x_component=state.get(f"diag_axis1_{axis_key}", saved_axes[0]),
+                y_component=state.get(f"diag_axis2_{axis_key}", saved_axes[1]),
                 percentile=state.get(f"diag_level_{view.key}", 95),
                 show_tables=state.get(f"diag_tables_{view.key}", False),
             )
@@ -454,6 +490,7 @@ def render_advanced_pca(
     view: ObservationView,
     *,
     data_key: PcaDataKey,
+    display: AnalysisDisplayStore | None = None,
 ) -> None:
     st.subheader("Diagnostics ACP")
     series = frame.set_axis(pd.RangeIndex(len(frame)))
@@ -497,12 +534,15 @@ def render_advanced_pca(
             for prefix, value in [
                 ("diag_dates", settings.time_column),
                 ("diag_page", settings.tab),
-                ("diag_axis1", settings.x_component),
-                ("diag_axis2", settings.y_component),
                 ("diag_level", settings.percentile),
                 ("diag_tables", settings.show_tables),
             ]:
                 st.session_state[f"{prefix}_{view.key}"] = value
+            axis_key = display.series_key if display else view.key
+            st.session_state[f"diag_axis1_{axis_key}"] = settings.x_component
+            st.session_state[f"diag_axis2_{axis_key}"] = settings.y_component
+            if display:
+                display.save(diagnostic_axes=(settings.x_component, settings.y_component))
             st.success(f"Analyse « {selected.name} » rouverte.")
     if notice := st.session_state.pop(f"diag_save_notice_{view.key}", None):
         st.success(f"Analyse « {notice} » enregistrée dans le projet.")
@@ -556,7 +596,7 @@ def render_advanced_pca(
         f"{len(model.variables)} variables · {len(model.loadings[0])} composantes. "
         f"{len(projection.scores):,} observations projetées sur {len(included):,}."
     )
-    _save_snapshot(root, data_key, view, model, validation, ref, scope)
+    _save_snapshot(root, data_key, view, model, validation, ref, scope, display)
     with st.expander("Transférer le modèle à la surveillance"):
         payload = model.model_dump_json(indent=2)
         left, right = st.columns(2)
@@ -581,7 +621,7 @@ def render_advanced_pca(
         st.error(str(exc))
         return
     if page == "Projections et validation":
-        _projections(model, projection, ref, validation, view, axis)
+        _projections(model, projection, ref, validation, view, axis, display)
     elif page == "Indicateurs T² et SPE":
         _indicators(projection, ref, axis, label, view)
     else:

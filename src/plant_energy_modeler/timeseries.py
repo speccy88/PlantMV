@@ -10,6 +10,7 @@ import pandas as pd
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.timebase import display_timestamps
+from plant_energy_modeler.variable_catalog import variable_catalog
 
 
 @dataclass(frozen=True)
@@ -26,15 +27,9 @@ class ObservedSeries:
         in_window = (self.data.index >= start) & (self.data.index <= end)
         return self.data.loc[in_window], self.rows[in_window]
 
-    def availability(self) -> pd.DataFrame:
-        numeric = self.data.loc[:, list(self.numeric_columns)]
-        return pd.DataFrame(
-            {
-                "Observations": numeric.count(),
-                "Premier relevé": numeric.apply(lambda column: column.first_valid_index()),
-                "Dernier relevé": numeric.apply(lambda column: column.last_valid_index()),
-            }
-        ).rename_axis("Variable")
+    def availability(self, *, visible_rows: pd.Index | None = None) -> pd.DataFrame:
+        mask = self.rows.isin(visible_rows) if visible_rows is not None else slice(None)
+        return variable_catalog(self.data.loc[mask, list(self.numeric_columns)], dates=True)
 
 
 def prepare_observed_series(frame: pd.DataFrame, time_column: str) -> ObservedSeries:

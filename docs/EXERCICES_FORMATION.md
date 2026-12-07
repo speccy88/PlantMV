@@ -4,8 +4,8 @@ Les numéros de page ci-dessous correspondent à la position de la page dans le 
 
 ## Ouvrir un exercice
 
-1. Ouvrez ou créez un dossier de projet depuis la barre latérale. Dans **Exercices de formation**, sélectionnez le parcours dans **Exercice ou étude de cas**, puis cliquez sur **Ouvrir l’exercice**.
-2. Pour travailler avec votre propre copie, ouvrez **Analyse multivariée**, importez le classeur et choisissez la feuille indiquée ci-dessous. Les réglages et les groupes sont associés à la source et à sa feuille.
+1. Cliquez sur **Nouveau**, entrez un **Nom du projet** et cliquez sur **Créer**. Pour reprendre un projet, cliquez sur **Ouvrir**, choisissez son nom et confirmez avec **Ouvrir le projet**. Dans **Espace de travail**, choisissez **Exercices de formation**. Sélectionnez le parcours dans **Exercice ou étude de cas** et cliquez sur **Ouvrir l’exercice**.
+2. Pour travailler avec votre propre copie, ouvrez **Analyse multivariée**, importez le classeur et choisissez la feuille indiquée ci-dessous. Dans **Nouvelle analyse**, donnez un nom à votre travail et sélectionnez toutes les variables ou les mesures de l’exercice. Pour une série temporelle, vérifiez aussi la colonne de temps indiquée dans le guide. Plusieurs analyses peuvent utiliser la même feuille. Chacune conserve ses propres groupes, filtres et préparations.
 3. Utilisez **Brutes** pour examiner la source. Après une opération de préparation, choisissez **Préparées** pour poursuivre avec les données transformées. **Étape intermédiaire** permet de reprendre l’analyse juste avant une opération précise.
 4. Dans les graphiques interactifs, cliquez sur un point ou utilisez le rectangle ou le lasso. Ouvrez **Sélection et groupes** pour nommer le groupe et lui affecter une couleur, un symbole et une taille. Un groupe permet de retrouver les mêmes observations dans les séries temporelles et les scores.
 
@@ -14,11 +14,13 @@ Les numéros de page ci-dessous correspondent à la position de la page dans le 
 *Exercices Prétraitement*, p. 10 à 18. Ouvrez `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`. L’horodatage est `Time`, avec des mesures toutes les dix minutes.
 
 1. Dans **Séries temporelles**, tracez `FIC_LiqueurNoire`. Sélectionnez les chutes à examiner avec le rectangle ou le lasso. Le contour et le zoom restent visibles au relâchement de la souris. Dans **Étapes de prétraitement**, ajoutez un **Rognage de la sélection** avec un motif. Le nombre de lignes retirées dépend du contour tracé.
-2. Tracez `AI_SO2Chem`. Encadrez le plateau de valeurs élevées en août. Sous les graphiques, ouvrez **Sélection et groupes**, donnez un nom au groupe et cliquez sur **Enregistrer le groupe**.
+2. Ajoutez `AI_SO2Chem` aux **Variables à tracer**. Dans **Grille des variables**, cliquez sur **Ouvrir le détail** pour cette mesure. Choisissez **Points** et encadrez le plateau de valeurs élevées en août. Dans **Sélection et groupes**, nommez le groupe « Plateau SO₂ » et cliquez sur **Enregistrer le groupe**. Sur la même **Période affichée**, comparez la distribution et la médiane du groupe à celles des observations sans groupe dans **Distribution** et **Statistiques de groupes**.
 3. Sur `AIC_oxygene`, appliquez **Bornes fixes** de 0,8 à 1,2, puis un **Lissage EWMA** avec `Time`, 120 observations et un poids de 0,01 pour la valeur la plus récente.
 4. Dans **Synthèse**, enregistrez votre commentaire et comparez les corrélations avant et après préparation. Vérifiez les effectifs indiqués pour interpréter les différences.
 
-Pour afficher plusieurs courbes sur un même graphique, sélectionnez les variables, choisissez **Courbes** sous **Tracé**, puis **Superposer les variables (axe Y commun)** sous **Présentation**. Dans **Distribution et statistiques**, **Variable à décrire** change l’histogramme et le tableau. Les courbes tracées et la sélection active restent disponibles.
+Pour examiner les autres mesures pendant le plateau, ouvrez **Séries temporelles**, ajoutez `AIC_oxygene` aux variables à tracer et affichez la grille. Comparez `AI_SO2Chem`, `AIC_oxygene` et `FIC_LiqueurNoire` sur la même période avec une échelle Y propre à chaque mesure. Dans **ACP**, les points du groupe « Plateau SO₂ » gardent leur couleur, ce qui permet de retrouver ces relevés dans la projection des observations.
+
+Le même classeur contient cinq mesures dont le nom commence par `FIC`. Pour les étudier en parallèle, créez une analyse avec ces cinq variables et une feuille de superposition avec des axes Y indépendants. Le parcours indique les noms, les unités et les valeurs d’un relevé de référence. [Superposer cinq débits de la chaudière](PROTOTYPE_WALKTHROUGH.md#superposer-cinq-débits-de-la-chaudière)
 
 ## ACP des plaquettes de silicium
 
@@ -29,7 +31,7 @@ Pour afficher plusieurs courbes sur un même graphique, sélectionnez les variab
 3. Dans **Indicateurs T² et SPE**, cliquez sur **Sélectionner le maximum de T²** et enregistrez-le dans un groupe. Pour les deux composantes et les neuf mesures du classeur brut, il se situe le 1er janvier 2001 à 03 h 10. Dans **Contributions et mesures**, choisissez le groupe comme **Profil à examiner** et consultez les mesures individuelles. Plusieurs capteurs se déplacent ensemble.
 4. Sélectionnez l’extrême de SPE à droite du graphique, vers 12 h 50 le même jour. Consultez les contributions résiduelles, puis la série de `G6`. Pour cet ajustement, `G6` apporte la contribution résiduelle la plus élevée. Le diagnostic oriente l’examen de ce capteur.
 
-Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le projet**, donnez-lui un nom et enregistrez-la. Dans une nouvelle session, ouvrez la même source, la même feuille et la même étape de préparation. Sous **Bibliothèque des analyses ACP**, sélectionnez son nom et cliquez sur **Rouvrir l’analyse ACP**. PlantMV reprend les coefficients, les lignes de référence et les résultats R² et Q² enregistrés.
+Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le projet**, donnez-lui un nom et enregistrez-la. Dans une nouvelle session, rouvrez le projet et cliquez dans **Analyses** sur la carte de l’analyse qui contient cet ajustement. Reprenez la même étape de préparation. Sous **Bibliothèque des analyses ACP**, sélectionnez son nom et cliquez sur **Rouvrir l’analyse ACP**. PlantMV reprend les coefficients, les lignes de référence et les résultats R² et Q² enregistrés.
 
 ## ACP et prédiction du SO₂
 
@@ -37,7 +39,7 @@ Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le proj
 
 1. Repérez les arrêts sur `FIC_LiqueurNoire`. Rognez les périodes confirmées et consignez le motif dans le journal. Dans **Synthèse**, vérifiez les corrélations des mesures retenues.
 2. Ajustez l’ACP sur les variables de procédé. Retirez `Equipe` de la sélection. Comparez les contributions des observations du plateau de `AI_SO2Chem` à celles du groupe de référence. Vérifiez les autres capteurs sur la même période avant d’attribuer la hausse à la sonde.
-3. Pour la prédiction, prenez l’état de préparation qui précède le rognage de l’événement SO₂. Sélectionnez `AI_SO2Chem` comme réponse Y et les mesures explicatives comme X. Comparez la régression par moindres carrés partiels (PSL) et le réseau de neurones (RN) sur la même période de validation.
+3. Pour la prédiction, reprenez l’analyse nommée qui contient vos groupes de SO₂ et choisissez l’état de préparation qui précède le rognage de l’événement. Sélectionnez `AI_SO2Chem` comme réponse Y et les mesures explicatives comme X. Comparez la régression par moindres carrés partiels (PSL) et le réseau de neurones (RN) sur la même période de validation.
 4. Comparez les mesures, les prédictions et les résidus sur la validation. **Enregistrer le modèle dans le projet** conserve le capteur pour une réouverture ultérieure. Tenez compte de la période suspecte lorsque vous interprétez la fiabilité du capteur logiciel.
 
 ## Prédire la fraction de distillat

@@ -118,6 +118,7 @@ def test_reopen_saved_analysis_with_frozen_reference_in_fresh_session(
     group = group.model_copy(update={"rows": [2, 3, 4]})
     save_observation_groups(tmp_path, key, ObservationGroups(groups=[group], steps=[step]))
     second = launch()
+    second.radio(key=f"exploration_stage_{key}").set_value("Brutes").run()
     second.button(key=f"diag_restore_{key}").click().run()
     assert not second.exception and any("préparation" in w.value for w in second.error)
     second.radio(key=f"exploration_stage_{key}").set_value("Préparées").run()
@@ -137,3 +138,70 @@ def test_reopen_saved_analysis_with_frozen_reference_in_fresh_session(
     assert reference.tolist() == record.reference_rows
     assert validation["Q²"].tolist() == record.validation_q2
     assert second.selectbox(key=f"diag_axis1_{key}").value == "CP2"
+
+
+def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import hashlib
+
+    from plant_energy_modeler.analysis_sheets import create_sheet, open_sheet
+
+    x = np.arange(20.0)
+    data = pd.DataFrame({"A": x, "B": np.sin(x), "C": np.cos(x)})
+    source = save_source_snapshot(tmp_path, "source.csv", data.to_csv(index=False).encode())
+    key = observation_source_key(source, None, None)
+    first_sheet = create_sheet(tmp_path, "Premier plan", "diagnostics")
+    second_sheet = create_sheet(tmp_path, "Second plan", "diagnostics")
+    open_sheet(tmp_path, first_sheet.id)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+
+    def launch() -> AppTest:
+        app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
+        return app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+
+    def select(app, label):
+        return next(widget for widget in app.selectbox if widget.label == label)
+
+    def loading(app):
+        assert not app.exception and not app.error
+        return next(
+            json.loads(chart.proto.spec)
+            for chart in app.get("plotly_chart")
+            if "advanced_loadings_" in chart.proto.id
+        )
+
+    first = launch()
+    select(first, "Composante horizontale").set_value("CP2").run()
+    assert select(first, "Composante verticale").value == "CP1"
+    layout = loading(first)["layout"]
+    _, identity = first.session_state["_plantmv_plot_presentation"]
+    host = hashlib.sha256(f"{identity}/advanced_loadings_{key}_CP2_CP1".encode()).hexdigest()
+    # Replay the same viewport record created by a native Plotly zoom on this chart.
+    path = tmp_path / "exploration" / "zoom" / f"{host}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    title = layout["xaxis"]["title"]["text"]
+    signature = json.dumps([None, None, None, title, []], ensure_ascii=False)
+    path.write_text(json.dumps({"axes": {"xaxis": {"baseline": signature, "limits": [-0.2, 0.3]}}}))
+    second = select(first, "Feuille active").set_value(second_sheet.id).run()
+    assert select(second, "Composante horizontale").value == "CP1"
+    assert "range" not in loading(second)["layout"]["xaxis"]
+
+    open_sheet(tmp_path, first_sheet.id)
+    reopened = launch()
+    assert select(reopened, "Composante horizontale").value == "CP2"
+    assert select(reopened, "Composante verticale").value == "CP1"
+    assert loading(reopened)["layout"]["xaxis"]["range"] == [-0.2, 0.3]
+    next(w for w in reopened.number_input if w.label == "Nombre de composantes retenues").set_value(
+        3
+    )
+    next(w for w in reopened.button if w.label == "Ajuster le modèle ACP").click().run()
+    select(reopened, "Composante horizontale").set_value("CP3").run()
+    # A fresh session starts with a two-component model. Preserve the third-axis
+    # preference so it becomes available again when a three-component model is fitted.
+    fresh = launch()
+    assert select(fresh, "Composante horizontale").value == "CP1"
+    next(w for w in fresh.number_input if w.label == "Nombre de composantes retenues").set_value(3)
+    next(w for w in fresh.button if w.label == "Ajuster le modèle ACP").click().run()
+    assert select(fresh, "Composante horizontale").value == "CP3"
+    assert not fresh.error and not fresh.exception

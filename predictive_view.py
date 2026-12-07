@@ -23,6 +23,7 @@ from plant_energy_modeler.exercise_predictive import (
     reconcile_turbine,
     save_predictive_model,
 )
+from plot_view import display_plotly
 
 
 def _defaults(columns: list[str]) -> list[str]:
@@ -174,11 +175,16 @@ def _predictions(result: PredictiveResult, target: str, view: ObservationView, k
                 connectgaps=False,
             )
         figure.update_layout(xaxis_title="Temps", yaxis_title=target, height=310)
-        st.plotly_chart(figure, width="stretch", key=f"predict_trace_{key}")
+        if pd.api.types.is_datetime64_any_dtype(time["Horodatage"]):
+            figure.update_xaxes(type="date")
+        display_plotly(figure, width="stretch", key=f"predict_trace_{key}")
         with st.expander("Résidus au cours du temps"):
             residual = f"Résidu · {target}"
-            st.plotly_chart(
-                px.scatter(time, x="Horodatage", y=residual, render_mode="webgl"),
+            residual_chart = px.scatter(time, x="Horodatage", y=residual, render_mode="webgl")
+            if pd.api.types.is_datetime64_any_dtype(time["Horodatage"]):
+                residual_chart.update_xaxes(type="date")
+            display_plotly(
+                residual_chart,
                 width="stretch",
                 key=f"predict_residuals_{key}",
             )
@@ -193,7 +199,7 @@ def _interpret(result: PredictiveResult, target: str, key: str) -> None:
         var_name="Indicateur",
         value_name="Valeur",
     )
-    st.plotly_chart(
+    display_plotly(
         px.bar(chart, x="Composantes", y="Valeur", color="Indicateur", barmode="group"),
         width="stretch",
         key=f"predict_curve_{key}",
@@ -215,7 +221,7 @@ def _interpret(result: PredictiveResult, target: str, key: str) -> None:
         with area:
             st.markdown(f"#### {metric}")
             order = table.sort_values(metric)
-            st.plotly_chart(
+            display_plotly(
                 px.bar(
                     order,
                     x=metric,
@@ -242,7 +248,7 @@ def _interpret(result: PredictiveResult, target: str, key: str) -> None:
                 )
                 fig = px.scatter(diagram, x="Axe X", y="Axe Y", text="Variable")
                 fig.update_traces(textposition="top center")
-                st.plotly_chart(fig, width="stretch", key=f"predict_loadings_{key}")
+                display_plotly(fig, width="stretch", key=f"predict_loadings_{key}_{first}_{second}")
         st.dataframe(pivot, width="stretch")
 
 
