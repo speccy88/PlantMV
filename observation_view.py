@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,6 +40,14 @@ class ObservationView:
         return pd.Series(rows.map(membership), index=rows, dtype="string")
 
 
+@dataclass(frozen=True)
+class _ChartSelection:
+    key: str
+    fingerprint: bytes
+    initial_rows: frozenset[int]
+    revision: int
+
+
 def _selection_key(key: str) -> str:
     return f"observation_selection_{key}"
 
@@ -47,8 +56,11 @@ def _clear_selection(key: str) -> None:
     set_observation_selection(key, ())
 
 
-def set_observation_selection(key: str, rows: tuple[int, ...]) -> None:
+def set_observation_selection(
+    key: str, rows: tuple[int, ...], *, origin: _ChartSelection | None = None
+) -> None:
     st.session_state[_selection_key(key)] = rows
+    st.session_state[f"observation_chart_origin_{key}"] = origin
     revision_key = f"observation_revision_{key}"
     st.session_state[revision_key] = st.session_state.get(revision_key, 0) + 1
 
@@ -66,67 +78,91 @@ def _edit_groups(
     )
     group = names.get(editing)
     default_color = group.color if group else _GROUP_COLORS[len(names) % len(_GROUP_COLORS)]
-    with st.form(f"observation_group_style_{key}_{editing}"):
-        name = editing
+    form_variant = f"edit_{group.name}" if group else f"new_{len(names)}"
+    form_key = f"observation_group_style_{key}_{form_variant}"
+    error_key = f"observation_group_error_{key}"
+
+    def save_group() -> None:
+        try:
+            current = load_observation_groups(root, key)
+            name = editing or st.session_state[f"{form_key}_name"].strip()
+            if group is None and any(
+                name.casefold() == existing.name.casefold() for existing in current.groups
+            ):
+                raise ValueError("Choisissez un nom différent des groupes existants.")
+            style = ObservationGroup.model_validate(
+                {
+                    "name": name,
+                    "color": st.session_state[f"{form_key}_color"],
+                    "marker": st.session_state[f"{form_key}_marker"],
+                    "size": st.session_state[f"{form_key}_size"],
+                }
+            )
+            if style.name != editing and not selection:
+                raise ValueError("Sélectionnez des observations dans un graphique.")
+            add_selection = group is None or st.session_state[f"{form_key}_add_selection"]
+            updated = current.assign(style, selection if add_selection else ())
+            save_observation_groups(root, key, updated)
+        except (PlantEnergyModelerError, ValueError) as exc:
+            st.session_state[error_key] = str(exc)
+        else:
+            _clear_selection(key)
+
+    with st.form(form_key):
         if group is None:
-            name = st.text_input("Nom du nouveau groupe", max_chars=80)
+            st.text_input("Nom du nouveau groupe", max_chars=80, key=f"{form_key}_name")
         left, middle, right = st.columns([0.7, 1.2, 1])
-        color = left.color_picker("Couleur", value=default_color)
+        left.color_picker("Couleur", value=default_color, key=f"{form_key}_color")
         symbols = list(_SYMBOLS)
-        marker = middle.selectbox(
+        middle.selectbox(
             "Symbole",
             symbols,
             index=symbols.index(group.marker) if group else 0,
             format_func=_SYMBOLS.__getitem__,
+            key=f"{form_key}_marker",
         )
-        size = right.slider("Taille du marqueur", 2, 20, group.size if group else 7)
-        add_selection = group is None or st.checkbox(
-            "Ajouter la sélection à ce groupe", disabled=not selection
+        right.slider(
+            "Taille du marqueur", 2, 20, group.size if group else 7, key=f"{form_key}_size"
         )
-        submitted = st.form_submit_button(
-            "Enregistrer le groupe", disabled=group is None and not selection
-        )
-    if submitted:
-        try:
-            name = (name or "").strip()
-            if group is None and any(name.casefold() == existing.casefold() for existing in names):
-                raise ValueError("Choisissez un nom différent des groupes existants.")
-            style = ObservationGroup.model_validate(
-                {"name": name, "color": color, "marker": marker, "size": size}
+        if group is not None:
+            st.checkbox(
+                "Ajouter la sélection à ce groupe",
+                disabled=not selection,
+                key=f"{form_key}_add_selection",
             )
-            if style.name != editing and not selection:
-                raise ValueError("Sélectionnez des observations dans un graphique.")
-            current = load_observation_groups(root, key)
-            updated = current.assign(style, selection if add_selection else ())
-            save_observation_groups(root, key, updated)
-        except (PlantEnergyModelerError, ValueError) as exc:
-            st.error(str(exc))
-        else:
-            _clear_selection(key)
-            st.rerun()
+        st.form_submit_button(
+            "Enregistrer le groupe",
+            disabled=group is None and not selection,
+            on_click=save_group,
+        )
+    if error := st.session_state.pop(error_key, None):
+        st.error(error)
 
 
-def observation_controls(
-    root: Path, key: str, frame: pd.DataFrame, groups: ObservationGroups, included: pd.Index
-) -> ObservationView:
-    selected = frozenset(st.session_state.get(_selection_key(key), ()))
-    with st.expander("Sélection et groupes", expanded=bool(selected)):
+def render_observation_groups(root: Path, view: ObservationView) -> None:
+    selected = view.selection
+    selection_label = (
+        "observation sélectionnée" if len(selected) == 1 else "observations sélectionnées"
+    )
+    st.caption(f"{len(selected):,} {selection_label}")
+    with st.expander("Sélection et groupes"):
         st.caption(
             "Cliquez sur un point ou utilisez le rectangle ou le lasso dans la barre du graphique."
         )
-        selection_label = (
-            "observation sélectionnée" if len(selected) == 1 else "observations sélectionnées"
-        )
-        st.caption(f"{len(selected):,} {selection_label}")
         st.button(
             "Effacer la sélection",
-            key=f"observation_clear_{key}",
+            key=f"observation_clear_{view.key}",
             disabled=not selected,
             on_click=_clear_selection,
-            args=(key,),
+            args=(view.key,),
         )
-        _edit_groups(root, key, groups, selected)
+        _edit_groups(root, view.key, view.groups, selected)
 
+
+def observation_controls(
+    key: str, frame: pd.DataFrame, groups: ObservationGroups, included: pd.Index
+) -> ObservationView:
+    selected = frozenset(st.session_state.get(_selection_key(key), ()))
     mask = np.isin(np.arange(len(frame)), included)
     with st.expander("Filtres communs aux graphiques"):
         names = [group.name for group in groups.groups]
@@ -208,7 +244,6 @@ def add_observation_points(
     def trace(data: pd.DataFrame, label: str, marker: dict[str, object]) -> None:
         if data.empty:
             return
-        selected = np.flatnonzero(data.index.isin(view.selection)).tolist()
         show_legend = not any(trace.name == label and trace.showlegend for trace in figure.data)
         figure.add_trace(
             go.Scattergl(
@@ -222,7 +257,6 @@ def add_observation_points(
                 text=data["info"],
                 hovertemplate="%{text}<extra>%{fullData.name}</extra>",
                 marker=marker,
-                selectedpoints=selected if view.selection else None,
                 selected={"marker": {"opacity": 1}},
                 unselected={"marker": {"opacity": 0.35}},
             )
@@ -262,6 +296,28 @@ def add_observation_points(
 
 def draw_selectable(figure: go.Figure, view: ObservationView, *, key: str) -> None:
     chart_key = f"observation_chart_{view.key}_{key}"
+    fingerprint = hashlib.sha256(figure.to_json().encode()).digest()
+    origin_key = f"observation_chart_origin_{view.key}"
+    origin = st.session_state.get(origin_key)
+    # Streamlit includes the figure in the widget identity. Preserve the specification
+    # of the initiating chart so Plotly keeps the user's outline, zoom and active tool.
+    if (
+        origin is not None
+        and origin.key == chart_key
+        and origin.fingerprint == fingerprint
+        and chart_key in st.session_state
+    ):
+        rendered = origin
+    else:
+        if origin is not None and origin.key == chart_key:
+            st.session_state.pop(origin_key, None)
+        rendered = _ChartSelection(chart_key, fingerprint, view.selection, view.revision)
+    if rendered.initial_rows:
+        selected = list(rendered.initial_rows)
+        for trace in figure.data:
+            if trace.customdata is not None:
+                rows = np.asarray(trace.customdata)[:, 0]
+                trace.selectedpoints = np.flatnonzero(np.isin(rows, selected)).tolist()
 
     def receive_selection() -> None:
         event = st.session_state[chart_key]
@@ -278,16 +334,17 @@ def draw_selectable(figure: go.Figure, view: ObservationView, *, key: str) -> No
             positions = figure.data[curve].customdata
             if positions is not None and isinstance(index, int) and 0 <= index < len(positions):
                 rows.add(int(positions[index][0]))
-        if rows:
-            set_observation_selection(view.key, tuple(sorted(rows.intersection(view.visible))))
+        selected_rows = rows.intersection(view.visible)
+        if selected_rows:
+            set_observation_selection(view.key, tuple(sorted(selected_rows)), origin=rendered)
 
     figure.update_layout(
         template="plotly_white",
         dragmode="select",
         clickmode="event+select",
         margin={"l": 18, "r": 18, "t": 20, "b": 20},
-        selectionrevision=view.revision,
-        legend={"orientation": "h", "y": -0.18},
+        selectionrevision=rendered.revision,
+        legend={"orientation": "h", "yanchor": "top", "y": -0.30},
     )
     st.plotly_chart(
         figure,

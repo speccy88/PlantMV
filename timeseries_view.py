@@ -6,13 +6,19 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timedelta
 from itertools import batched
+from pathlib import Path
 
 import altair as alt
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from observation_view import ObservationView, add_observation_points, draw_selectable
+from observation_view import (
+    ObservationView,
+    add_observation_points,
+    draw_selectable,
+    render_observation_groups,
+)
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.timeseries import ObservedSeries, prepare_observed_series
 
@@ -45,13 +51,18 @@ def _select_variables(catalog: pd.DataFrame, key: str) -> list[str]:
         st.markdown("#### Variables sélectionnées")
         available = catalog.index.tolist()
         defaults = catalog.index[catalog["Observations"].gt(0)].tolist()[:1]
+        widget_key = f"series_variables_{key}"
+        saved_key = f"series_variables_saved_{key}"
+        if widget_key not in st.session_state:
+            saved = st.session_state.get(saved_key, defaults)
+            st.session_state[widget_key] = [name for name in saved if name in available]
         variables = st.multiselect(
             "Variables à tracer",
             available,
-            default=defaults,
             placeholder="Rechercher une variable",
-            key=f"series_variables_{key}",
+            key=widget_key,
         )
+        st.session_state[saved_key] = variables
         if variables:
             st.dataframe(catalog.loc[variables].reset_index(), hide_index=True, width="stretch")
     return variables
@@ -225,6 +236,7 @@ def _render_measurement_charts(
                     )
 
 
+@st.fragment
 def _render_distribution(
     window: pd.DataFrame,
     rows: pd.Index,
@@ -283,70 +295,80 @@ def render_time_series(
     data_key: object,
     preferred_time: str | None,
     units: dict[str, str],
+    group_project: Path | None = None,
 ) -> None:
-    st.subheader("Séries temporelles")
-    if not len(frame.columns):
-        st.info("Choisissez une feuille contenant un horodatage et des mesures.")
-        return
-    columns, default = _time_options(frame, preferred_time)
-    clock = st.selectbox(
-        "Colonne d’horodatage", columns, index=default, key=f"series_clock_{view.key}"
-    )
-    key = hashlib.sha256(f"{view.key}/{clock}".encode()).hexdigest()[:12]
-    cache_key = (key, data_key)
-    try:
-        cached = st.session_state.get("observed_series")
-        if cached is None or cached[0] != cache_key:
-            series = prepare_observed_series(frame, clock)
-            catalog = series.availability()
-            catalog.insert(0, "Unité", [units.get(column, "") for column in catalog.index])
-            st.session_state["observed_series"] = (cache_key, series, catalog)
-        else:
-            _, series, catalog = cached
-    except (PlantEnergyModelerError, ValueError, OverflowError) as exc:
-        st.error(str(exc))
-        return
-    if not series.numeric_columns:
-        st.info("Choisissez une feuille contenant au moins une colonne numérique.")
-        return
-    if series.invalid_timestamps:
-        st.caption(f"{series.invalid_timestamps} lignes sans horodatage lisible.")
-
-    variables = _select_variables(catalog, key)
-    period = _select_period(series, key)
-    if not variables or period is None:
-        return
-    start, end = period
-    window, rows = series.between(start, end)
-    visible = rows.isin(view.visible)
-    if not visible.any():
-        st.info("Aucune observation sur la période avec les filtres actuels.")
-        return
-
-    kind, layout = st.columns(2)
-    line = (
-        kind.radio("Tracé", ["Points", "Courbes"], horizontal=True, key="series_mark") == "Courbes"
-    )
-    overlay = (
-        len(variables) > 1
-        and layout.radio(
-            "Présentation",
-            ["Panneaux séparés", "Axe Y commun"],
-            horizontal=True,
-            key="series_layout",
+    charts = st.container()
+    if group_project is not None:
+        render_observation_groups(group_project, view)
+    with charts:
+        st.subheader("Séries temporelles")
+        if not len(frame.columns):
+            st.info("Choisissez une feuille contenant un horodatage et des mesures.")
+            return
+        columns, default = _time_options(frame, preferred_time)
+        clock = st.selectbox(
+            "Colonne d’horodatage", columns, index=default, key=f"series_clock_{view.key}"
         )
-        == "Axe Y commun"
-    )
-    x = {"title": "Temps (UTC)" if series.utc else "Temps", "type": "date", "range": [start, end]}
-    _render_measurement_charts(
-        window,
-        rows,
-        variables,
-        units,
-        x,
-        view,
-        key=key,
-        line=line,
-        overlay=overlay,
-    )
+        key = hashlib.sha256(f"{view.key}/{clock}".encode()).hexdigest()[:12]
+        cache_key = (key, data_key)
+        try:
+            cached = st.session_state.get("observed_series")
+            if cached is None or cached[0] != cache_key:
+                series = prepare_observed_series(frame, clock)
+                catalog = series.availability()
+                catalog.insert(0, "Unité", [units.get(column, "") for column in catalog.index])
+                st.session_state["observed_series"] = (cache_key, series, catalog)
+            else:
+                _, series, catalog = cached
+        except (PlantEnergyModelerError, ValueError, OverflowError) as exc:
+            st.error(str(exc))
+            return
+        if not series.numeric_columns:
+            st.info("Choisissez une feuille contenant au moins une colonne numérique.")
+            return
+        if series.invalid_timestamps:
+            st.caption(f"{series.invalid_timestamps} lignes sans horodatage lisible.")
+
+        variables = _select_variables(catalog, key)
+        period = _select_period(series, key)
+        if not variables or period is None:
+            return
+        start, end = period
+        window, rows = series.between(start, end)
+        visible = rows.isin(view.visible)
+        if not visible.any():
+            st.info("Aucune observation sur la période avec les filtres actuels.")
+            return
+
+        kind, layout = st.columns(2)
+        line = (
+            kind.radio("Tracé", ["Points", "Courbes"], horizontal=True, key="series_mark")
+            == "Courbes"
+        )
+        overlay = (
+            len(variables) > 1
+            and layout.radio(
+                "Présentation",
+                ["Panneaux séparés", "Superposer les variables (axe Y commun)"],
+                horizontal=True,
+                key="series_layout",
+            )
+            == "Superposer les variables (axe Y commun)"
+        )
+        x = {
+            "title": "Temps (UTC)" if series.utc else "Temps",
+            "type": "date",
+            "range": [start, end],
+        }
+        _render_measurement_charts(
+            window,
+            rows,
+            variables,
+            units,
+            x,
+            view,
+            key=key,
+            line=line,
+            overlay=overlay,
+        )
     _render_distribution(window.loc[visible], rows[visible], variables, units, view, key)

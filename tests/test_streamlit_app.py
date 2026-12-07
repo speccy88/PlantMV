@@ -20,6 +20,7 @@ from plant_energy_modeler.config import (
 from plant_energy_modeler.workbench import (
     build_preparation_recipe,
     discover_project,
+    load_observation_groups,
     observation_source_key,
     run_features_and_filters,
     run_sanitized_walkthrough,
@@ -269,6 +270,66 @@ def test_time_windows_axis_limits_and_groups_are_shared_with_scores(
     assert group["marker"]["color"] == "#1f9861"
     assert group["marker"]["symbol"] == "diamond"
     assert group["marker"]["size"] == 12
+
+
+def test_time_series_keeps_the_selecting_chart_and_can_group_its_points(
+    tmp_path: Path, monkeypatch
+) -> None:
+    source = save_source_snapshot(
+        tmp_path,
+        "mesures.csv",
+        b"Time,debit,oxygene\n2015-06-01,21,6\n2015-06-02,28,8\n2015-06-03,19,10\n",
+    )
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    variables = next(w for w in app.multiselect if w.label == "Variables à tracer")
+    variables.set_value(["debit", "oxygene"]).run()
+    first, second = app.get("plotly_chart")
+    originating_id = first.proto.id
+
+    def select_points(points: list[dict[str, object]], geometry: str) -> None:
+        # AppTest exposes the chart proto, so send the same widget value as Plotly's frontend.
+        states = app._tree.get_widget_states()
+        states.widgets.add(
+            id=originating_id,
+            string_value=json.dumps(
+                {"selection": {"points": points, geometry: [{"x": [], "y": []}]}}
+            ),
+        )
+        app._run(states)
+
+    select_points([{"customdata": [1]}], "box")
+    updated_first, updated_second = app.get("plotly_chart")
+    assert updated_first.proto.id == originating_id
+    assert updated_first.proto.spec == first.proto.spec
+    assert updated_second.proto.id != second.proto.id
+    assert json.loads(updated_second.proto.spec)["data"][0]["selectedpoints"] == [1]
+
+    lasso = [{"curve_number": 0, "point_number": 2}]
+    select_points(lasso, "lasso")
+    assert app.get("plotly_chart")[0].proto.id == originating_id
+    next(w for w in app.selectbox if w.label == "Variable à décrire").set_value("oxygene")
+    select_points(lasso, "lasso")
+    assert app.multiselect(key=variables.key).value == ["debit", "oxygene"]
+    assert app.get("plotly_chart")[0].proto.id == originating_id
+    next(w for w in app.text_input if w.label == "Nom du nouveau groupe").set_value("Régime test")
+    next(w for w in app.button if w.label == "Enregistrer le groupe").click().run()
+
+    key = observation_source_key(source, None, None)
+    (group,) = load_observation_groups(tmp_path, key).groups
+    assert (group.name, group.rows) == ("Régime test", [2])
+    assert app.session_state[f"observation_selection_{key}"] == ()
+    assert next(w for w in app.color_picker if w.label == "Couleur").value != group.color
+
+    app.radio(key="series_mark").set_value("Courbes")
+    app.radio(key="series_layout").set_value("Superposer les variables (axe Y commun)").run()
+    (chart,) = app.get("plotly_chart")
+    traces = json.loads(chart.proto.spec)["data"]
+    assert sum(trace["mode"] == "lines" for trace in traces) == 2
+    assert app.multiselect(key=variables.key).value == ["debit", "oxygene"]
+    assert not app.exception and not app.error
 
 
 def test_sanitized_app_workflow_renders_all_workspaces_and_reopens(

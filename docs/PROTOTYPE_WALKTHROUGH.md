@@ -105,7 +105,7 @@ standardisés. Elle apparaît lorsque la projection comporte deux dimensions de 
    explicite sont affichées en UTC. Les heures sans fuseau gardent leur valeur dans le fichier.
 4. Choisissez des points ou des courbes. Les panneaux séparés partagent la période X et proposent
    chacun des **Bornes Y**. Laissez une borne vide pour utiliser l’échelle automatique. Le mode
-   **Axe Y commun** superpose les variables sur la même échelle.
+   **Superposer les variables (axe Y commun)** affiche les mesures sur la même échelle.
 5. Consultez **Distribution et statistiques** pour décrire une variable sur la période choisie.
    Les bornes Y ajustent le graphique et les statistiques utilisent toutes les mesures valides
    de la période X.

@@ -20,6 +20,7 @@ from observation_view import (
     add_observation_points,
     draw_selectable,
     observation_controls,
+    render_observation_groups,
 )
 from plant_energy_modeler import __version__
 from plant_energy_modeler.config import (
@@ -1449,10 +1450,12 @@ def _multivariate_workspace() -> None:
         data_key = (source_key, steps_key[1][:step_count])
         frame = active_preparation.frame if step_count else raw_frame
         included = active_preparation.rows if step_count else pd.RangeIndex(len(frame))
-        view = observation_controls(root, source_key, frame, groups, included)
+        view = observation_controls(source_key, frame, groups, included)
     except (PlantEnergyModelerError, ValueError, KeyError) as exc:
         st.error(str(exc))
         return
+    if analysis != "Séries temporelles":
+        render_observation_groups(root, view)
     if stage == "Étape intermédiaire":
         st.caption(
             "Cette vue reprend les opérations jusqu’à l’étape choisie. "
@@ -1519,6 +1522,7 @@ def _multivariate_workspace() -> None:
                 data_key=data_key,
                 preferred_time=saved_source.timestamp_column if saved_source is not None else None,
                 units=units,
+                group_project=root if analysis == "Séries temporelles" else None,
             )
 
         if analysis == "Synthèse":

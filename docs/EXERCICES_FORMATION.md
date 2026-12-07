@@ -13,10 +13,12 @@ Les numéros de page ci-dessous correspondent à la position de la page dans le 
 
 *Exercices Prétraitement*, p. 10 à 18. Ouvrez `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`. L’horodatage est `Time`, avec des mesures toutes les dix minutes.
 
-1. Dans **Séries temporelles**, tracez `FIC_LiqueurNoire`. Sélectionnez les chutes à examiner. Dans **Étapes de prétraitement**, ajoutez un **Rognage de la sélection** avec un motif. Le nombre de lignes retirées dépend du contour tracé.
-2. Tracez `AI_SO2Chem`. Encadrez le plateau de valeurs élevées en août et enregistrez un groupe. Conservez-le pour comparer la période suspecte au reste de la série.
+1. Dans **Séries temporelles**, tracez `FIC_LiqueurNoire`. Sélectionnez les chutes à examiner avec le rectangle ou le lasso. Le contour et le zoom restent visibles au relâchement de la souris. Dans **Étapes de prétraitement**, ajoutez un **Rognage de la sélection** avec un motif. Le nombre de lignes retirées dépend du contour tracé.
+2. Tracez `AI_SO2Chem`. Encadrez le plateau de valeurs élevées en août. Sous les graphiques, ouvrez **Sélection et groupes**, donnez un nom au groupe et cliquez sur **Enregistrer le groupe**.
 3. Sur `AIC_oxygene`, appliquez **Bornes fixes** de 0,8 à 1,2, puis un **Lissage EWMA** avec `Time`, 120 observations et un poids de 0,01 pour la valeur la plus récente.
 4. Dans **Synthèse**, enregistrez votre commentaire et comparez les corrélations avant et après préparation. Vérifiez les effectifs indiqués pour interpréter les différences.
+
+Pour afficher plusieurs courbes sur un même graphique, sélectionnez les variables, choisissez **Courbes** sous **Tracé**, puis **Superposer les variables (axe Y commun)** sous **Présentation**. Dans **Distribution et statistiques**, **Variable à décrire** change l’histogramme et le tableau. Les courbes tracées et la sélection active restent disponibles.
 
 ## ACP des plaquettes de silicium
 
