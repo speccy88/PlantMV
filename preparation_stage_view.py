@@ -189,11 +189,12 @@ def select_stage(
 
         # The integer displayed by old projects is a position. Rehydrate from the stable
         # identity before constructing the widget after a deletion or a reordered recipe.
-        st.session_state[step_key] = position
+        if step_key in st.session_state and st.session_state[step_key] != position:
+            st.session_state.pop(step_key)
         position = st.selectbox(
             "Étape de préparation à analyser",
             list(range(1, len(options) + 1)),
-            index=None,
+            index=position - 1,
             format_func=lambda n: options[n - 1].label,
             key=step_key,
             on_change=remember,
