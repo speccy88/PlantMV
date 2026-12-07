@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import time
+import json
+from datetime import datetime, time
 from io import BytesIO
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from plant_energy_modeler.config import (
 from plant_energy_modeler.workbench import (
     build_preparation_recipe,
     discover_project,
+    observation_source_key,
     run_features_and_filters,
     run_sanitized_walkthrough,
     save_project_recipe,
@@ -147,6 +149,126 @@ def test_app_accepts_uploaded_csv_and_preserves_inputs(tmp_path: Path, monkeypat
     assert app.selectbox(key="timestamp_column").value in {"timestamp", "target", "process"}
     assert len(app.dataframe) >= 1
     assert list((project / "source").glob("*.csv"))
+
+
+def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypatch) -> None:
+    project = tmp_path / "workbook-pca"
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        pd.DataFrame(
+            {
+                "Nom": ["FIC_vapeur", "FIC_air2", "PIC_air1"],
+                "Name": ["FIC_steam", "FIC_air2", "PIC_air1"],
+                "Units": ["t/h", "m3/min", "kPa"],
+            }
+        ).to_excel(writer, sheet_name="Variables", index=False)
+        pd.DataFrame(
+            {
+                "FIC_vapeur": [1.0, 2.0, 3.0, 5.0, None],
+                "FIC_air2": [4, 2, 3, 1, 7],
+                "PIC_air1": [1, 5, 2, 3, 7],
+                "Efficacité": [10, 15, None, 30, 26],
+            }
+        ).to_excel(writer, sheet_name="Data", index=False)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    app.file_uploader(key="source_upload").upload(
+        "chaudiere.xlsx",
+        output.getvalue(),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ).run()
+    app.button(key="save_source_button").click().run()
+
+    assert len(app.exception) == 0
+    assert len(app.error) == 0
+    assert app.selectbox(key="pca_sheet").value == "Data"
+    assert {item.value for item in app.subheader} >= {
+        "Projection des observations",
+        "Projection des variables",
+    }
+    assert len(app.get("plotly_chart")) == 1
+    assert len(app.get("vega_lite_chart")) == 1
+    assert not (project / "project.json").exists()
+    app.multiselect(key="pca_variables").set_value(["FIC_vapeur", "FIC_air2", "PIC_air1"]).run()
+    app.selectbox(key="pca_color").set_value("Efficacité").run()
+    assert len(app.exception) == 0
+    assert {item.label: item.value for item in app.metric}["Observations analysées"] == "4"
+
+    reopened = AppTest.from_file(str(_app()), default_timeout=30).run()
+    reopened.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    assert len(reopened.exception) == 0
+    assert reopened.selectbox(key="pca_sheet").value == "Data"
+    assert len(reopened.get("plotly_chart")) == 1
+    assert len(reopened.get("vega_lite_chart")) == 1
+
+
+def test_time_windows_axis_limits_and_groups_are_shared_with_scores(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project = tmp_path / "serie-xlsx"
+    frame = pd.DataFrame(
+        {
+            "vapeur": [1, 4, 2, 6],
+            "Time": pd.date_range("2015-06-01", periods=4),
+            "air": [20, 10, 15, 16],
+        }
+    )
+    output = BytesIO()
+    frame.to_excel(output, sheet_name="Data", index=False)
+    source = save_source_snapshot(project, "mesures.xlsx", output.getvalue())
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
+    app = AppTest.from_file(str(_app()), default_timeout=30).run()
+    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    assert len(app.exception) == 0
+    assert len(app.error) == 0
+    time_input = next(
+        item for item in app.selectbox if (item.key or "").startswith("series_clock_")
+    )
+    assert time_input.value == "Time"
+    chooser = next(
+        item for item in app.multiselect if (item.key or "").startswith("series_variables_")
+    )
+    chooser.set_value(["vapeur", "air"]).run()
+    assert len(app.get("plotly_chart")) == 2
+
+    next(item for item in app.datetime_input if item.label == "Début").set_value(
+        datetime(2015, 6, 2)
+    )
+    next(item for item in app.datetime_input if item.label == "Fin").set_value(datetime(2015, 6, 3))
+    app.run()
+    minima = [item for item in app.number_input if item.label == "Y minimum"]
+    maxima = [item for item in app.number_input if item.label == "Y maximum"]
+    minima[0].set_value(1)
+    maxima[0].set_value(8)
+    minima[1].set_value(10)
+    maxima[1].set_value(21)
+    app.run()
+    first, second = [json.loads(chart.proto.spec) for chart in app.get("plotly_chart")]
+    assert first["layout"]["xaxis"]["range"] == second["layout"]["xaxis"]["range"]
+    assert first["layout"]["xaxis"]["range"][0].startswith("2015-06-02")
+    assert first["layout"]["yaxis"]["range"] == [1, 8]
+    assert second["layout"]["yaxis"]["range"] == [10, 21]
+
+    key = observation_source_key(source, "Data", None)
+    app.session_state[f"observation_selection_{key}"] = (1, 2)
+    app.run()
+    next(item for item in app.text_input if item.label == "Nom du nouveau groupe").set_value(
+        "Régime B"
+    )
+    next(item for item in app.color_picker if item.label == "Couleur").set_value("#1f9861")
+    next(item for item in app.selectbox if item.label == "Symbole").set_value("diamond")
+    next(item for item in app.slider if item.label == "Taille du marqueur").set_value(12)
+    next(item for item in app.button if item.label == "Enregistrer le groupe").click().run()
+    assert len(app.exception) == 0
+    assert len(app.error) == 0
+    app.radio(key="analysis_kind").set_value("ACP").run()
+    scores = json.loads(app.get("plotly_chart")[0].proto.spec)
+    group = next(trace for trace in scores["data"] if trace.get("name") == "Régime B")
+    assert group["marker"]["color"] == "#1f9861"
+    assert group["marker"]["symbol"] == "diamond"
+    assert group["marker"]["size"] == 12
 
 
 def test_sanitized_app_workflow_renders_all_workspaces_and_reopens(

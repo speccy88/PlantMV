@@ -39,6 +39,7 @@ from plant_energy_modeler.config import (
     load_recipe,
 )
 from plant_energy_modeler.errors import ConfigurationError, PersistenceError
+from plant_energy_modeler.exploration import ObservationGroups
 from plant_energy_modeler.ingestion import SourcePreview, preview_source
 from plant_energy_modeler.metrics import ComparisonRow, ModelMethod
 from plant_energy_modeler.model_config import ChronologicalSplit, ModelRunRecipe, SplitKind
@@ -63,6 +64,7 @@ from plant_energy_modeler.project import (
     prepare,
     run_feature_pipeline,
     run_model_pipeline,
+    source_fingerprint,
 )
 from plant_energy_modeler.recipes import (
     FeatureDefinition,
@@ -299,6 +301,50 @@ def save_source_snapshot(project_root: Path, original_name: str, content: bytes)
         )
     _atomic_write(destination, content)
     return destination
+
+
+def list_source_snapshots(project_root: Path) -> list[Path]:
+    source_dir = ProjectLayout.at(project_root).source
+    return sorted(
+        path
+        for path in source_dir.glob("*")
+        if path.suffix.lower() in SUPPORTED_UPLOAD_SUFFIXES and path.is_file()
+    )
+
+
+def observation_source_key(path: Path, sheet: str | None, csv_options: CsvOptions | None) -> str:
+    """Identify an immutable sequence of rows independently of its display settings."""
+
+    options = (csv_options or CsvOptions()) if path.suffix.lower() == ".csv" else None
+    identity = {
+        "sha256": source_fingerprint(path)["sha256"],
+        "sheet": sheet,
+        "csv_options": options.model_dump(mode="json") if options else None,
+    }
+    return hashlib.sha256(_json_bytes(identity)).hexdigest()
+
+
+def _observation_groups_path(project_root: Path, source_key: str) -> Path:
+    if not re.fullmatch(r"[a-f0-9]{64}", source_key):
+        raise ConfigurationError("Identifiant de source invalide.")
+    return ProjectLayout.at(project_root).root / "exploration" / f"{source_key}.json"
+
+
+def load_observation_groups(project_root: Path, source_key: str) -> ObservationGroups:
+    path = _observation_groups_path(project_root, source_key)
+    try:
+        return ObservationGroups.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return ObservationGroups()
+    except (OSError, ValueError) as exc:
+        raise PersistenceError(f"Impossible de lire les groupes ({path}). {exc}") from exc
+
+
+def save_observation_groups(project_root: Path, source_key: str, groups: ObservationGroups) -> None:
+    _atomic_write(
+        _observation_groups_path(project_root, source_key),
+        _json_bytes(groups.model_dump(mode="json")),
+    )
 
 
 def source_format_from_path(path: Path) -> SourceFormat:

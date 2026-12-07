@@ -23,6 +23,7 @@ build/
 # Plant data and generated projects
 /data/
 /projects/
+**/exploration/acp/
 /outputs/
 /reports/
 *.parquet

@@ -15,6 +15,10 @@ site-wide 2025 baseline study, executable scripts, findings, limitations, and re
 checks. It is independent of the application. Plant observations remain in a separate
 private archive; the dossier explains how to import and verify it locally.
 
+## Process analysis exercises
+
+The **Exercices de formation** workspace opens the course workbooks, PCA diagnostics, predictive modeling, and SQLite monitoring in the Streamlit application. Each exercise identifies its source and opens the appropriate analysis. The French guide includes the data preparation steps, variable names, validation procedure, and instructions for replaying saved monitoring views. [Guide des exercices](docs/EXERCICES_FORMATION.md)
+
 ## Current implementation status
 
 **P0 version 0.1.0 is implemented through Feature 004.** The repository contains the tested

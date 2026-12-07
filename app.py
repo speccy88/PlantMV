@@ -5,12 +5,22 @@ from __future__ import annotations
 
 import hashlib
 import os
+from collections.abc import Callable
 from datetime import time
 from pathlib import Path
 
+import altair as alt
+import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
+from observation_view import (
+    ObservationView,
+    add_observation_points,
+    draw_selectable,
+    observation_controls,
+)
 from plant_energy_modeler import __version__
 from plant_energy_modeler.config import (
     CsvOptions,
@@ -21,7 +31,12 @@ from plant_energy_modeler.config import (
     TimeConfig,
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
+from plant_energy_modeler.exploration_transforms import FillMissing, TimeShift
+from plant_energy_modeler.ingestion import list_xlsx_sheets, read_source_frame, read_xlsx_variables
+from plant_energy_modeler.live_preparation import live_preparation_reader
 from plant_energy_modeler.model_config import ChronologicalSplit
+from plant_energy_modeler.multivariate import COMPONENTS, PcaProjection, project_pca
+from plant_energy_modeler.preprocessing import prepare_exploration
 from plant_energy_modeler.recipes import (
     FeatureDefinition,
     FilterDefinition,
@@ -40,18 +55,25 @@ from plant_energy_modeler.workbench import (
     compare_saved_candidates,
     discover_project,
     inspect_source,
+    list_source_snapshots,
     load_feature_artifacts,
+    load_observation_groups,
     load_prepared_table,
     load_saved_candidate,
+    observation_source_key,
     run_features_and_filters,
     run_preparation,
     run_sanitized_walkthrough,
     save_candidate,
     save_source_snapshot,
+    source_format_from_path,
 )
+from preprocessing_view import render_preprocessing, render_summary
+from timeseries_view import render_time_series
+from training_view import render_training
 
 st.set_page_config(
-    page_title="PlantMV — Atelier de modélisation énergétique",
+    page_title="PlantMV — Analyse des données de procédé",
     page_icon="⚡",
     layout="wide",
 )
@@ -72,6 +94,8 @@ WORKSPACES = (
     "1 · Données et préparation",
     "2 · Modèles",
     "3 · Résultats et export",
+    "Analyse multivariée",
+    "Exercices de formation",
 )
 
 _PENDING_PROJECT_ROOT = "_pending_project_root"
@@ -79,6 +103,8 @@ _PENDING_SOURCE_PATH = "_pending_source_path"
 _PENDING_WORKSPACE = "_pending_workspace"
 _PROJECT_ACTIVATION_ERROR = "_project_activation_error"
 _GLOBAL_SESSION_KEYS = {
+    "analysis_kind",
+    "open_sqlite_import",
     "project_path_input",
     "workspace_radio",
     _PENDING_PROJECT_ROOT,
@@ -160,10 +186,10 @@ def _activate_pending_project() -> None:
             "modifié. Réparez project.json ou choisissez un autre dossier puis utilisez Ouvrir."
         )
         return
-    if state.preparation_recipe is not None:
-        st.session_state["source_path"] = str(state.preparation_recipe.data.path)
-    elif source_path is not None:
+    if source_path is not None:
         st.session_state["source_path"] = str(source_path)
+    elif state.preparation_recipe is not None:
+        st.session_state["source_path"] = str(state.preparation_recipe.data.path)
     if workspace is not None:
         st.session_state["workspace_radio"] = workspace
 
@@ -217,7 +243,7 @@ def _definitions_frame(items: list[dict[str, object]]) -> pd.DataFrame:
 def _sidebar() -> str:
     with st.sidebar:
         st.markdown("## PlantMV")
-        st.caption(f"Prototype local {__version__} · P0 terminé à Feature 004")
+        st.caption(f"Analyse de procédé et modélisation énergétique · {__version__}")
         st.session_state.setdefault("project_path_input", _default_project_path())
         st.text_input(
             "Dossier du projet",
@@ -240,8 +266,10 @@ def _sidebar() -> str:
 
             def open_project() -> None:
                 state = discover_project(root)
-                if state.preparation_recipe is None:
-                    raise ValueError("project.json est absent dans ce dossier")
+                if state.preparation_recipe is None and not list_source_snapshots(root):
+                    raise ValueError(
+                        "Ce dossier ne contient ni projet enregistré ni source importée."
+                    )
                 _queue_project_activation(root)
 
             if _safe_action(open_project):
@@ -320,8 +348,10 @@ def _render_quality(root: Path) -> None:
         st.json(quality)
 
 
-def _render_preparation_form(root: Path, source_path: Path) -> None:
+def _render_preparation_form(root: Path, source_path: Path) -> str | None:
     existing = discover_project(root).preparation_recipe
+    if existing is not None and existing.data.path != source_path:
+        existing = None
     source_format = source_path.suffix.lower()
     st.markdown("### 1.2 Mapper et préparer")
     if source_format == ".csv":
@@ -359,16 +389,17 @@ def _render_preparation_form(root: Path, source_path: Path) -> None:
         )
     else:
         csv_options = None
-    initial_preview = inspect_source(source_path, csv_options=csv_options)
     sheet = None
     if source_format == ".xlsx":
-        sheet_options = list(initial_preview.sheet_names)
+        sheet_options = list(list_xlsx_sheets(source_path))
         sheet = st.selectbox(
             "Feuille XLSX",
             sheet_options,
-            index=_index(sheet_options, existing.data.sheet if existing is not None else None),
+            index=_index(sheet_options, existing.data.sheet if existing is not None else "Data"),
             key="source_sheet",
         )
+        if existing is not None and existing.data.sheet != sheet:
+            existing = None
     preview = inspect_source(source_path, sheet=sheet, csv_options=csv_options)
     st.caption(
         f"{preview.total_row_count:,} lignes · {len(preview.columns)} colonnes · aperçu de "
@@ -376,7 +407,23 @@ def _render_preparation_form(root: Path, source_path: Path) -> None:
     )
     st.dataframe(preview.sample, width="stretch", height=240)
     columns = list(preview.columns)
-    default_timestamp = existing.data.timestamp_column if existing else None
+    if len(columns) < 2 or (sheet == "Variables" and {"Nom", "Name", "Units"}.issubset(columns)):
+        return sheet
+    if preview.variables:
+        with st.expander("Noms et unités des variables du classeur"):
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        (item.column, item.alias, item.description, item.unit)
+                        for item in preview.variables
+                    ],
+                    columns=pd.Index(["Colonne", "Nom anglais", "Description", "Unité"]),
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+    units = {item.column: item.unit for item in preview.variables if item.unit}
+    default_timestamp = existing.data.timestamp_column if existing else "Time"
     default_target = existing.data.target_column if existing else None
     mapping = st.columns(2)
     timestamp_column = mapping[0].selectbox(
@@ -385,10 +432,19 @@ def _render_preparation_form(root: Path, source_path: Path) -> None:
         index=_index(columns, default_timestamp),
         key="timestamp_column",
     )
+    target_options = [
+        column
+        for column in columns
+        if column != timestamp_column
+        and (column not in units or units[column].casefold() in {"kw", "mw", "kwh", "mwh"})
+    ]
+    if not target_options:
+        st.info("Pour explorer ces mesures de procédé, ouvrez **Analyse multivariée**.")
+        return sheet
     target_column = mapping[1].selectbox(
         "Colonne cible",
-        columns,
-        index=_index(columns, default_target, min(1, len(columns) - 1)),
+        target_options,
+        index=_index(target_options, default_target),
         key="target_column",
     )
     process_defaults = existing.data.process_columns if existing else []
@@ -422,7 +478,9 @@ def _render_preparation_form(root: Path, source_path: Path) -> None:
         )
         unit = unit_col.text_input(
             f"Unité · {column}",
-            value=(saved_aggregation.unit_label or "") if saved_aggregation is not None else "",
+            value=(saved_aggregation.unit_label or "")
+            if saved_aggregation is not None
+            else units.get(column, ""),
             key=_column_widget_key("process_unit", column),
         )
         process_aggregations.append(
@@ -664,6 +722,9 @@ def _render_preparation_form(root: Path, source_path: Path) -> None:
     ):
 
         def execute() -> None:
+            declared_unit = units.get(target_column)
+            if declared_unit and declared_unit.casefold() != source_unit.casefold():
+                raise ValueError(f"Le classeur indique {declared_unit} pour {target_column}.")
             target = TargetConfig(
                 quantity_kind=quantity_kind,
                 timestamp_role=timestamp_role,
@@ -706,6 +767,7 @@ def _render_preparation_form(root: Path, source_path: Path) -> None:
         if _safe_action(execute):
             st.success("Préparation terminée; le projet et les Parquet ont été enregistrés.")
             st.rerun()
+    return sheet
 
 
 def _add_feature_builder(available_columns: list[str]) -> None:
@@ -1050,37 +1112,76 @@ def _render_feature_workbench(root: Path) -> None:
         st.line_chart(chart[chart_columns], height=280)
 
 
-def _data_workspace() -> None:
-    root = _project_root()
-    st.markdown('<div class="plantmv-stage">Espace 1 sur 3</div>', unsafe_allow_html=True)
-    st.title("Données et préparation")
-    st.markdown(
-        '<div class="plantmv-note">Déclarez d’abord ce que représente la cible. Le prototype ne '
-        "confond jamais MW et MWh et utilise les durées réelles, y compris les jours de 23 ou 25 "
-        "heures.</div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown("### 1.1 Importer une source")
+def _render_source_import(root: Path, workspace: str) -> None:
+    def import_source(name: str, read_content: Callable[[], bytes]) -> None:
+        def save() -> None:
+            source = save_source_snapshot(root, name, read_content())
+            _queue_project_activation(root, source_path=source, workspace=workspace)
+
+        if _safe_action(save):
+            st.rerun()
+
     upload = st.file_uploader(
         "CSV, XLSX ou Parquet",
         type=["csv", "xlsx", "parquet"],
         key="source_upload",
     )
     if upload is not None and st.button("Enregistrer la copie locale", key="save_source_button"):
+        import_source(upload.name, upload.getvalue)
 
-        def save() -> None:
-            source = save_source_snapshot(root, upload.name, upload.getvalue())
-            _queue_project_activation(root, source_path=source)
+    data_dir = (Path(__file__).resolve().parent / "data").resolve()
+    workbooks = sorted(
+        path
+        for path in data_dir.rglob("*")
+        if path.suffix.lower() == ".xlsx"
+        and path.is_file()
+        and path.resolve().is_relative_to(data_dir)
+    )
+    if workbooks:
+        with st.expander("Importer un classeur du dossier data/"):
+            workbook = st.selectbox(
+                "Classeur Excel",
+                workbooks,
+                index=None,
+                format_func=lambda path: str(path.relative_to(data_dir)),
+                key="local_workbook",
+            )
+            if st.button(
+                "Importer le classeur", key="import_local_workbook", disabled=workbook is None
+            ):
+                assert workbook is not None
+                import_source(workbook.name, workbook.read_bytes)
 
-        if _safe_action(save):
-            st.success("Source copiée dans le projet; elle sera disponible à la réouverture.")
-            st.rerun()
+
+def _select_source(root: Path, saved_source: Path | None, *, key: str) -> Path | None:
+    sources = list_source_snapshots(root)
+    if saved_source is not None and saved_source not in sources:
+        sources.append(saved_source)
+    if len(sources) <= 1:
+        return sources[0] if sources else None
+    options = [str(path) for path in sources]
+    preferred = st.session_state.get("source_path", str(saved_source) if saved_source else None)
+    selected = st.selectbox(
+        "Source du projet",
+        options,
+        index=_index(options, preferred),
+        format_func=lambda value: Path(value).name,
+        key=key,
+    )
+    return Path(selected)
+
+
+def _data_workspace() -> None:
+    root = _project_root()
+    st.markdown('<div class="plantmv-stage">Espace 1 sur 3</div>', unsafe_allow_html=True)
+    st.title("Données et préparation")
+    st.markdown("### 1.1 Importer une source")
+    _render_source_import(root, WORKSPACES[0])
     state = discover_project(root)
-    source_path: Path | None = None
-    if state.preparation_recipe is not None:
-        source_path = state.preparation_recipe.data.path
-    elif st.session_state.get("source_path"):
-        source_path = Path(st.session_state.source_path)
+    recipe = state.preparation_recipe
+    source_path = _select_source(
+        root, recipe.data.path if recipe else None, key="preparation_source"
+    )
     if source_path is None:
         st.info(
             "Créez un projet et importez une source, ou exécutez l’exemple assaini "
@@ -1089,12 +1190,14 @@ def _data_workspace() -> None:
         return
     st.caption(f"Source active : `{source_path}`")
     try:
-        _render_preparation_form(root, source_path)
+        sheet = _render_preparation_form(root, source_path)
     except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
         st.error(
             "Impossible de lire ou mapper la source. Les choix sont conservés; "
             f"corrigez le fichier ou les options d'import : {exc}"
         )
+        return
+    if recipe is None or recipe.data.path != source_path or recipe.data.sheet != sheet:
         return
     if (state.layout.prepared / "prepared_data.parquet").is_file():
         st.markdown("### 1.3 Qualité et série préparée")
@@ -1112,6 +1215,350 @@ def _data_workspace() -> None:
             assert state.preparation_recipe is not None
             st.json(state.preparation_recipe.model_dump(mode="json"))
     _render_feature_workbench(root)
+
+
+def _render_pca_plots(
+    projection: PcaProjection,
+    frame: pd.DataFrame,
+    color_column: str | None,
+    view: ObservationView,
+) -> None:
+    cp1, cp2 = COMPONENTS
+    variance1, variance2 = projection.explained_variance_percent
+
+    def axes_for(extent: float) -> dict[str, alt.X | alt.Y]:
+        scale = alt.Scale(domain=[-extent, extent], nice=False)
+        return {
+            "x": alt.X(f"{cp1}:Q", title=f"{cp1} ({variance1:.1f} %)", scale=scale),
+            "y": alt.Y(f"{cp2}:Q", title=f"{cp2} ({variance2:.1f} %)", scale=scale),
+        }
+
+    zero = alt.Chart(pd.DataFrame({"zero": [0]})).mark_rule(color="#83919b", strokeDash=[4, 4])
+    origin = zero.encode(x=alt.datum(0)) + zero.encode(y=alt.datum(0))
+
+    scores = projection.scores.loc[projection.scores.index.isin(view.visible)]
+    score_plot = go.Figure()
+    score_plot.update_layout(
+        xaxis={"title": f"{cp1} ({variance1:.1f} %)", "zeroline": True},
+        yaxis={"title": f"{cp2} ({variance2:.1f} %)", "zeroline": True, "scaleanchor": "x"},
+        height=420,
+    )
+    if not projection.ellipse.empty:
+        score_plot.add_trace(
+            go.Scatter(
+                x=projection.ellipse[cp1],
+                y=projection.ellipse[cp2],
+                mode="lines",
+                line={"color": "#64717a", "width": 1.5},
+                name="Ellipse à 95 %",
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+    points = pd.DataFrame(
+        {
+            "x": scores[cp1],
+            "y": scores[cp2],
+            "info": [
+                f"Observation {row + 1}<br>{cp1} {x:.4g}<br>{cp2} {y:.4g}"
+                for row, x, y in zip(scores.index, scores[cp1], scores[cp2], strict=True)
+            ],
+        },
+        index=scores.index,
+    )
+    heat = None
+    if color_column is not None:
+        heat = pd.Series(frame.iloc[scores.index][color_column].to_numpy(), index=scores.index)
+    add_observation_points(
+        score_plot, points, view, name="Sans groupe", heat=heat, heat_title=color_column or ""
+    )
+
+    loading_axes = axes_for(float(np.abs(projection.loadings.to_numpy()).max()) * 1.2)
+    loading_data = projection.loadings.assign(Variable=projection.loadings.index)
+    loadings = alt.Chart(loading_data).encode(
+        **loading_axes, tooltip=["Variable:N", f"{cp1}:Q", f"{cp2}:Q"]
+    )
+    loading_points = loadings.mark_circle(color="#25628d", size=64)
+    labels = loadings.encode(text="Variable:N")
+    left_labels = labels.transform_filter(alt.datum.CP1 <= 0).mark_text(
+        align="left", dx=6, dy=-6, fontSize=11
+    )
+    right_labels = labels.transform_filter(alt.datum.CP1 > 0).mark_text(
+        align="right", dx=-6, dy=-6, fontSize=11
+    )
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Projection des observations")
+        if scores.empty:
+            st.info("Aucun score visible avec les filtres actuels.")
+        else:
+            draw_selectable(score_plot, view, key="scores")
+        if not scores.empty and not projection.ellipse.empty:
+            st.caption("Ellipse délimitée par le 95e percentile des distances des scores.")
+    with right:
+        st.subheader("Projection des variables")
+        st.altair_chart(
+            (loading_points + origin + left_labels + right_labels)
+            .properties(width=420, height=420)
+            .interactive(),
+            width="content",
+        )
+        st.caption("Les coordonnées sont les coefficients des variables sur CP1 et CP2.")
+
+
+def _render_score_contributions(projection: PcaProjection, view: ObservationView) -> None:
+    names = {group.name: group.rows for group in view.groups.groups}
+    options = [None, *names] if view.selection else list(names)
+    if not options:
+        return
+    with st.expander("Contributions au score moyen", expanded=bool(view.selection)):
+        group = st.selectbox(
+            "Observations à comparer",
+            options,
+            format_func=lambda name: "Sélection active" if name is None else name,
+            key=f"pca_contribution_{view.key}",
+        )
+        rows = view.selection if group is None else names[group]
+        contributions = projection.mean_score_contributions(rows)
+        if contributions.empty:
+            st.info("Aucune observation de ce profil n’a de score pour les variables de l’ACP.")
+            return
+        st.caption(
+            "La somme des contributions d’un axe donne le score moyen du profil sur cet axe."
+        )
+        st.dataframe(
+            contributions.rename_axis("Variable").reset_index(), hide_index=True, width="stretch"
+        )
+
+
+def _multivariate_workspace() -> None:
+    root = _project_root()
+    st.title("Analyse multivariée")
+    analysis = st.radio(
+        "Type d’analyse",
+        [
+            "ACP",
+            "Séries temporelles",
+            "Synthèse",
+            "Diagnostics ACP",
+            "Modélisation prédictive",
+            "Surveillance",
+        ],
+        horizontal=True,
+        key="analysis_kind",
+    )
+    from sqlite_view import render_sqlite_import, sqlite_live_loader
+
+    opening_historian = bool(st.session_state.get("open_sqlite_import"))
+    if not opening_historian:
+        _render_source_import(root, WORKSPACES[3])
+    imported = render_sqlite_import(root, expanded=opening_historian)
+    if imported is None and opening_historian:
+        extractions = [
+            item for item in list_source_snapshots(root) if sqlite_live_loader(root, item)
+        ]
+        if extractions:
+            saved = st.selectbox(
+                "Extractions SQLite du projet",
+                extractions,
+                format_func=lambda path: path.name,
+                key="training_sqlite_snapshot",
+            )
+            if st.button("Réutiliser cette extraction"):
+                imported = saved
+        if imported is None:
+            if st.button("Revenir aux sources du projet"):
+                st.session_state.pop("open_sqlite_import", None)
+                st.rerun()
+            return
+    if imported is not None:
+        st.session_state.pop("open_sqlite_import", None)
+        _queue_project_activation(root, source_path=imported, workspace=WORKSPACES[3])
+        st.rerun()
+    recipe = discover_project(root).preparation_recipe
+    source = _select_source(root, recipe.data.path if recipe else None, key="pca_source")
+    if source is None:
+        st.info("Importez un fichier pour sélectionner les mesures à analyser.")
+        return
+    st.caption(f"Source active `{source.name}`")
+    try:
+        source_format = source_format_from_path(source)
+        saved_source = recipe.data if recipe is not None and recipe.data.path == source else None
+        sheet = None
+        if source_format.value == "xlsx":
+            sheets = list(list_xlsx_sheets(source))
+            sheet = st.selectbox(
+                "Feuille XLSX",
+                sheets,
+                index=_index(
+                    sheets, saved_source.sheet if saved_source and saved_source.sheet else "Data"
+                ),
+                key="pca_sheet",
+            )
+        csv_options = saved_source.csv_options if saved_source is not None else None
+        file_stat = source.stat()
+        cache_key = (source, sheet, csv_options, file_stat.st_size, file_stat.st_mtime_ns)
+        cached = st.session_state.get("analysis_loaded_source")
+        if cached is not None and cached[0] == cache_key:
+            _, raw_frame, source_key = cached
+        else:
+            raw_frame = read_source_frame(
+                source, source_format, sheet=sheet, csv_options=csv_options
+            )
+            raw_frame.columns = raw_frame.columns.map(str)
+            source_key = observation_source_key(source, sheet, csv_options)
+            st.session_state["analysis_loaded_source"] = (cache_key, raw_frame, source_key)
+    except (PlantEnergyModelerError, OSError, ValueError) as exc:
+        st.error(f"Erreur de lecture de la source ({exc})")
+        return
+
+    with st.expander("Aperçu de la feuille"):
+        st.dataframe(raw_frame.head(20), width="stretch", hide_index=True)
+    try:
+        groups = load_observation_groups(root, source_key)
+        steps_key = (source_key, tuple(step.model_dump_json() for step in groups.steps))
+        cached_prepared = st.session_state.get("exploration_prepared")
+        if cached_prepared is None or cached_prepared[0] != steps_key:
+            prepared = prepare_exploration(raw_frame, groups.steps)
+            st.session_state["exploration_prepared"] = (steps_key, prepared)
+        else:
+            prepared = cached_prepared[1]
+        stage_key = f"exploration_stage_{source_key}"
+        if st.session_state.pop(f"prepared_next_{source_key}", False):
+            st.session_state[stage_key] = "Préparées"
+        choices = ["Brutes", "Préparées"]
+        if len(groups.steps) > 1:
+            choices.append("Étape intermédiaire")
+        stage = st.radio("Données à afficher", choices, horizontal=True, key=stage_key)
+        step_count = len(groups.steps) if stage == "Préparées" else 0
+        active_preparation = prepared
+        if stage == "Étape intermédiaire":
+            step_count = st.selectbox(
+                "Étape de préparation à analyser",
+                list(range(1, len(groups.steps))),
+                format_func=lambda n: f"{n} · {prepared.audit.iloc[n - 1]['Opération']}",
+                key=f"intermediate_step_{source_key}",
+            )
+            active_key = (source_key, steps_key[1][:step_count])
+            cached_stage = st.session_state.get("analysis_intermediate")
+            if cached_stage is None or cached_stage[0] != active_key:
+                active_preparation = prepare_exploration(raw_frame, groups.steps[:step_count])
+                st.session_state["analysis_intermediate"] = (active_key, active_preparation)
+            else:
+                active_preparation = cached_stage[1]
+        data_key = (source_key, steps_key[1][:step_count])
+        frame = active_preparation.frame if step_count else raw_frame
+        included = active_preparation.rows if step_count else pd.RangeIndex(len(frame))
+        view = observation_controls(root, source_key, frame, groups, included)
+    except (PlantEnergyModelerError, ValueError, KeyError) as exc:
+        st.error(str(exc))
+        return
+    if stage == "Étape intermédiaire":
+        st.caption(
+            "Cette vue reprend les opérations jusqu’à l’étape choisie. "
+            "Pour modifier la préparation, affichez les données préparées."
+        )
+    else:
+        render_preprocessing(root, raw_frame, prepared, view)
+    if analysis == "Diagnostics ACP":
+        from advanced_pca_view import render_advanced_pca
+
+        render_advanced_pca(root, frame, included, view, data_key=data_key)
+        return
+    retrospective = any(
+        (isinstance(op, TimeShift) and op.minutes < 0)
+        or (isinstance(op, FillMissing) and op.method == "linear")
+        for op in groups.steps[:step_count]
+    )
+    if retrospective and analysis in {"Modélisation prédictive", "Surveillance"}:
+        st.warning(
+            "Une étape utilise des mesures ultérieures. Les résultats de cette branche "
+            "s’interprètent en rétrospective. Pour la surveillance directe, choisissez "
+            "une étape antérieure ou une préparation utilisant seulement les mesures passées."
+        )
+    if analysis == "Modélisation prédictive":
+        from predictive_view import render_predictive
+
+        render_predictive(frame, included, view, data_key=data_key, root=root)
+        return
+    if analysis == "Surveillance":
+        from monitoring_view import render_monitoring
+
+        reader = None if retrospective else sqlite_live_loader(root, source)
+        if reader is not None and step_count:
+            reader = live_preparation_reader(reader, raw_frame, groups.steps[:step_count])
+        render_monitoring(
+            root,
+            frame,
+            source_key=source_key,
+            live_loader=reader,
+            source_rows=view.visible,
+            selected_rows=view.selection,
+        )
+        return
+    if analysis == "Synthèse":
+        render_summary(root, raw_frame, active_preparation, view)
+    if analysis in {"Séries temporelles", "Synthèse"}:
+        units: dict[str, str] = dict(frame.attrs.get("plantmv_units", {}))
+        if sheet is not None:
+            dictionary = st.session_state.get("analysis_variable_dictionary")
+            if dictionary is None or dictionary[0] != cache_key:
+                try:
+                    variables = read_xlsx_variables(source, sheet, frame.columns)
+                    units = {item.column: item.unit for item in variables if item.unit}
+                    st.session_state["analysis_variable_dictionary"] = (cache_key, units)
+                except PlantEnergyModelerError as exc:
+                    st.warning(f"Lecture du dictionnaire de variables impossible ({exc})")
+            else:
+                units = dictionary[1]
+
+        def render_series() -> None:
+            render_time_series(
+                frame,
+                view=view,
+                data_key=data_key,
+                preferred_time=saved_source.timestamp_column if saved_source is not None else None,
+                units=units,
+            )
+
+        if analysis == "Synthèse":
+            with st.expander("Graphique des mesures"):
+                render_series()
+        else:
+            render_series()
+        return
+    numeric = frame.select_dtypes(include="number").columns.tolist()
+    if len(numeric) < 2:
+        st.info("Choisissez une feuille contenant au moins deux colonnes numériques.")
+        return
+    st.subheader("Analyse en composantes principales")
+    variables = st.multiselect(
+        "Variables de l’ACP",
+        numeric,
+        default=numeric[:5],
+        key="pca_variables",
+        help="L’ACP centre et réduit les variables sélectionnées.",
+    )
+    color = st.selectbox("Colorer les observations par", numeric, index=None, key="pca_color")
+    if len(variables) < 2:
+        st.info("Sélectionnez au moins deux variables pour afficher les projections.")
+        return
+    try:
+        projection = project_pca(frame.iloc[included], variables, source_rows=included)
+    except (PlantEnergyModelerError, ValueError) as exc:
+        st.error(str(exc))
+        return
+    retained = len(projection.scores)
+    variance = sum(projection.explained_variance_percent)
+    summary = st.columns(3)
+    summary[0].metric("Observations analysées", retained)
+    summary[1].metric("Lignes exclues", projection.source_rows - retained)
+    summary[2].metric("Variance expliquée par CP1 et CP2", f"{variance:.1f} %")
+    st.caption(
+        "Les lignes avec des valeurs manquantes ou non finies dans la sélection sont exclues."
+    )
+    _render_pca_plots(projection, frame, color, view)
+    _render_score_contributions(projection, view)
 
 
 def _model_workspace() -> None:
@@ -1571,8 +2018,20 @@ def main() -> None:
         _data_workspace()
     elif workspace == WORKSPACES[1]:
         _model_workspace()
-    else:
+    elif workspace == WORKSPACES[2]:
         _results_workspace()
+    elif workspace == WORKSPACES[4]:
+        root = _project_root()
+
+        def start_exercise(source: Path | None, mode: str) -> None:
+            st.session_state["analysis_kind"] = mode
+            st.session_state["open_sqlite_import"] = source is None and mode == "Surveillance"
+            _queue_project_activation(root, source_path=source, workspace=WORKSPACES[3])
+            st.rerun()
+
+        render_training(root, Path(__file__).resolve().parent / "data", start_exercise)
+    else:
+        _multivariate_workspace()
 
 
 if __name__ == "__main__":

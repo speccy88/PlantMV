@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from zipfile import BadZipFile
 
 import pandas as pd
 
@@ -25,6 +26,14 @@ class LoadedSource:
 
 
 @dataclass(frozen=True)
+class SourceVariable:
+    column: str
+    alias: str
+    description: str
+    unit: str
+
+
+@dataclass(frozen=True)
 class SourcePreview:
     """A bounded source preview used before column mapping is configured."""
 
@@ -36,6 +45,7 @@ class SourcePreview:
     dtypes: dict[str, str]
     total_row_count: int
     sample: pd.DataFrame
+    variables: tuple[SourceVariable, ...] = ()
 
 
 def list_xlsx_sheets(path: Path) -> tuple[str, ...]:
@@ -44,8 +54,39 @@ def list_xlsx_sheets(path: Path) -> tuple[str, ...]:
     try:
         with pd.ExcelFile(path, engine="openpyxl") as workbook:
             return tuple(str(item) for item in workbook.sheet_names)
-    except (OSError, ValueError, ImportError) as exc:
+    except (OSError, ValueError, TypeError, ImportError, BadZipFile) as exc:
         raise IngestionError(f"Could not inspect XLSX workbook {path}: {exc}") from exc
+
+
+def _xlsx_variables(
+    workbook: pd.ExcelFile, data_sheet: str, data_columns: pd.Index
+) -> tuple[SourceVariable, ...]:
+    if data_sheet == "Variables" or "Variables" not in workbook.sheet_names:
+        return ()
+    dictionary = workbook.parse("Variables")
+    if not {"Nom", "Name"}.issubset(dictionary.columns):
+        return ()
+    matching = dictionary.loc[dictionary["Nom"].isin(data_columns)].drop_duplicates(
+        subset="Nom", keep=False
+    )
+    units = next((name for name in ("Units", "Unit", "Unité") if name in matching), "Units")
+    entries = matching.reindex(columns=["Nom", "Name", "Description", units]).fillna("")
+    return tuple(
+        SourceVariable(str(column), str(alias), str(description), str(unit).strip())
+        for column, alias, description, unit in entries.itertuples(index=False, name=None)
+    )
+
+
+def read_xlsx_variables(
+    path: Path, sheet: str, data_columns: pd.Index
+) -> tuple[SourceVariable, ...]:
+    """Read a workbook's variable dictionary without reloading its measurements."""
+
+    try:
+        with pd.ExcelFile(path, engine="openpyxl") as workbook:
+            return _xlsx_variables(workbook, sheet, data_columns)
+    except (OSError, ValueError, TypeError, ImportError, BadZipFile) as exc:
+        raise IngestionError(f"Could not read the variable dictionary in {path}: {exc}") from exc
 
 
 def preview_source(
@@ -63,6 +104,7 @@ def preview_source(
     if not path.is_file():
         raise IngestionError(f"Source file does not exist: {path}")
     sheet_names: tuple[str, ...] = ()
+    variables: tuple[SourceVariable, ...] = ()
     selected_sheet = sheet
     try:
         if source_format == SourceFormat.CSV:
@@ -75,22 +117,24 @@ def preview_source(
                 header=options.header_row,
             )
         elif source_format == SourceFormat.XLSX:
-            sheet_names = list_xlsx_sheets(path)
-            if not sheet_names:
-                raise IngestionError(f"XLSX workbook contains no sheets: {path}")
-            selected_sheet = selected_sheet or sheet_names[0]
-            if selected_sheet not in sheet_names:
-                raise IngestionError(
-                    f"Unknown XLSX sheet {selected_sheet!r}; available={list(sheet_names)}"
-                )
-            frame = pd.read_excel(path, sheet_name=selected_sheet, engine="openpyxl")
+            with pd.ExcelFile(path, engine="openpyxl") as workbook:
+                sheet_names = tuple(workbook.sheet_names)
+                if not sheet_names:
+                    raise IngestionError(f"XLSX workbook contains no sheets: {path}")
+                selected_sheet = selected_sheet or sheet_names[0]
+                if selected_sheet not in sheet_names:
+                    raise IngestionError(
+                        f"Unknown XLSX sheet {selected_sheet!r}; available={list(sheet_names)}"
+                    )
+                frame = workbook.parse(selected_sheet)
+                variables = _xlsx_variables(workbook, selected_sheet, frame.columns)
         elif source_format == SourceFormat.PARQUET:
             frame = pd.read_parquet(path, engine="pyarrow")
         else:  # pragma: no cover - SourceFormat is exhaustive
             raise IngestionError(f"Unsupported source format: {source_format}")
     except IngestionError:
         raise
-    except (OSError, ValueError, ImportError) as exc:
+    except (OSError, ValueError, TypeError, ImportError, BadZipFile) as exc:
         raise IngestionError(
             f"Could not preview {source_format.value} source {path}: {exc}"
         ) from exc
@@ -106,33 +150,40 @@ def preview_source(
         dtypes={str(column): str(dtype) for column, dtype in frame.dtypes.items()},
         total_row_count=len(frame),
         sample=frame.head(row_limit).copy(deep=True),
+        variables=variables,
     )
 
 
-def _read_source(config: DataSourceConfig) -> pd.DataFrame:
-    path = config.path
-    if not path.exists():
-        raise IngestionError(f"Source file does not exist: {path}")
+def read_source_frame(
+    path: Path,
+    source_format: SourceFormat,
+    *,
+    sheet: str | None = None,
+    csv_options: CsvOptions | None = None,
+) -> pd.DataFrame:
+    """Read observations without requiring an energy preparation recipe."""
+
     if not path.is_file():
-        raise IngestionError(f"Source path is not a file: {path}")
+        raise IngestionError(f"Source file does not exist or is not a file: {path}")
     try:
-        if config.format == SourceFormat.CSV:
-            if config.csv_options is None:  # guarded by Pydantic, retained for API safety
-                raise IngestionError("CSV options must be explicit")
+        if source_format == SourceFormat.CSV:
+            options = csv_options or CsvOptions()
             return pd.read_csv(
                 path,
-                sep=config.csv_options.delimiter,
-                encoding=config.csv_options.encoding,
-                decimal=config.csv_options.decimal,
-                header=config.csv_options.header_row,
+                sep=options.delimiter,
+                encoding=options.encoding,
+                decimal=options.decimal,
+                header=options.header_row,
             )
-        if config.format == SourceFormat.XLSX:
-            return pd.read_excel(path, sheet_name=config.sheet, engine="openpyxl")
-        if config.format == SourceFormat.PARQUET:
+        if source_format == SourceFormat.XLSX:
+            return pd.read_excel(
+                path, sheet_name=sheet if sheet is not None else 0, engine="openpyxl"
+            )
+        if source_format == SourceFormat.PARQUET:
             return pd.read_parquet(path, engine="pyarrow")
-    except (OSError, ValueError, ImportError) as exc:
-        raise IngestionError(f"Could not read {config.format.value} source {path}: {exc}") from exc
-    raise IngestionError(f"Unsupported source format: {config.format}")
+    except (OSError, ValueError, TypeError, ImportError, BadZipFile) as exc:
+        raise IngestionError(f"Could not read {source_format.value} source {path}: {exc}") from exc
+    raise IngestionError(f"Unsupported source format: {source_format}")
 
 
 def _required_columns(data: DataSourceConfig, target: TargetConfig) -> list[str]:
@@ -145,7 +196,7 @@ def _required_columns(data: DataSourceConfig, target: TargetConfig) -> list[str]
 def load_source(data: DataSourceConfig, target: TargetConfig) -> LoadedSource:
     """Load configured columns and parse numeric values without filling invalid cells."""
 
-    raw = _read_source(data)
+    raw = read_source_frame(data.path, data.format, sheet=data.sheet, csv_options=data.csv_options)
     missing = [column for column in _required_columns(data, target) if column not in raw.columns]
     if missing:
         available = ", ".join(map(str, raw.columns))

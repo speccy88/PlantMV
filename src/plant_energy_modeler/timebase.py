@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -19,6 +20,7 @@ from plant_energy_modeler.config import (
 from plant_energy_modeler.errors import TimeNormalizationError
 
 UTC = "UTC"
+_FULL_YEAR = re.compile(r"(?<![\d.])\d{4}(?!\d)")
 
 
 @dataclass(frozen=True)
@@ -70,15 +72,7 @@ def _parse_scalar(value: object) -> pd.Timestamp | None:
     return parsed
 
 
-def normalize_timestamp_values(
-    values: pd.Series,
-    config: TimeConfig,
-    *,
-    column_name: str,
-) -> pd.Series:
-    """Parse a wholly aware or wholly naive timestamp column to canonical UTC."""
-
-    parsed = [_parse_scalar(value) for value in values]
+def _timestamps_are_aware(parsed: list[pd.Timestamp | None], column_name: str) -> bool:
     awareness = {
         item.tzinfo is not None and item.utcoffset() is not None
         for item in parsed
@@ -89,7 +83,46 @@ def normalize_timestamp_values(
             f"Column {column_name!r} mixes aware and naive timestamps; normalize the export "
             "or use one explicit source time convention."
         )
-    if awareness == {True}:
+    return awareness == {True}
+
+
+def display_timestamps(values: pd.Series) -> tuple[pd.DatetimeIndex, bool]:
+    """Keep clock readings for naive dates and display offset-aware dates in UTC."""
+
+    if pd.api.types.is_datetime64_any_dtype(values):
+        index = pd.DatetimeIndex(values)
+        if index.tz is None:
+            return index, False
+        return index.tz_convert(UTC).tz_localize(None), True
+
+    def dated(value: object) -> pd.Timestamp | None:
+        if isinstance(value, date):
+            return _parse_scalar(value)
+        if not isinstance(value, str):
+            return None
+        text = value.strip()
+        # Partial dates and time-only cells must not inherit today's date.
+        try:
+            return _parse_scalar(datetime.fromisoformat(text))
+        except ValueError:
+            return _parse_scalar(text) if _FULL_YEAR.search(text.split(":", 1)[0]) else None
+
+    parsed = [dated(value) for value in values]
+    utc = _timestamps_are_aware(parsed, str(values.name))
+    index = pd.DatetimeIndex(pd.to_datetime(parsed, utc=utc))
+    return index.tz_localize(None), utc
+
+
+def normalize_timestamp_values(
+    values: pd.Series,
+    config: TimeConfig,
+    *,
+    column_name: str,
+) -> pd.Series:
+    """Parse a wholly aware or wholly naive timestamp column to canonical UTC."""
+
+    parsed = [_parse_scalar(value) for value in values]
+    if _timestamps_are_aware(parsed, column_name):
         result = pd.to_datetime(values, errors="coerce", utc=True)
         return pd.Series(result, index=values.index, dtype="datetime64[ns, UTC]")
     if config.source_timezone is None:

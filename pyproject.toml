@@ -23,11 +23,15 @@ dependencies = [
 
 [project.optional-dependencies]
 ui = [
+  "altair>=5,<7",
+  "plotly>=6,<7",
   "streamlit>=1.56,<2",
 ]
 dev = [
+  "altair>=5,<7",
   "hypothesis>=6.120,<7",
   "mypy>=1.13,<2",
+  "plotly>=6,<7",
   "pytest>=8.3,<9",
   "pytest-cov>=6,<8",
   "ruff>=0.8,<1",
