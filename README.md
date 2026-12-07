@@ -19,6 +19,47 @@ private archive; the dossier explains how to import and verify it locally.
 
 The **Exercices de formation** workspace opens the course workbooks, PCA diagnostics, predictive modeling, and SQLite monitoring in the Streamlit application. Each exercise identifies its source and opens the appropriate analysis. The French guide includes the data preparation steps, variable names, validation procedure, and instructions for replaying saved monitoring views. [Guide des exercices](docs/EXERCICES_FORMATION.md)
 
+## Installation
+
+Install Git and `uv` on your computer. On Windows, you can install `uv` from PowerShell with
+WinGet. Reopen PowerShell afterward so it can find the new command. [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/)
+
+```powershell
+winget install --id astral-sh.uv -e
+```
+
+### First installation and launch
+
+Run these commands in PowerShell on Windows or in a terminal on macOS or Linux.
+
+```bash
+git clone https://github.com/speccy88/PlantMV.git
+cd PlantMV
+uv sync --locked --python 3.12 --extra ui
+uv run --no-sync streamlit run app.py --server.address 127.0.0.1
+```
+
+`uv sync` installs Python 3.12 if needed, creates `.venv`, and installs the interface dependencies
+from `uv.lock`. `uv run` uses `.venv` automatically. Keep the terminal open while you use the app.
+[Open PlantMV in your browser](http://127.0.0.1:8501)
+
+### Update an existing installation
+
+Run these commands from the `PlantMV` folder to update the local copy and start the app.
+
+```bash
+git switch main
+git pull --ff-only origin main
+uv sync --locked --python 3.12 --extra ui
+uv run --no-sync streamlit run app.py --server.address 127.0.0.1
+```
+
+### Exercise data
+
+Import your `.xlsx` workbooks through the interface or put them in the repository's `data/` folder
+to make them available in the workbook selector. Put `SimulationDB.db` in the same folder to
+prefill its path in the SQLite connection form. [Guide des exercices](docs/EXERCICES_FORMATION.md)
+
 ## Current implementation status
 
 **P0 version 0.1.0 is implemented through Feature 004.** The repository contains the tested
@@ -27,9 +68,7 @@ workbench. The interface saves inspectable JSON/Parquet projects, keeps an appen
 history, compares candidates from saved artifacts without refitting, and exports self-contained HTML
 and XLSX reports.
 
-Install and verify the current environment:
-
-Prerequisites: Python 3.12 and the `uv` package/project manager.
+Install the development dependencies and run the repository checks.
 
 ```bash
 uv sync --extra dev
@@ -37,14 +76,6 @@ uv run pytest -q
 uv run ruff format --check .
 uv run ruff check .
 uv run mypy
-```
-
-For a non-development installation of the interface, use `uv sync --extra ui`.
-
-Start the local workbench:
-
-```bash
-uv run streamlit run app.py
 ```
 
 For the shortest complete demonstration, enter a new ignored project directory in the sidebar and
