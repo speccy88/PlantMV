@@ -120,7 +120,9 @@ def test_overlay_groups_each_variables_points_and_lines_under_one_legend_entry(
     assert [trace["name"] for trace in entries] == variables
     palette = {trace["legendgroup"]: trace["marker"]["color"] for trace in entries}
     assert len(set(palette.values())) == 6
-    assert all(trace["marker"]["color"] == palette[trace["legendgroup"]] for trace in plot["data"])
+    for trace in plot["data"]:
+        expected = group.color if trace.get("meta") == group.name else palette[trace["legendgroup"]]
+        assert trace["marker"]["color"] == expected
     assert plot["layout"]["legend"]["groupclick"] == "togglegroup"
     assert plot["layout"]["legend"]["y"] > 1
     assert not plot["layout"]["xaxis"].get("fixedrange")
@@ -147,4 +149,76 @@ def test_overlay_groups_each_variables_points_and_lines_under_one_legend_entry(
     assert len({t["yaxis"] for t in plot["data"]}) == len(variables)
     for variable in variables:
         assert len({t["yaxis"] for t in plot["data"] if t["legendgroup"] == variable}) == 1
+    assert not app.exception and not app.error
+
+
+def _row_ids(trace) -> list[int]:
+    data = trace["customdata"]
+    if isinstance(data, dict):
+        return np.frombuffer(base64.b64decode(data["bdata"]), dtype=data["dtype"]).tolist()
+    return [entry[0] for entry in data]
+
+
+def test_saved_group_styles_and_source_rows_in_all_time_series_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frame = pd.DataFrame(
+        {
+            "Time": pd.to_datetime(["2026-05-03", "2026-05-01", "2026-05-01", "2026-05-02", None]),
+            "Vapeur": [55, 50, 52, 54, 60],
+            "Air": [22.0, 23.0, np.nan, np.nan, 21.0],
+        }
+    )
+    source = save_source_snapshot(tmp_path, "mesures.parquet", frame.to_parquet(index=False))
+    key = observation_source_key(source, None, None)
+    # Group and variable share a label. Air's only finite, dated values are both in the group.
+    group = ObservationGroup(
+        name="Vapeur", color="#d22f55", marker="square", size=15, rows=[0, 1, 4]
+    )
+    save_observation_groups(tmp_path, key, ObservationGroups(groups=[group]))
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+    app = AppTest.from_file(
+        str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=25
+    ).run()
+    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    _widget(app.multiselect, "Variables à tracer").set_value(["Vapeur", "Air"]).run()
+
+    def check(traces, *, overlay=False):
+        trace = next(
+            t
+            for t in traces
+            if t.get("meta" if overlay else "name") == group.name
+            and t.get("customdata") is not None
+        )
+        assert _row_ids(trace) == [1, 0]
+        assert trace["marker"]["color"] == group.color
+        assert trace["marker"]["symbol"] == group.marker
+        assert trace["marker"]["size"] == group.size
+
+    for style in ["Points", "Courbes"]:
+        app.radio(key="series_mark").set_value(style).run()
+        for graph in _curves(app):
+            check(graph["data"])
+        _widget(app.button, "Ouvrir le détail").click().run()
+        for variable in ("Vapeur", "Air"):
+            _widget(app.selectbox, "Variable affichée").set_value(variable).run()
+            check(_curves(app)[0]["data"])
+        _widget(app.button, "Revenir à la grille").click().run()
+
+    app.radio(key="series_layout").set_value("Superposer les variables (axe Y commun)").run()
+    for style in ["Points", "Courbes"]:
+        app.radio(key="series_mark").set_value(style).run()
+        for mode in ["Par groupe", "Par variable"]:
+            _widget(app.radio, "Couleur des points").set_value(mode).run()
+            (plot,) = _curves(app)
+            assert [t["name"] for t in plot["data"] if t.get("showlegend")] == ["Vapeur", "Air"]
+            for variable in ("Vapeur", "Air"):
+                traces = [t for t in plot["data"] if t["legendgroup"] == variable]
+                check(traces, overlay=True)
+                (entry,) = [t for t in traces if t.get("showlegend")]
+                assert entry.get("meta") != group.name
+                if variable == "Air" and style == "Points":
+                    assert "customdata" not in entry
+            assert [t.get("meta") for t in plot["data"][-2:]] == [group.name, group.name]
     assert not app.exception and not app.error

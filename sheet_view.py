@@ -18,6 +18,37 @@ from plant_energy_modeler.errors import PlantEnergyModelerError
 from sheet_help_view import render_sheet_help
 
 
+def render_group_grid_link(workspace: Path, *, key: str) -> None:
+    sheets = list_sheets(workspace)
+    grid = next((sheet for sheet in sheets if sheet.kind == "grid"), None)
+    label = (
+        f"Ouvrir la grille « {grid.name} »"
+        if grid
+        else "Créer une grille pour examiner les groupes"
+    )
+    if not st.button(
+        label,
+        key=f"group_grid_{key}",
+        help="Retrouvez les mêmes observations sur chaque série temporelle de cette analyse.",
+    ):
+        return
+    try:
+        if grid:
+            open_sheet(workspace, grid.id)
+        else:
+            names = {sheet.name.casefold() for sheet in sheets}
+            name = base = SHEET_LABELS["grid"]
+            number = 2
+            while name.casefold() in names:
+                name = f"{base} ({number})"
+                number += 1
+            create_sheet(workspace, name, "grid")
+    except (PlantEnergyModelerError, OSError, ValueError) as exc:
+        st.error(str(exc))
+        return
+    st.rerun()
+
+
 def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
     active = get_active_sheet(workspace)
     names = {sheet.id: sheet.name for sheet in list_sheets(workspace)}

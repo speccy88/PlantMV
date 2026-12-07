@@ -141,7 +141,12 @@ def _add_measurements(
         index=rows[available],
     )
     point_color = _OBSERVATION_COLOR if overlay_color == "Par groupe" else color
-    add_observation_points(figure, points, view, name=label, color=point_color)
+    # The unassigned trace must remain distinct even if a group is named after a variable.
+    group_names = {group.name for group in view.groups.groups}
+    ungrouped_name = label
+    while ungrouped_name in group_names:
+        ungrouped_name += " (sans groupe)"
+    add_observation_points(figure, points, view, name=ungrouped_name, color=point_color)
     if overlay_color is None:
         return
 
@@ -150,12 +155,11 @@ def _add_measurements(
         if trace.mode == "markers":
             trace.meta = trace.name
             trace.hovertemplate = "%{text}<extra>%{meta}</extra>"
-            if overlay_color == "Par variable":
-                trace.marker.color = color
         trace.update(showlegend=False, legendgroup=variable)
-    if not traces or (overlay_color == "Par groupe" and not line):
-        # Group-colored markers have no single variable color. A neutral legend key
-        # toggles every trace of that variable, including genuinely empty series.
+    if not traces or (
+        not line and (overlay_color == "Par groupe" or traces[0].meta != ungrouped_name)
+    ):
+        # A variable-level key must not borrow the style of the first saved group.
         legend_color = "#68737d" if overlay_color == "Par groupe" else color
         figure.add_scattergl(
             x=[None],
@@ -322,7 +326,15 @@ def _overlay_plot(
         if color_key not in st.session_state:
             st.session_state[color_key] = st.session_state.get(saved, color_mode)
         color_mode = st.radio(
-            "Couleur des points", ["Par variable", "Par groupe"], horizontal=True, key=color_key
+            "Couleur des points",
+            ["Par variable", "Par groupe"],
+            horizontal=True,
+            key=color_key,
+            help=(
+                "Les points sans groupe prennent la couleur de leur variable ou une couleur "
+                "commune. Les points des groupes conservent leur couleur, leur symbole et leur "
+                "taille. Chaque courbe garde la couleur de sa variable."
+            ),
         )
         st.session_state[saved] = color_mode
 
@@ -360,6 +372,10 @@ def _overlay_plot(
         _configure_time_plot(figure, x, bounds, "Valeur", height=455)
         if axes is not None:
             apply_overlay_axes(figure, variables, units, colors, trace_variables, axes)
+        # Paint the saved groups above the lines and unassigned markers of every variable.
+        group_names = {group.name for group in view.groups.groups}
+        if group_names:
+            figure.data = tuple(sorted(figure.data, key=lambda trace: trace.meta in group_names))
         draw_selectable(figure, view, key=f"{key}_overlay")
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 
 import numpy as np
@@ -172,17 +173,17 @@ def _edit_groups(
         )
     if error := st.session_state.pop(error_key, None):
         st.error(error)
-    if created := st.session_state.pop(created_key, None):
-        st.success(f"Groupe « {created} » enregistré.")
 
 
-def render_observation_groups(root: Path, view: ObservationView) -> None:
+def render_observation_groups(
+    root: Path, view: ObservationView, *, beside_scores: bool = False
+) -> None:
     selected = view.selection
     selection_label = (
         "observation sélectionnée" if len(selected) == 1 else "observations sélectionnées"
     )
     st.caption(f"{len(selected):,} {selection_label}")
-    with st.expander("Sélection et groupes"):
+    with st.expander("Sélection et groupes", expanded=beside_scores and bool(selected)):
         st.caption(
             "Cliquez sur un point ou utilisez le rectangle ou le lasso dans la barre du graphique."
         )
@@ -194,6 +195,12 @@ def render_observation_groups(root: Path, view: ObservationView) -> None:
             args=(view.key,),
         )
         _edit_groups(root, view.key, view.groups, selected)
+    if created := st.session_state.pop(f"observation_group_created_{view.key}", None):
+        st.success(f"Groupe « {created} » enregistré.")
+    if beside_scores and view.groups.groups:
+        from sheet_view import render_group_grid_link
+
+        render_group_grid_link(root, key=view.key)
 
 
 def observation_controls(
@@ -361,8 +368,32 @@ def add_observation_points(
     """Draw points indexed by zero-based source row and retain that identity in selection events."""
 
     labels = view.labels(points.index)
+    info = points["info"]
+    visible_heat = None
+    gradient = False
+    if heat is not None:
+        measurements = pd.to_numeric(heat, errors="coerce").replace([np.inf, -np.inf], np.nan)
+        visible_heat = measurements.reindex(points.index)
+        title = escape(heat_title or "Mesure")
+        info = info + "<br>" + title + " · " + visible_heat.astype("string").fillna("Indisponible")
+        if visible_heat.notna().any():
+            # Use all projected rows to keep a value's color stable as filters change.
+            low, high = measurements.min(), measurements.max()
+            gradient = low < high
+            if gradient:
+                figure.update_layout(
+                    coloraxis={
+                        "cmin": low,
+                        "cmax": high,
+                        "cauto": False,
+                        "colorscale": "RdYlGn",
+                        "colorbar": {"title": {"text": title}},
+                        "showscale": True,
+                    }
+                )
 
-    def trace(data: pd.DataFrame, label: str, marker: dict[str, object]) -> None:
+    def trace(mask: pd.Series, label: str, marker: dict[str, object]) -> None:
+        data = points.loc[mask]
         if data.empty:
             return
         show_legend = not any(trace.name == label and trace.showlegend for trace in figure.data)
@@ -375,7 +406,7 @@ def add_observation_points(
                 legendgroup=label,
                 showlegend=show_legend,
                 customdata=data.index.to_numpy().reshape(-1, 1),
-                text=data["info"],
+                text=info.loc[data.index],
                 hovertemplate="%{text}<extra>%{fullData.name}</extra>",
                 marker=marker,
                 selected={"marker": {"opacity": 1}},
@@ -383,28 +414,23 @@ def add_observation_points(
             )
         )
 
-    base = points.loc[labels.isna()]
-    marker = {"color": color, "size": 5, "symbol": "circle", "opacity": 0.7}
-    if heat is None:
-        trace(base, name, marker)
-    else:
-        values = heat.reindex(base.index)
-        finite = np.isfinite(values.to_numpy(dtype=float, na_value=np.nan))
-        trace(
-            base.loc[finite],
-            name,
-            {
-                **marker,
-                "color": values.loc[finite].tolist(),
-                "colorscale": "RdYlGn",
-                "colorbar": {"title": heat_title},
-                "showscale": True,
-            },
-        )
-        trace(base.loc[~finite], name, {**marker, "color": "#8495a0"})
+    def draw_group(mask: pd.Series, label: str, marker: dict[str, object]) -> None:
+        if visible_heat is None:
+            trace(mask, label, marker)
+            return
+        measured = mask & visible_heat.notna()
+        if gradient:
+            style = {"color": visible_heat.loc[measured].tolist(), "coloraxis": "coloraxis"}
+        else:
+            # A constant measure has one midpoint color with a border for visibility.
+            style = {"color": "#ffffbf", "line": {"width": 1, "color": "#756b48"}}
+        trace(measured, label, {**marker, **style})
+        trace(mask & visible_heat.isna(), label, {**marker, "color": "#657480"})
+
+    draw_group(labels.isna(), name, {"color": color, "size": 5, "symbol": "circle", "opacity": 0.7})
     for group in view.groups.groups:
-        trace(
-            points.loc[labels.eq(group.name).fillna(False)],
+        draw_group(
+            labels.eq(group.name).fillna(False),
             group.name,
             {
                 "color": group.color,

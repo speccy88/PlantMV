@@ -80,6 +80,7 @@ class AnalysisDisplay(StrictModel):
     stage: str = "Brutes"
     intermediate: int = 1
     pca_variables: list[str] | None = None
+    pca_color_mode: Literal["Par groupe", "Par valeur de variable"] | None = None
     pca_color: str | None = None
     diagnostic_axes: tuple[str, str] | None = None
     clock: str | None = None

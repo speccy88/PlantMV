@@ -102,15 +102,31 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 
 1. Ouvrez **Analyse multivariée** et choisissez l’analyse à étudier. Pour une nouvelle source Excel, importez le classeur et sélectionnez la feuille. **Importer un classeur du dossier data/** donne accès aux classeurs déjà placés dans ce dossier.
 2. Choisissez **ACP** pour projeter les mesures de l’analyse active. PlantMV présélectionne la feuille `Data` lorsqu’elle existe.
-3. Sélectionnez les colonnes numériques à projeter. La coloration des scores peut utiliser une
-   autre colonne numérique du fichier. Pour les classeurs BLRB, `FIC_vapeur` est la colonne de
-   débit de vapeur en t/h.
+3. Sélectionnez les colonnes numériques à projeter. Sous **Couleur des observations**, choisissez
+   **Par groupe** pour retrouver les styles enregistrés ou **Par valeur de variable** pour
+   comparer les mesures d’une colonne numérique. Dans ce cas, choisissez la **Variable de
+   coloration**. Elle peut aussi être extérieure aux variables retenues pour l’ACP.
 4. Comparez les deux graphiques. Les scores positionnent les observations et les coefficients
    positionnent les variables. Les axes indiquent la variance expliquée par chaque composante.
 
 Le calcul centre et réduit les variables sélectionnées et utilise leurs observations complètes
 avec des valeurs finies. L’ellipse est délimitée par le 95e percentile des distances des scores
 standardisés. Elle apparaît lorsque la projection comporte deux dimensions de variance non nulle.
+
+#### Retrouver une sélection du score plot dans les mesures de la chaudière
+
+1. Dans une même analyse de `Chaudiere-BLRB-Detection.xlsx`, feuille Excel `Data`, créez deux feuilles de travail, une **ACP** et une **Série temporelle détaillée**. Choisissez **Brutes**. Pour l’ACP, sélectionnez `FIC_LiqueurNoire`, `FIC_vapeur`, `FIC_air1`, `FIC_air2` et `FIC_air3`. Avec les 12 139 relevés du classeur fourni, CP1 explique **58,7 %** de la variance de ces cinq débits et CP2 **26,2 %**. Les coordonnées d’un point donnent ses scores sur ces axes. Les pourcentages décrivent la variance du jeu de données.
+2. Choisissez **Couleur des observations → Par groupe**. Dans **Projection des observations**, choisissez le lasso dans la barre du graphique et entourez un petit ensemble de points. Pour un repère reproductible, les relevés entre 1 et 2 sur chacun des deux axes comprennent celui du **1ᵉʳ juin 2015 à 21 h 50**. Le panneau **Sélection et groupes** s’ouvre. Dans **Nom du nouveau groupe**, saisissez « Zone des scores », choisissez une couleur bleue et le symbole **Losange**, puis cliquez sur **Enregistrer le groupe**.
+3. Sous la projection des observations, cliquez sur **Créer une grille pour examiner les groupes**. Si une grille existe déjà, le bouton **Ouvrir la grille « nom »** reprend la première grille de l’analyse et indique son nom. Vous pouvez aussi choisir une série temporelle dans **Feuille active** ou créer une autre **Grille des variables** avec **Nouvelle feuille**. Sélectionnez `Time` comme horodatage, ajoutez `FIC_air3` aux **Variables à tracer** et choisissez le tracé **Points**. Affichez le 1ᵉʳ juin au soir. Si votre lasso contenait le relevé de 21 h 50, un losange bleu identifie cette même observation, dont le débit d’air vaut environ **214,35 m³/min**. Ce losange garde aussi son style dans une superposition.
+4. Faites le parcours inverse sur la série de `FIC_air3`. Entourez au lasso des points d’une autre période, enregistrez-les dans un groupe « Période à vérifier » et choisissez un **Triangle** d’une autre couleur. Rouvrez la feuille **ACP**. Les triangles identifient les observations de ce groupe qui ont un score. Dans **Contributions au score moyen**, sélectionnez le groupe pour consulter la contribution signée de chaque débit à son score moyen sur CP1 et sur CP2.
+
+Pour examiner le débit dans les scores, passez de **Par groupe** à **Par valeur de variable** et choisissez `FIC_air3` sous **Variable de coloration**. L’échelle continue va des débits les plus faibles aux plus élevés, en m³/min dans ce classeur. Elle colore aussi les points des groupes. Le nom dans la légende, le symbole et la taille du marqueur permettent toujours d’identifier chaque groupe. Revenir à **Par groupe** rétablit ses couleurs et conserve la sélection. Ces couleurs décrivent soit un groupe que vous avez défini, soit une valeur de débit. Pour qualifier le fonctionnement de normal ou d’anormal, vérifiez les mesures, les conditions d’exploitation et les limites de référence pertinentes.
+
+![Mêmes observations synthétiques sur CP1 et CP2, colorées par groupe à gauche et selon le débit FIC_air3 à droite.](images/acp-coloration.png)
+
+![Les 26 losanges orange et les 17 carrés verts de ces deux groupes sur quatre séries temporelles du même jeu de données simulées.](images/acp-groupes-series.png)
+
+Le lasso sélectionne les mêmes observations de la feuille source dans les graphiques de l’analyse. Vous pouvez les examiner dans l’autre vue dès la sélection ou enregistrer le groupe pour le retrouver à la réouverture. L’ACP projette les lignes de l’étape choisie qui ont une valeur finie pour chacune des variables du modèle. Les filtres d’affichage peuvent masquer des scores déjà calculés. La série temporelle affiche les lignes visibles qui ont un horodatage et une mesure valides dans la période choisie. Si un point semble manquer, vérifiez la période, les groupes masqués, les filtres et les mesures requises par l’ACP.
 
 ## Séries temporelles
 
@@ -127,7 +143,7 @@ Quand la source précise un décalage horaire, PlantMV affiche les heures en UTC
 | **Vue détaillée** | Examinez une mesure en grand. **Variable affichée** permet de passer à une autre mesure. Utilisez **Bornes Y** pour rapprocher la vue d’un plateau ou d’une pointe. **Revenir à la grille** restitue la comparaison. |
 | **Superposer les variables** | Affichez les mesures sur le graphique **Variables multiples**. Cliquez sur une variable dans la légende pour masquer ou réafficher sa série. Par exemple, un axe commun convient aux puissances mesurée et calculée d’une turbine, toutes deux en MW. |
 
-Les **Bornes Y** règlent l’échelle du graphique. Laissez une borne vide pour la calculer automatiquement. Pour retenir uniquement les observations qui satisfont une condition de valeur, utilisez **Filtres communs aux graphiques**. Pour créer un groupe, tracez un rectangle ou un lasso sur les points du graphique principal et ouvrez **Sélection et groupes**. En superposition, choisissez **Couleur des points → Par groupe** pour montrer ces observations avec la couleur et le symbole utilisés dans les scores de l’ACP. **Par variable** permet de distinguer les mesures.
+Les **Bornes Y** règlent l’échelle du graphique. Laissez une borne vide pour la calculer automatiquement. Pour retenir uniquement les observations qui satisfont une condition de valeur, utilisez **Filtres communs aux graphiques**. Pour créer un groupe, tracez un rectangle ou un lasso sur les points du graphique principal et ouvrez **Sélection et groupes**. En superposition, les marqueurs des groupes gardent leur couleur, leur symbole et leur taille. Pour les observations sans groupe, **Couleur des points → Par variable** distingue chaque mesure et **Par groupe** utilise une couleur commune.
 
 Pour comparer les groupes, ouvrez **Distribution et statistiques**. En **Vue détaillée**, l’histogramme décrit la variable affichée. Si la grille ou la superposition contient plusieurs mesures, choisissez la **Variable à décrire**. Sous **Distribution**, le **Nombre de classes** est réglable de 1 à 250, avec 10 classes au départ. Les groupes utilisent les mêmes limites de classe.
 
@@ -202,7 +218,7 @@ Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par v
    feuille de travail, puis revenez à la même analyse et à la même source. Choisissez la couleur,
    le symbole et la taille, puis cliquez sur **Enregistrer le groupe**. PlantMV confirme la création
    et libère le champ pour le groupe suivant. La même observation utilise le style du
-   groupe dans les deux vues de l’analyse active. L’ajout à un groupe réaffecte les observations
+   groupe dans les deux vues de l’analyse active lorsque la coloration est réglée **Par groupe**. L’ajout à un groupe réaffecte les observations
    qui étaient déjà membres d’un autre groupe.
 3. Dans **Filtres communs aux graphiques**, masquez les groupes, isolez la sélection ou
    définissez des bornes sur une ou plusieurs variables. Les filtres portent sur l’affichage.

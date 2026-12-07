@@ -189,7 +189,15 @@ def render_training(
     if track == _FUNCTIONS:
         _, sections = _chapters(_DOCS / "PROTOTYPE_WALKTHROUGH.md", subchapters=True)
         topic = _choose("Fonction à consulter", _FUNCTION_TOPICS, "function", "tutorial_function")
-        st.markdown(sections[topic])
+        text = sections[topic]
+        start = 0
+        for image in re.finditer(r"^!\[([^\]\n]+)\]\((images/[\w.-]+\.png)\)$", text, re.MULTILINE):
+            if paragraph := text[start : image.start()].strip():
+                st.markdown(paragraph)
+            st.image(_DOCS / image[2], caption=image[1], width="stretch", output_format="PNG")
+            start = image.end()
+        if paragraph := text[start:].strip():
+            st.markdown(paragraph)
         return
     if track == _ENERGY:
         intro, chapters = _chapters(_DOCS / "TUTORIEL_MODELE_ENERGETIQUE.md")

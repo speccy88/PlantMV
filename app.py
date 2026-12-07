@@ -1309,7 +1309,9 @@ def _render_pca_plots(
     frame: pd.DataFrame,
     color_column: str | None,
     view: ObservationView,
+    workspace: Path,
 ) -> None:
+    from pca_score_view import score_color_title
     from plot_view import display_plotly
 
     cp1, cp2 = COMPONENTS
@@ -1348,9 +1350,10 @@ def _render_pca_plots(
     )
     heat = None
     if color_column is not None:
-        heat = pd.Series(frame.iloc[scores.index][color_column].to_numpy(), index=scores.index)
+        heat = frame[color_column].iloc[projection.scores.index].set_axis(projection.scores.index)
+    color_title = score_color_title(frame, color_column) if color_column is not None else ""
     add_observation_points(
-        score_plot, points, view, name="Sans groupe", heat=heat, heat_title=color_column or ""
+        score_plot, points, view, name="Sans groupe", heat=heat, heat_title=color_title
     )
 
     left, right = st.columns(2)
@@ -1362,6 +1365,7 @@ def _render_pca_plots(
             draw_selectable(score_plot, view, key="scores")
         if not scores.empty and not projection.ellipse.empty:
             st.caption("Ellipse délimitée par le 95e percentile des distances des scores.")
+        render_observation_groups(workspace, view, beside_scores=True)
     with right:
         st.subheader("Projection des variables")
         loadings = projection.loadings
@@ -1739,7 +1743,7 @@ def _multivariate_workspace() -> None:
         with series_content:
             render_variable_statistics(frame, view, display)
         return
-    if analysis != "Séries temporelles":
+    if analysis not in {"Séries temporelles", "ACP", "Diagnostics ACP"}:
         render_observation_groups(workspace, view)
     if analysis == "Corrélations":
         from correlation_view import render_correlations
@@ -1767,6 +1771,21 @@ def _multivariate_workspace() -> None:
             )
         else:
             render_preprocessing(workspace, full_frame, prepared, view)
+    if (
+        analysis in {"Séries temporelles", "Synthèse", "Diagnostics ACP", "ACP"}
+        and sheet is not None
+    ):
+        dictionary = st.session_state.get("analysis_variable_dictionary")
+        if dictionary is None or dictionary[0] != cache_key:
+            try:
+                metadata = read_xlsx_variables(source, sheet, full_frame.columns)
+                dictionary = (cache_key, {item.column: item.unit for item in metadata if item.unit})
+                st.session_state["analysis_variable_dictionary"] = dictionary
+            except PlantEnergyModelerError as exc:
+                dictionary = None
+                st.warning(f"Lecture du dictionnaire de variables impossible ({exc})")
+        if dictionary is not None:
+            frame.attrs["plantmv_units"] = dictionary[1]
     if analysis == "Diagnostics ACP":
         from advanced_pca_view import render_advanced_pca
 
@@ -1814,17 +1833,6 @@ def _multivariate_workspace() -> None:
         render_summary(workspace, raw_frame, active_preparation, view)
     if analysis in {"Séries temporelles", "Synthèse"}:
         units: dict[str, str] = dict(frame.attrs.get("plantmv_units", {}))
-        if sheet is not None:
-            dictionary = st.session_state.get("analysis_variable_dictionary")
-            if dictionary is None or dictionary[0] != cache_key:
-                try:
-                    variables = read_xlsx_variables(source, sheet, full_frame.columns)
-                    units = {item.column: item.unit for item in variables if item.unit}
-                    st.session_state["analysis_variable_dictionary"] = (cache_key, units)
-                except PlantEnergyModelerError as exc:
-                    st.warning(f"Lecture du dictionnaire de variables impossible ({exc})")
-            else:
-                units = dictionary[1]
 
         def render_series() -> None:
             display.series_settings(restore=True)
@@ -1850,6 +1858,7 @@ def _multivariate_workspace() -> None:
     numeric = frame.select_dtypes(include="number").columns.tolist()
     if len(numeric) < 2:
         st.info("Choisissez une feuille contenant au moins deux colonnes numériques.")
+        render_observation_groups(workspace, view)
         return
     st.subheader("Analyse en composantes principales")
     variables = st.multiselect(
@@ -1863,27 +1872,20 @@ def _multivariate_workspace() -> None:
         key=display.widget("pca_variables"),
         help="L’ACP centre et réduit les variables sélectionnées.",
     )
-    color = st.selectbox(
-        "Colorer les observations par",
-        numeric,
-        index=numeric.index(display.settings.pca_color)
-        if display.settings.pca_color in numeric
-        else None,
-        key=display.widget("pca_color"),
-    )
-    if (
-        display.settings.pca_variables is not None
-        or variables != numeric[:5]
-        or color != display.settings.pca_color
-    ):
-        display.save(pca_variables=variables, pca_color=color)
+    from pca_score_view import score_color_variable
+
+    color = score_color_variable(frame, display)
+    if display.settings.pca_variables is not None or variables != numeric[:5]:
+        display.save(pca_variables=variables)
     if len(variables) < 2:
         st.info("Sélectionnez au moins deux variables pour afficher les projections.")
+        render_observation_groups(workspace, view)
         return
     try:
         projection = project_pca(frame.iloc[included], variables, source_rows=included)
     except (PlantEnergyModelerError, ValueError) as exc:
         st.error(str(exc))
+        render_observation_groups(workspace, view)
         return
     retained = len(projection.scores)
     variance = sum(projection.explained_variance_percent)
@@ -1894,7 +1896,7 @@ def _multivariate_workspace() -> None:
     st.caption(
         "Les lignes avec des valeurs manquantes ou non finies dans la sélection sont exclues."
     )
-    _render_pca_plots(projection, frame, color, view)
+    _render_pca_plots(projection, frame, color, view, workspace)
     _render_score_contributions(projection, view)
 
 

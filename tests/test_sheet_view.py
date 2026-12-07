@@ -2,7 +2,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from plant_energy_modeler.analysis_sheets import get_active_sheet, list_sheets
+from plant_energy_modeler.analysis_sheets import create_sheet, get_active_sheet, list_sheets
 
 _APP = """
 from pathlib import Path
@@ -52,6 +52,31 @@ def _add_sheet(app, analysis_key, name):
     app.text_input(key=f"sheet_name_{analysis_key}").set_value(name)
     next(b for b in app.button if b.label == "Créer la feuille").click().run()
     assert not app.error and not app.exception
+
+
+def test_grid_shortcut_creates_once_and_reopens_the_same_sheet(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    monkeypatch.setenv("TEST_SHEET_WORKSPACE", str(tmp_path))
+    scores = create_sheet(tmp_path, "Grille des variables", "pca")
+    app = AppTest.from_string(
+        _APP
+        + """
+from sheet_view import render_group_grid_link
+if sheet.kind == "pca":
+    render_group_grid_link(Path(os.environ["TEST_SHEET_WORKSPACE"]), key="source")
+"""
+    ).run()
+    shortcut = app.button(key="group_grid_source")
+    assert shortcut.label == "Créer une grille pour examiner les groupes"
+    shortcut.click().run()
+    grid = get_active_sheet(tmp_path)
+    assert grid.kind == "grid" and grid.name == "Grille des variables (2)"
+    app.selectbox(key="sheet_active_sample").set_value(scores.id).run()
+    shortcut = app.button(key="group_grid_source")
+    assert grid.name in shortcut.label
+    shortcut.click().run()
+    assert not app.exception and not app.error
+    assert get_active_sheet(tmp_path) == grid and len(list_sheets(tmp_path)) == 3
 
 
 def test_delayed_selector_event_after_sheet_creation_loses_its_session_key(tmp_path, monkeypatch):

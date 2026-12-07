@@ -9,14 +9,17 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from analysis_display import AnalysisDisplayStore
 from observation_view import (
     ObservationView,
     add_observation_points,
     draw_selectable,
+    render_observation_groups,
     set_observation_selection,
 )
+from pca_score_view import score_color_title, score_color_variable
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exercise_pca import (
     DiagnosticProjection,
@@ -77,6 +80,8 @@ def _point_plot(
     limit: float | None = None,
     ellipse: tuple[np.ndarray, np.ndarray] | None = None,
     hover_time: pd.Series | None = None,
+    heat: pd.Series | None = None,
+    heat_title: str = "",
 ) -> None:
     rows = y.index[y.index.isin(view.visible)]
     points = pd.DataFrame({"x": x.reindex(rows), "y": y.reindex(rows)}, index=rows).dropna()
@@ -107,7 +112,9 @@ def _point_plot(
                 line={"color": "#617182", "width": 1},
             )
         )
-    add_observation_points(figure, points, view, name="Sans groupe")
+    add_observation_points(
+        figure, points, view, name="Sans groupe", heat=heat, heat_title=heat_title
+    )
     if limit is not None:
         figure.add_hline(y=limit, line_dash="dash", line_color="#ae4d31")
     figure.update_layout(xaxis_title=x_label, yaxis_title=y_label, height=370)
@@ -120,9 +127,10 @@ def _projections(
     reference_rows: pd.Index,
     validation: pd.DataFrame,
     view: ObservationView,
+    frame: pd.DataFrame,
     time: pd.Series,
     display: AnalysisDisplayStore | None,
-) -> None:
+) -> DeltaGenerator:
     scores = projection.scores
     names = scores.columns.tolist()
     if len(names) > 1:
@@ -168,6 +176,14 @@ def _projections(
         left, right = st.columns(2)
         with left:
             st.markdown("#### Projection des observations")
+            color_column = score_color_variable(frame, display, key="diagnostic_pca")
+            heat = (
+                pd.to_numeric(frame[color_column].iloc[scores.index], errors="coerce").set_axis(
+                    scores.index
+                )
+                if color_column is not None
+                else None
+            )
             _point_plot(
                 scores[first],
                 scores[second],
@@ -177,8 +193,13 @@ def _projections(
                 ytitle,
                 ellipse=ellipse,
                 hover_time=time,
+                heat=heat,
+                heat_title=score_color_title(frame, color_column)
+                if color_column is not None
+                else "",
             )
             st.caption("L’ellipse couvre environ 95 % des observations de référence sur ces axes.")
+            group_editor = st.container()
         with right:
             st.markdown("#### Projection des variables")
             loadings = np.asarray(model.loadings)[:, indices]
@@ -208,6 +229,7 @@ def _projections(
             ),
             hide_index=True,
         )
+        group_editor = st.container()
     st.markdown("#### Variance expliquée et validation par composante")
     chart = go.Figure()
     for name in ("R²", "Q²"):
@@ -259,6 +281,7 @@ def _projections(
                 table.loc[displayed].set_axis(displayed + 1).rename_axis("Observation"),
                 width="stretch",
             )
+    return group_editor
 
 
 def _indicators(
@@ -493,6 +516,21 @@ def render_advanced_pca(
     display: AnalysisDisplayStore | None = None,
 ) -> None:
     st.subheader("Diagnostics ACP")
+    editor = _diagnostics(root, frame, included, view, data_key=data_key, display=display)
+    location, beside_scores = editor if editor is not None else (st.container(), False)
+    with location:
+        render_observation_groups(root, view, beside_scores=beside_scores)
+
+
+def _diagnostics(
+    root: Path,
+    frame: pd.DataFrame,
+    included: pd.Index,
+    view: ObservationView,
+    *,
+    data_key: PcaDataKey,
+    display: AnalysisDisplayStore | None,
+) -> tuple[DeltaGenerator, bool] | None:
     series = frame.set_axis(pd.RangeIndex(len(frame)))
     numeric = _numeric_candidates(series)
     if len(numeric) < 2:
@@ -621,8 +659,11 @@ def render_advanced_pca(
         st.error(str(exc))
         return
     if page == "Projections et validation":
-        _projections(model, projection, ref, validation, view, axis, display)
-    elif page == "Indicateurs T² et SPE":
+        editor = _projections(model, projection, ref, validation, view, series, axis, display)
+        return editor, projection.scores.shape[1] >= 2
+    editor = st.container()
+    if page == "Indicateurs T² et SPE":
         _indicators(projection, ref, axis, label, view)
     else:
         _contributions(model, projection, series, ref, axis, label, view)
+    return editor, False

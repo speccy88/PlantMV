@@ -205,3 +205,103 @@ def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
     next(w for w in fresh.button if w.label == "Ajuster le modèle ACP").click().run()
     assert select(fresh, "Composante horizontale").value == "CP3"
     assert not fresh.error and not fresh.exception
+
+
+def test_diagnostic_score_editor_and_color_use_the_shared_source_rows(tmp_path, monkeypatch):
+    import base64
+    from io import BytesIO
+
+    from plant_energy_modeler.workbench import load_observation_groups
+
+    x = np.arange(18.0)
+    frame = pd.DataFrame({"A": x, "B": np.sin(x), "C": np.cos(x / 3), "FIC_air3": 12 + 7 * x})
+    # A missing model input removes a row from the scores. The color column is independent.
+    frame.loc[3, "B"] = np.nan
+    frame.loc[11, "FIC_air3"] = np.nan
+    workbook = BytesIO()
+    with pd.ExcelWriter(workbook, engine="openpyxl") as writer:
+        frame.to_excel(writer, sheet_name="Data", index=False)
+        pd.DataFrame({"Nom": ["FIC_air3"], "Name": ["Air 3"], "Units": ["m³/min"]}).to_excel(
+            writer, sheet_name="Variables", index=False
+        )
+    source = save_source_snapshot(tmp_path, "diagnostic.xlsx", workbook.getvalue())
+    key = observation_source_key(source, "Data", None)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+    app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
+    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+
+    def field(widgets, label):
+        return next(w for w in widgets if w.label == label)
+
+    def editor():
+        assert not app.exception
+        widgets = [w for w in app.selectbox if w.label == "Groupe à modifier"]
+        assert len(widgets) == 1 and widgets[0].key == f"observation_group_edit_{key}"
+        return widgets[0]
+
+    def array(values):
+        if isinstance(values, dict):
+            return np.frombuffer(base64.b64decode(values["bdata"]), dtype=values["dtype"]).tolist()
+        return np.ravel(values).tolist()
+
+    editor()
+    # The group editor and scores are inside the same column, including on a stacked mobile layout.
+    score_column = next(
+        column
+        for column in app.get("column")
+        if any(m.value == "#### Projection des observations" for m in column.markdown)
+    )
+    assert score_column.selectbox(key=f"observation_group_edit_{key}").value is None
+    field(app.multiselect, "Mesures du modèle ACP").set_value(["A", "B", "C"])
+    field(app.button, "Ajuster le modèle ACP").click().run()
+    expected_model = app.session_state[f"advanced_model_{key}"][1]
+    app.selectbox(key=f"diag_axis1_{key}").set_value("CP2").run()
+    field(app.radio, "Couleur des observations").set_value("Par valeur de variable").run()
+    field(app.selectbox, "Variable de coloration").set_value("FIC_air3").run()
+    assert app.session_state[f"advanced_model_{key}"][1] is expected_model
+    assert app.selectbox(key=f"diag_axis1_{key}").value == "CP2"
+    scores = json.loads(app.get("plotly_chart")[0].proto.spec)
+    assert scores["layout"]["coloraxis"]["colorbar"]["title"]["text"] == "FIC_air3 (m³/min)"
+    markers = [t for t in scores["data"] if "customdata" in t]
+    numeric_colors = {
+        row: color
+        for trace in markers
+        if not isinstance(trace["marker"]["color"], str)
+        for row, color in zip(
+            array(trace["customdata"]), array(trace["marker"]["color"]), strict=True
+        )
+    }
+    assert numeric_colors == {i: 12 + 7 * i for i in range(len(frame)) if i not in (3, 11)}
+    assert set(row for t in markers for row in array(t["customdata"])) == set(range(len(frame))) - {
+        3
+    }
+
+    event = app._tree.get_widget_states()
+    event.widgets.add(
+        id=app.get("plotly_chart")[0].proto.id,
+        string_value=json.dumps(
+            {"selection": {"points": [{"customdata": [5]}, {"customdata": [11]}], "lasso": []}}
+        ),
+    )
+    app._run(event)
+    assert next(e for e in app.expander if e.label == "Sélection et groupes").proto.expanded
+    field(app.text_input, "Nom du nouveau groupe").set_value("Essai de débit").run()
+    field(app.button, "Enregistrer le groupe").click().run()
+    assert load_observation_groups(tmp_path, key).groups[0].rows == [5, 11]
+    assert not app.exception and editor().options == ["Essai de débit"]
+
+    for page in ("Indicateurs T² et SPE", "Contributions et mesures"):
+        app.radio(key=f"diag_page_{key}").set_value(page).run()
+        editor()
+        assert all(r.label != "Couleur des observations" for r in app.radio)
+
+    app.radio(key=f"diag_page_{key}").set_value("Projections et validation").run()
+    field(app.number_input, "Nombre de composantes retenues").set_value(1)
+    field(app.button, "Ajuster le modèle ACP").click().run()
+    editor()
+    assert any("Retenez deux composantes" in c.value for c in app.caption)
+    # An unsuccessful adjustment must still allow editing an existing shared group.
+    field(app.multiselect, "Mesures du modèle ACP").set_value([])
+    field(app.button, "Ajuster le modèle ACP").click().run()
+    assert app.error and editor().options == ["Essai de débit"]
