@@ -15,6 +15,7 @@ from plant_energy_modeler.analysis_sheets import (
     open_sheet,
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
+from sheet_help_view import render_sheet_help
 
 
 def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
@@ -58,13 +59,17 @@ def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
         return active
 
     with st.form(f"sheet_create_{key}"):
-        name = st.text_input("Nom de la feuille", max_chars=150, key=f"sheet_name_{key}")
-        kind = st.selectbox(
+        name_field, type_field = st.columns(2)
+        name = name_field.text_input("Nom de la feuille", max_chars=150, key=f"sheet_name_{key}")
+        kind = type_field.selectbox(
             "Type de feuille",
             list(SHEET_LABELS),
             format_func=SHEET_LABELS.__getitem__,
             key=f"sheet_kind_{key}",
+            help="Survolez un type ou parcourez la liste avec les flèches pour voir son aperçu. "
+            "Sur écran tactile, touchez un type pour afficher son aperçu sous la liste.",
         )
+        render_sheet_help(key, kind)
         create, cancel = st.columns(2)
         submit = create.form_submit_button("Créer la feuille", type="primary", width="stretch")
         dismiss = cancel.form_submit_button("Annuler", width="stretch")
