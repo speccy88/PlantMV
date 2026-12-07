@@ -15,6 +15,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from observation_view import (
+    GROUP_NAME_DRAFT_PREFIX,
     ObservationView,
     add_observation_points,
     draw_selectable,
@@ -178,6 +179,7 @@ def _activate_pending_project() -> None:
     keep = {"_project_session_initialized"}
     if not switching:
         keep.update({"workspace_radio", "energy_step", "analysis_kind", "open_sqlite_import"})
+        keep.update(key for key in st.session_state if key.startswith(GROUP_NAME_DRAFT_PREFIX))
     for key in list(st.session_state):
         if key not in keep:
             del st.session_state[key]

@@ -193,8 +193,11 @@ Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par v
 
 1. Sur une série temporelle ou dans **Projection des observations**, cliquez sur un point ou
    utilisez le rectangle ou le lasso de la barre du graphique.
-2. Dans **Sélection et groupes**, donnez un nom à la sélection, puis choisissez sa couleur,
-   son symbole et sa taille. Enregistrez le groupe. La même observation utilise le style du
+2. Dans **Sélection et groupes**, vous pouvez saisir le nom avant ou après la sélection des points.
+   Pendant la session, vous retrouvez le nom saisi si vous ajustez le lasso ou consultez une autre
+   feuille de travail, puis revenez à la même analyse et à la même source. Choisissez la couleur,
+   le symbole et la taille, puis cliquez sur **Enregistrer le groupe**. PlantMV confirme la création
+   et libère le champ pour le groupe suivant. La même observation utilise le style du
    groupe dans les deux vues de l’analyse active. L’ajout à un groupe réaffecte les observations
    qui étaient déjà membres d’un autre groupe.
 3. Dans **Filtres communs aux graphiques**, masquez les groupes, isolez la sélection ou

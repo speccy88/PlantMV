@@ -31,6 +31,7 @@ _SYMBOLS = {
     "x": "Croix diagonale",
 }
 _BASE_COLOR = "#246c99"
+GROUP_NAME_DRAFT_PREFIX = "observation_group_draft_"
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,20 @@ def set_observation_selection(
     st.session_state[revision_key] = st.session_state.get(revision_key, 0) + 1
 
 
+@st.fragment
+def _new_group_name(name_input: str, draft_key: str) -> None:
+    # Commit the draft on blur or Enter without rerendering the chart the user
+    # is about to select. The separate session value survives a hidden editor.
+    def remember_name() -> None:
+        value = st.session_state.get(name_input)
+        if value is not None:
+            st.session_state[draft_key] = value
+
+    if name_input not in st.session_state:
+        st.session_state[name_input] = st.session_state.get(draft_key, "")
+    st.text_input("Nom du nouveau groupe", max_chars=80, key=name_input, on_change=remember_name)
+
+
 def _edit_groups(
     root: Path, key: str, groups: ObservationGroups, selection: frozenset[int]
 ) -> None:
@@ -88,11 +103,22 @@ def _edit_groups(
     form_variant = f"edit_{group.name}" if group else f"new_{len(names)}"
     form_key = f"observation_group_style_{key}_{form_variant}"
     error_key = f"observation_group_error_{key}"
+    created_key = f"observation_group_created_{key}"
+    draft_key = f"{GROUP_NAME_DRAFT_PREFIX}{key}"
+    name_input = f"observation_group_name_{key}"
+
+    if group is None:
+        _new_group_name(name_input, draft_key)
 
     def save_group() -> None:
         try:
             current = load_observation_groups(root, key)
-            name = editing or st.session_state[f"{form_key}_name"].strip()
+            name = (
+                editing
+                or st.session_state.get(name_input, st.session_state.get(draft_key, "")).strip()
+            )
+            if not name:
+                raise ValueError("Saisissez un nom pour le nouveau groupe.")
             if group is None and any(
                 name.casefold() == existing.name.casefold() for existing in current.groups
             ):
@@ -110,14 +136,16 @@ def _edit_groups(
             add_selection = group is None or st.session_state[f"{form_key}_add_selection"]
             updated = current.assign(style, selection if add_selection else ())
             save_observation_groups(root, key, updated)
-        except (PlantEnergyModelerError, ValueError) as exc:
+        except (PlantEnergyModelerError, OSError, ValueError) as exc:
             st.session_state[error_key] = str(exc)
         else:
+            if group is None:
+                st.session_state[name_input] = ""
+                st.session_state.pop(draft_key, None)
+                st.session_state[created_key] = name
             _clear_selection(key)
 
     with st.form(form_key):
-        if group is None:
-            st.text_input("Nom du nouveau groupe", max_chars=80, key=f"{form_key}_name")
         left, middle, right = st.columns([0.7, 1.2, 1])
         left.color_picker("Couleur", value=default_color, key=f"{form_key}_color")
         symbols = list(_SYMBOLS)
@@ -144,6 +172,8 @@ def _edit_groups(
         )
     if error := st.session_state.pop(error_key, None):
         st.error(error)
+    if created := st.session_state.pop(created_key, None):
+        st.success(f"Groupe « {created} » enregistré.")
 
 
 def render_observation_groups(root: Path, view: ObservationView) -> None:
