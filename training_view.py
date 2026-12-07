@@ -1,9 +1,10 @@
 # ruff: noqa: RUF001
-"""Course exercise navigation for the local workbench."""
+"""Tutorial navigation and exercise launch for the independent training workshop."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,14 +13,18 @@ import streamlit as st
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.workbench import save_source_snapshot
 
+_DOCS = Path(__file__).resolve().parent / "docs"
+_EXPLORE = "Formation EXPLORE dans PlantMV"
+_FUNCTIONS = "Fonctions de PlantMV"
+_ENERGY = "Modèle énergétique dans PlantMV"
+
 
 @dataclass(frozen=True)
 class Exercise:
     title: str
     source: str
     mode: str
-    reference: str
-    actions: tuple[str, ...]
+    section: str
 
 
 EXERCISES = (
@@ -27,164 +32,185 @@ EXERCISES = (
         "Prétraitement de la chaudière",
         "Chaudiere-BLRB-Detection.xlsx",
         "Séries temporelles",
-        "Exercices Prétraitement, pages 10 à 18",
-        (
-            "Tracer le débit de liqueur noire, sélectionner des points et motiver le rognage.",
-            "Grouper les points du plateau de SO₂. Appliquer les bornes et le lissage à l’oxygène.",
-            "Dans Synthèse, comparer les corrélations avant et après préparation.",
-        ),
+        "Prétraitement de la chaudière",
     ),
     Exercise(
         "ACP des plaquettes de silicium",
         "Plaquettes de scilicium.xlsx",
         "Diagnostics ACP",
-        "Exercices ACP, pages 4 à 11",
-        (
-            "Sélectionner G1 à G9 dans les données brutes.",
-            "Repérer les extrêmes de T² et de SPE, puis créer un groupe pour chacun.",
-            "Examiner les contributions et les mesures des capteurs, notamment G6.",
-        ),
+        "ACP des plaquettes de silicium",
     ),
     Exercise(
         "Diagnostic de la mesure de SO₂",
         "Chaudiere-BLRB-Detection.xlsx",
         "Séries temporelles",
-        "Exercices ACP, pages 14 à 16",
-        (
-            "Examiner les arrêts avec FIC_LiqueurNoire et créer un groupe pour le plateau de SO₂.",
-            "Dans Diagnostics ACP, écarter les colonnes d’équipe du modèle.",
-            "Comparer les contributions et les mesures du groupe aux autres observations.",
-        ),
+        "Diagnostic de la mesure de SO₂",
     ),
     Exercise(
         "Capteur logiciel de la colonne de distillation",
         "Distillation.xlsx",
         "Diagnostics ACP",
-        "Exercices Modélisation prédictive, pages 4 à 13",
-        (
-            "Sur la feuille Data, examiner les observations dans le graphique T² et SPE.",
-            "Dans Modélisation prédictive, choisir xD comme cible et exclure xDcalc.",
-            "Comparer les performances sur la validation avant et après réduction du modèle.",
-        ),
+        "Prédire la fraction de distillat",
     ),
     Exercise(
         "Prédiction du SO₂ par PLS et réseau de neurones",
         "Chaudiere-BLRB-Detection.xlsx",
         "Modélisation prédictive",
-        "Exercices Modélisation prédictive, page 15",
-        (
-            "Choisir les données brutes ou l’étape qui précède le rognage de l’événement de SO₂.",
-            "Choisir AI_SO2Chem comme cible et comparer les deux méthodes sur la même validation.",
-        ),
+        "Prédiction du SO₂ par PLS et réseau de neurones",
     ),
     Exercise(
         "Réconciliation du bilan de la turbine",
         "Tubine.xlsx",
         "Séries temporelles",
-        "Exercices Modélisation prédictive, pages 17 à 20",
-        (
-            "Sur la feuille Sheet4, calculer l’écart de bilan à partir des trois débits.",
-            "Modéliser cet écart en excluant les deux colonnes de puissance.",
-            "Examiner les coefficients et les IVP, réduire le modèle et exporter la correction.",
-        ),
+        "Bilan de la turbine",
     ),
     Exercise(
         "Connexion SQLite et surveillance des échangeurs",
         "SimulationDB.db",
         "Surveillance",
-        "Exercices 4-Connexion BD et Monitoring, pages 3 à 9",
-        (
-            "Tester la connexion et associer les champs de Data et VAR_Description.",
-            "Extraire dix jours de mesures à la minute, puis définir la période de référence.",
-            "Enregistrer les modèles et les conditions d’alarme, puis démarrer la surveillance.",
-        ),
+        "Connexion SQLite et surveillance du réseau d’échangeurs",
     ),
     Exercise(
         "Rendement de la chaudière de récupération",
         "Chaudiere-BLRB.xlsx",
         "Séries temporelles",
-        "Partie 7 – Études de cas, pages 4 à 10",
-        (
-            "Créer l’indicateur vapeur par débit de liqueur et les trois ratios d’air.",
-            "Comparer dans l’ACP les groupes de rendement élevé et faible.",
-            "Prédire le rendement en excluant le débit de vapeur et les débits d’air mesurés.",
-        ),
+        "Rendement de production de vapeur, p. 4 à 10",
     ),
     Exercise(
         "Capteur logiciel du Kappa du lessiveur",
         "Lessiveur - Digester.xlsx",
         "Séries temporelles",
-        "Partie 7 – Études de cas, pages 12 à 15",
-        (
-            "Examiner les valeurs manquantes et l’effet des décalages temporels.",
-            "Comparer les régimes dans l’ACP. Modéliser Kappa sur l’ensemble puis par régime.",
-        ),
+        "Lessiveur et Kappa, p. 12 à 15",
     ),
     Exercise(
         "Diagnostic de la cellule de flottation",
         "Flottation - Détection.xlsx",
         "Diagnostics ACP",
-        "Partie 7 – Études de cas, page 17",
-        (
-            "Repérer le maximum de T² et examiner les contributions des cinq mesures.",
-            "Comparer les périodes avant et après le pic sur les séries temporelles.",
-        ),
+        "Instabilité de la cellule de flottation, p. 17",
     ),
     Exercise(
         "Qualité du polymère et supervision de y6 et y8",
         "PROC1A dataset.xlsx",
         "Diagnostics ACP",
-        "Partie 7 – Études de cas, pages 19 à 21",
-        (
-            "Choisir les axes qui séparent y6 et y8 et enregistrer un groupe de production.",
-            "Refaire l’ACP sur ce groupe, puis entraîner un modèle à deux sorties.",
-            "Enregistrer les modèles et rejouer les observations historiques en surveillance.",
-        ),
+        "Qualité du polymère, p. 19 à 21",
+    ),
+    Exercise(
+        "Calcul des composantes principales sur trois variables",
+        "Exercise_eigenvalues.xlsx",
+        "Diagnostics ACP",
+        "Exemple numérique de la partie 4",
     ),
 )
 
 
-def render_training(
-    root: Path, data_dir: Path, activate: Callable[[Path | None, str], None]
+# The topic names are also the section titles in the general PlantMV guide.
+_FUNCTION_TOPICS = (
+    "Créer et rouvrir un projet",
+    "Créer plusieurs analyses à partir d’une source commune",
+    "Organiser les feuilles de travail d’une analyse",
+    "Séries temporelles",
+    "Superposer cinq débits de la chaudière",
+    "Groupes et filtres communs aux vues d’une analyse",
+    "Nuage de points X/Y et diagramme de quartiles",
+    "Matrice de corrélation de toutes les variables du projet",
+    "Statistiques des variables",
+    "Analyse en composantes principales",
+    "Prétraitement et comparaison des données",
+    "Artefacts à conserver",
+)
+
+
+def _chapters(path: Path, *, subchapters: bool = False) -> tuple[str, dict[str, str]]:
+    """Keep the in-app instructions and the printable Markdown guides in sync."""
+    markdown = path.read_text(encoding="utf-8")
+    heading = r"^#{2,3} (.+)$" if subchapters else r"^## (.+)$"
+    intro, *chapters = re.split(heading, markdown, flags=re.MULTILINE)
+    if intro.startswith("# "):
+        intro = intro.partition("\n")[2]
+    return intro.strip(), dict(zip(chapters[::2], chapters[1::2], strict=True))
+
+
+def _launch_exercise(
+    exercise: Exercise, root: Path, data_dir: Path, activate: Callable[[Path | None, str], None]
 ) -> None:
-    st.title("Exercices de formation")
-    exercise = st.selectbox(
-        "Exercice ou étude de cas",
-        EXERCISES,
-        format_func=lambda item: item.title,
-        key="course_case",
-    )
-    st.caption(exercise.reference)
-    st.markdown("\n".join(f"{i}. {action}" for i, action in enumerate(exercise.actions, 1)))
-    st.write(f"Fichier de l’exercice · `{exercise.source}`")
     sqlite = exercise.source.endswith(".db")
-    book = next((p for p in data_dir.rglob(exercise.source) if p.is_file()), None)
+    book = None
     uploaded = None
-    if book is None and not sqlite:
-        uploaded = st.file_uploader(
-            "Classeur de cet exercice",
-            type=["xlsx"],
-            key=f"course_upload_{exercise.source}",
-            help=f"Choisissez votre exemplaire de {exercise.source}.",
-        )
+    if not sqlite:
+        book = next((p for p in data_dir.rglob(exercise.source) if p.is_file()), None)
+        if book is None:
+            uploaded = st.file_uploader(
+                "Classeur de cet exercice",
+                type=["xlsx"],
+                key=f"course_upload_{exercise.source}",
+                help=f"Choisissez votre exemplaire de {exercise.source}.",
+            )
     if st.button(
-        "Ouvrir l’exercice",
+        "Ouvrir dans l’atelier de formation",
         type="primary",
         disabled=not sqlite and book is None and uploaded is None,
+        key="course_open",
     ):
         try:
             source = None
-            if book is not None and not sqlite:
+            if book is not None:
                 source = save_source_snapshot(root, book.name, book.read_bytes())
             elif uploaded is not None:
                 source = save_source_snapshot(root, uploaded.name, uploaded.getvalue())
             activate(source, exercise.mode)
         except (OSError, PlantEnergyModelerError, ValueError) as exc:
             st.error(str(exc))
-    guide = Path(__file__).resolve().parent / "docs" / "EXERCICES_FORMATION.md"
-    if guide.is_file():
-        with st.expander("Guide des exercices"):
-            st.markdown(guide.read_text(encoding="utf-8"))
+
+
+def _choose(
+    label: str, choices: Sequence[str], field: str, widget: str, *, horizontal: bool = False
+) -> str:
+    # The tutorial widgets are unmounted while the user works in the training workshop.
+    navigation = st.session_state.setdefault("tutorial_navigation", {})
+    if st.session_state.get(widget) not in choices:
+        saved = navigation.get(field)
+        st.session_state[widget] = saved if saved in choices else choices[0]
+    if horizontal:
+        choice = st.radio(label, choices, index=None, key=widget, horizontal=True)
+    else:
+        choice = st.selectbox(label, choices, index=None, key=widget)
+    selected = choice if choice is not None else choices[0]
+    navigation[field] = selected
+    return selected
+
+
+def render_training(
+    root: Path, data_dir: Path, activate: Callable[[Path | None, str], None]
+) -> None:
+    st.title("Tutoriel")
+    track = _choose(
+        "Parcours", [_EXPLORE, _FUNCTIONS, _ENERGY], "track", "tutorial_track", horizontal=True
+    )
+    if track == _FUNCTIONS:
+        _, sections = _chapters(_DOCS / "PROTOTYPE_WALKTHROUGH.md", subchapters=True)
+        topic = _choose("Fonction à consulter", _FUNCTION_TOPICS, "function", "tutorial_function")
+        st.markdown(sections[topic])
+        return
+    if track == _ENERGY:
+        intro, chapters = _chapters(_DOCS / "TUTORIEL_MODELE_ENERGETIQUE.md")
+        if intro:
+            st.markdown(intro)
+        if chapters:
+            chapter = _choose(
+                "Chapitre du modèle énergétique", list(chapters), "energy", "tutorial_energy"
+            )
+            st.markdown(chapters[chapter])
+        return
+
+    _, sections = _chapters(_DOCS / "EXERCICES_FORMATION.md", subchapters=True)
+    exercises = {item.title: item for item in EXERCISES}
+    name = _choose("Exercice ou étude de cas", list(exercises), "exercise", "course_case")
+    exercise = exercises[name]
+    st.caption("Les exercices utilisent un atelier temporaire propre à cette fenêtre.")
+    _launch_exercise(exercise, root, data_dir, activate)
+    st.markdown(sections[exercise.section])
+    with st.expander("Utiliser les données et les sélections dans l’atelier"):
+        st.markdown(sections["Ouvrir un exercice"])
     comparison = data_dir / "formation" / "Comparatif-PlantMV-EXPLORE.pdf"
     if comparison.is_file():
         st.download_button(

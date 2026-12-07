@@ -1,13 +1,33 @@
 from __future__ import annotations
 
+import json
+from io import BytesIO
 from pathlib import Path
 from typing import Any
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from plant_energy_modeler.config import PreparationRecipe
+
+
+@pytest.fixture
+def frozen_energy_zip() -> bytes:
+    from frozen_energy_sample import frozen_energy_sample
+
+    spec, filters, reference, followup = frozen_energy_sample()
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
+        archive.writestr("Exemple/modeles/modeles.json", json.dumps(spec))
+        archive.writestr("Exemple/modeles/filtres.json", json.dumps(filters))
+        archive.writestr(
+            "Exemple/donnees/reference_2025_quotidienne.csv", reference.to_csv(index=False)
+        )
+        archive.writestr("Exemple/donnees/suivi_2026_quotidien.csv", followup.to_csv(index=False))
+        archive.writestr("Exemple/notes.txt", "Exemple de pièce jointe hors calcul.")
+    return buffer.getvalue()
 
 
 @pytest.fixture

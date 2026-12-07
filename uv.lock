@@ -1018,6 +1018,7 @@ dependencies = [
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "statsmodels" },
     { name = "tzdata" },
 ]
@@ -1056,6 +1057,7 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=6,<8" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8,<1" },
     { name = "scikit-learn", specifier = ">=1.6,<2" },
+    { name = "scipy", specifier = ">=1.11,<2" },
     { name = "statsmodels", specifier = ">=0.14.4,<1" },
     { name = "streamlit", marker = "extra == 'dev'", specifier = ">=1.56,<2" },
     { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.56,<2" },

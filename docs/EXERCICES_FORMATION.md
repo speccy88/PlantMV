@@ -4,8 +4,8 @@ Les numéros de page ci-dessous correspondent à la position de la page dans le 
 
 ## Ouvrir un exercice
 
-1. Cliquez sur **Nouveau**, entrez un **Nom du projet** et cliquez sur **Créer**. Pour reprendre un projet, cliquez sur **Ouvrir**, choisissez son nom et confirmez avec **Ouvrir le projet**. Dans **Espace de travail**, choisissez **Exercices de formation**. Sélectionnez le parcours dans **Exercice ou étude de cas** et cliquez sur **Ouvrir l’exercice**.
-2. Pour travailler avec votre propre copie, ouvrez **Analyse multivariée**, importez le classeur et choisissez la feuille indiquée ci-dessous. Dans **Nouvelle analyse**, donnez un nom à votre travail et sélectionnez toutes les variables ou les mesures de l’exercice. Pour une série temporelle, vérifiez aussi la colonne de temps indiquée dans le guide. Plusieurs analyses peuvent utiliser la même feuille. Chacune conserve ses propres groupes, filtres et préparations.
+1. Dans la barre latérale, cliquez sur **Exercices de formation ↗**. Dans la fenêtre **Tutoriel**, choisissez le parcours **Formation EXPLORE dans PlantMV**. Dans **Exercice ou étude de cas**, sélectionnez un exercice pour consulter ses consignes et la référence du PDF. Cliquez sur **Ouvrir dans l’atelier de formation** pour travailler dans l’atelier du tutoriel. Si PlantMV demande un classeur, sélectionnez votre copie du fichier indiqué. Pour l’exercice SQLite, le bouton ouvre la configuration de la connexion. Cliquez sur **Retour au tutoriel** pour retrouver vos consignes. **Reprendre l’atelier** rouvre votre travail pratique.
+2. Pour effectuer l’exercice dans votre propre projet, ouvrez **Analyse multivariée**, importez le classeur et choisissez la feuille indiquée. Dans **Nouvelle analyse**, donnez un nom à votre travail et sélectionnez toutes les variables ou les mesures de l’exercice. Vérifiez la colonne d’horodatage pour une série temporelle. Chaque analyse conserve ses groupes, filtres et préparations.
 3. Utilisez **Brutes** pour examiner la source. Après une opération de préparation, choisissez **Préparées** pour poursuivre avec les données transformées. **Étape intermédiaire** permet de reprendre l’analyse juste avant une opération précise.
 4. Dans les graphiques interactifs, cliquez sur un point ou utilisez le rectangle ou le lasso. Ouvrez **Sélection et groupes** pour nommer le groupe et lui affecter une couleur, un symbole et une taille. Un groupe permet de retrouver les mêmes observations dans les séries temporelles et les scores.
 
@@ -20,7 +20,7 @@ Les numéros de page ci-dessous correspondent à la position de la page dans le 
 
 Pour examiner les autres mesures pendant le plateau, ouvrez **Séries temporelles**, ajoutez `AIC_oxygene` aux variables à tracer et affichez la grille. Comparez `AI_SO2Chem`, `AIC_oxygene` et `FIC_LiqueurNoire` sur la même période avec une échelle Y propre à chaque mesure. Dans **ACP**, les points du groupe « Plateau SO₂ » gardent leur couleur, ce qui permet de retrouver ces relevés dans la projection des observations.
 
-Le même classeur contient cinq mesures dont le nom commence par `FIC`. Pour les étudier en parallèle, créez une analyse avec ces cinq variables et une feuille de superposition avec des axes Y indépendants. Le parcours indique les noms, les unités et les valeurs d’un relevé de référence. [Superposer cinq débits de la chaudière](PROTOTYPE_WALKTHROUGH.md#superposer-cinq-débits-de-la-chaudière)
+Le même classeur contient cinq mesures dont le nom commence par `FIC`. Pour les étudier en parallèle, créez une analyse avec ces cinq variables et une feuille de superposition avec des axes Y indépendants. Dans **Tutoriel → Fonctions de PlantMV**, choisissez **Superposer cinq débits de la chaudière** pour retrouver les noms, les unités et les valeurs d’un relevé de référence.
 
 ## ACP des plaquettes de silicium
 
@@ -35,12 +35,22 @@ Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le proj
 
 ## ACP et prédiction du SO₂
 
-*Exercices ACP*, p. 14 à 16, et *Exercices Modélisation prédictive*, p. 14 et 15. Utilisez `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`.
+### Diagnostic de la mesure de SO₂
 
-1. Repérez les arrêts sur `FIC_LiqueurNoire`. Rognez les périodes confirmées et consignez le motif dans le journal. Dans **Synthèse**, vérifiez les corrélations des mesures retenues.
-2. Ajustez l’ACP sur les variables de procédé. Retirez `Equipe` de la sélection. Comparez les contributions des observations du plateau de `AI_SO2Chem` à celles du groupe de référence. Vérifiez les autres capteurs sur la même période avant d’attribuer la hausse à la sonde.
-3. Pour la prédiction, reprenez l’analyse nommée qui contient vos groupes de SO₂ et choisissez l’état de préparation qui précède le rognage de l’événement. Sélectionnez `AI_SO2Chem` comme réponse Y et les mesures explicatives comme X. Comparez la régression par moindres carrés partiels (PSL) et le réseau de neurones (RN) sur la même période de validation.
-4. Comparez les mesures, les prédictions et les résidus sur la validation. **Enregistrer le modèle dans le projet** conserve le capteur pour une réouverture ultérieure. Tenez compte de la période suspecte lorsque vous interprétez la fiabilité du capteur logiciel.
+*Exercices ACP*, p. 14 à 16. Utilisez `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`, et l’horodatage `Time`.
+
+1. Dans **Séries temporelles**, repérez les arrêts sur `FIC_LiqueurNoire`. Rognez les arrêts confirmés et consignez le motif dans **Étapes de prétraitement**. Dans **Synthèse**, vérifiez les corrélations des mesures retenues.
+2. Sur le tracé de `AI_SO2Chem`, sélectionnez le plateau de valeurs hautes du mois d’août et enregistrez le groupe « Plateau SO₂ ».
+3. Dans **Diagnostics ACP**, ajustez l’ACP sur les variables de procédé et retirez `Equipe` de la sélection. Dans **Contributions et mesures**, choisissez « Plateau SO₂ » comme **Profil à examiner** et comparez-le à la référence. Examinez les autres capteurs sur la même période avant d’attribuer la hausse à la sonde.
+
+### Prédiction du SO₂ par PLS et réseau de neurones
+
+*Exercices Modélisation prédictive*, p. 14 et 15. Utilisez `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`, et l’horodatage `Time`.
+
+1. Reprenez l’analyse qui contient le groupe « Plateau SO₂ ». Choisissez les données brutes ou l’étape de préparation qui précède le rognage de cet événement.
+2. Dans **Modélisation prédictive**, sélectionnez `AI_SO2Chem` comme réponse Y et les autres capteurs du procédé comme variables explicatives X. Réservez une période de validation en fin de série.
+3. Ajustez la **Projection sur les structures latentes (PSL)**, puis le **Réseau neuronal** avec les mêmes variables, observations et dates de validation. Comparez les mesures, les prédictions et les résidus sur cette période.
+4. Utilisez **Enregistrer le modèle dans le projet** pour conserver le capteur choisi. Examinez les écarts durant le plateau pour juger dans quelles conditions la prédiction est fiable.
 
 ## Prédire la fraction de distillat
 
@@ -64,7 +74,7 @@ Pour vérifier le bilan énergétique, affichez ensemble `Mesure de puissance g�
 
 ## Connexion SQLite et surveillance du réseau d’échangeurs
 
-*Exercices 4-Connexion BD et Monitoring*, p. 4 à 9. Utilisez `SimulationDB.db` et choisissez un dossier de projet pour conserver l’analyse et la configuration de surveillance.
+*Exercices 4-Connexion BD et Monitoring*, p. 4 à 9. Utilisez `SimulationDB.db`. L’atelier de formation ou le projet choisi conserve l’extraction et la configuration de surveillance.
 
 1. Dans **Connexion à une base SQLite**, sélectionnez la base, puis **Tester la connexion SQLite**. Dans la table `VAR_Description`, l’identifiant est `ID` et le libellé est `VariableName`. Les champs `Tag` et `Units` décrivent le type de signal et l’unité. Dans `Data`, associez `VariableID`, `DateTimeValue` et `ValueData`. `DataID` est l’identifiant de ligne.
 2. Choisissez les variables, une fenêtre de dix jours et un pas d’une minute. Pour retenir une mesure par minute, sélectionnez **Le plus proche**, position **Avant**, puis **Importer les mesures SQLite**. Pour l’exercice sur une archive figée, prenez comme fin une date couverte par cette archive. L’échantillon fourni contient 22 séries. `_Fault-Hx` est un code d’événement qui peut servir à contrôler le diagnostic.
@@ -76,23 +86,23 @@ Pour vérifier le bilan énergétique, affichez ensemble `Mesure de puissance g�
 
 ### Rendement de production de vapeur, p. 4 à 10
 
-Ouvrez `Chaudiere-BLRB.xlsx`, feuille `Data`. Formulez l’objectif dans le commentaire de synthèse. Dans **Étapes de prétraitement → Variable calculée**, sélectionnez et ajoutez **Efficacité**, puis **Ratio air 1**, **Ratio air 2** et **Ratio air 3**. La formule pédagogique de l’efficacité est `60 × FIC_vapeur / FIC_LiqueurNoire`. Les trois ratios d’air sont de la forme `60 × FIC_air1 / FIC_LiqueurNoire`, en remplaçant le numérateur par chacun des trois débits d’air. Un dénominateur nul rend le ratio indéfini.
+*Partie 7 – Études de cas*, p. 4 à 10. Ouvrez `Chaudiere-BLRB.xlsx`, feuille `Data`. Formulez l’objectif dans le commentaire de synthèse. Dans **Étapes de prétraitement → Variable calculée**, sélectionnez et ajoutez **Efficacité**, puis **Ratio air 1**, **Ratio air 2** et **Ratio air 3**. La formule pédagogique de l’efficacité est `60 × FIC_vapeur / FIC_LiqueurNoire`. Les trois ratios d’air sont de la forme `60 × FIC_air1 / FIC_LiqueurNoire`, en remplaçant le numérateur par chacun des trois débits d’air. Un dénominateur nul rend le ratio indéfini.
 
 Rognez les arrêts confirmés, examinez les corrélations avec l’indicateur et ajustez une ACP. Constituez un groupe à rendement élevé et un groupe à rendement faible. Comparez leurs distributions et leurs contributions. Dans la régression du rendement, écartez la production de vapeur et les trois débits d’air bruts comme le demande le cours. Comparez les coefficients, les IVP et la précision des versions complète et réduite.
 
 ### Lessiveur et Kappa, p. 12 à 15
 
-Ouvrez `Lessiveur - Digester.xlsx`, feuille `kamyr-digester`. La mesure cible est `Kappa` et l’horodatage est `Time (1h)`. Examinez la disponibilité des variables avant de choisir une méthode explicite de remplacement. Dans **Étapes de prétraitement**, sélectionnez **Remplacement de valeurs manquantes**, la variable, la méthode et l’écart maximal accepté. Choisissez la dernière valeur observée pour utiliser uniquement l’information disponible au moment du relevé. Par exemple, les deux colonnes `Alcali Actif -LiqBlanche` et `Sulfidité Liq Blanche` ont chacune 141 valeurs absentes parmi les 301 relevés.
+*Partie 7 – Études de cas*, p. 12 à 15. Ouvrez `Lessiveur - Digester.xlsx`, feuille `kamyr-digester`. La mesure cible est `Kappa` et l’horodatage est `Time (1h)`. Examinez la disponibilité des variables avant de choisir une méthode explicite de remplacement. Dans **Étapes de prétraitement**, sélectionnez **Remplacement de valeurs manquantes**, la variable, la méthode et l’écart maximal accepté. Choisissez la dernière valeur observée pour utiliser uniquement l’information disponible au moment du relevé. Par exemple, les deux colonnes `Alcali Actif -LiqBlanche` et `Sulfidité Liq Blanche` ont chacune 141 valeurs absentes parmi les 301 relevés.
 
 Cochez **Analyser les corrélations par décalage temporel**, choisissez `Kappa` comme référence et une entrée comme variable à décaler. Comparez les corrélations et le nombre de paires disponibles. **Décalage temporel** crée la colonne correspondant au retard retenu. À pas horaire, deux relevés correspondent au temps de résidence maximal de deux heures cité dans le cours. Pour une prédiction à l’heure t, utilisez uniquement des entrées disponibles à t. Comparez les valeurs hautes et basses de Kappa, puis les deux régimes visibles dans les scores. Ajustez un modèle global. Pour l’exercice facultatif, ajustez un modèle par groupe et comparez les performances dans chaque régime sur des observations ultérieures.
 
 ### Instabilité de la cellule de flottation, p. 17
 
-Ouvrez `Flottation - Détection.xlsx`, feuille `Jeu de données`. Utilisez `Dates` pour l’ordre des 1 780 relevés et les cinq mesures numériques pour le diagnostic. Sélectionnez le maximum de T², consultez ses contributions puis la série du capteur qui contribue le plus. Avec les cinq mesures brutes et deux composantes ajustées sur la série complète, le maximum de T² se situe le 14 février 2018 à 03 h et le débit d’air est sa première contribution. Sélectionnez ensuite les observations qui suivent. Comparez débit d’alimentation, pH amont, ajout de sulfate de cuivre, niveau de pulpe et débit d’air pour formuler l’hypothèse d’une action compensatrice. Gardez l’événement dans la période analysée.
+*Partie 7 – Études de cas*, p. 17. Ouvrez `Flottation - Détection.xlsx`, feuille `Jeu de données`. Utilisez `Dates` pour l’ordre des 1 780 relevés et les cinq mesures numériques pour le diagnostic. Sélectionnez le maximum de T², consultez ses contributions puis la série du capteur qui contribue le plus. Avec les cinq mesures brutes et deux composantes ajustées sur la série complète, le maximum de T² se situe le 14 février 2018 à 03 h et le débit d’air est sa première contribution. Sélectionnez ensuite les observations qui suivent. Comparez débit d’alimentation, pH amont, ajout de sulfate de cuivre, niveau de pulpe et débit d’air pour formuler l’hypothèse d’une action compensatrice. Gardez l’événement dans la période analysée.
 
 ### Qualité du polymère, p. 19 à 21
 
-Ouvrez `PROC1A dataset.xlsx`, feuille `Sheet1`. Les noms de cibles dans ce classeur sont `y6` et `y8`, et `date` repère les 68 observations. L’objectif de qualité est un `y8` élevé et un `y6` faible.
+*Partie 7 – Études de cas*, p. 19 à 21. Ouvrez `PROC1A dataset.xlsx`, feuille `Sheet1`. Les noms de cibles dans ce classeur sont `y6` et `y8`, et `date` repère les 68 observations. L’objectif de qualité est un `y8` élevé et un `y6` faible.
 
 1. Examinez les séries et les poids des variables. Retenez au moins trois composantes pour comparer `CP1–CP2` à d’autres plans. Dans **Projections et validation**, changez la composante horizontale ou verticale. Choisissez le plan qui sépare les directions de `y6` et `y8`.
 2. Dans les scores, sélectionnez les relevés de bonne qualité et enregistrez le groupe. Retrouvez leurs dates sous **Contributions et mesures → Horodatages et mesures du profil examiné**. Vérifiez les valeurs de `y6` et `y8` dans les données. Comparez les statistiques du groupe à celles des autres observations.
@@ -101,4 +111,8 @@ Ouvrez `PROC1A dataset.xlsx`, feuille `Sheet1`. Les noms de cibles dans ce class
 
 ## Exemple numérique de la partie 4
 
-Pour reprendre le calcul de la p. 13 de *Partie 4 – Analyse en composantes principales*, ouvrez `Exercise_eigenvalues.xlsx`, feuille `Data`. Sélectionnez `V1`, `V2` et `V3`. La colonne `Name` identifie les observations. Comparez la variance expliquée, les scores et les poids des variables pour les axes retenus. Les signes des scores et des poids d’un axe peuvent tous être inversés simultanément selon la convention de calcul.
+*Partie 4 – Analyse en composantes principales*, p. 13. Ouvrez `Exercise_eigenvalues.xlsx`, feuille `Data`. La colonne `Name` identifie les observations.
+
+1. Dans **Diagnostics ACP**, sélectionnez `V1`, `V2` et `V3` comme mesures du modèle et retenez deux composantes. Cliquez sur **Ajuster le modèle ACP**.
+2. Dans **Projections et validation**, relevez la variance expliquée et comparez les scores et les poids des variables sur CP1 et CP2.
+3. Cochez **Afficher les tableaux du calcul ACP** pour consulter la matrice de covariance des données centrées-réduites, les valeurs propres et les vecteurs propres. En comparant au calcul du cours, tenez compte de la convention de signe de chaque axe. Tous les scores et les poids d’un axe peuvent changer de signe simultanément.

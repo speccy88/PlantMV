@@ -594,14 +594,15 @@ def test_project_home_creates_reopens_and_cancels_in_the_catalog(
     assert set(menu.options) == {
         "Analyse multivariée",
         "Analyse énergétique",
-        "Exercices de formation",
     }
     assert any(item.value == name for item in app.sidebar.text)
     assert not any(item.value == str(project) for item in app.sidebar.text)
     app.radio(key="workspace_radio").set_value("Analyse énergétique").run()
     assert app.radio(key="energy_step").value == "Données et préparation"
-    app.radio(key="workspace_radio").set_value("Exercices de formation").run()
-    assert [title.value for title in app.title] == ["Exercices de formation"]
+    assert any(
+        item.proto.component_name == "plantmv_tutorial_window"
+        for item in app.sidebar.get("bidi_component")
+    )
     assert not (project / "project.json").exists()
 
     # An empty project must survive a new browser session and appear by name.

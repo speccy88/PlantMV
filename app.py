@@ -8,6 +8,7 @@ import os
 from collections.abc import Callable
 from datetime import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -39,6 +40,7 @@ from plant_energy_modeler.config import (
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exploration_transforms import FillMissing, TimeShift
+from plant_energy_modeler.frozen_energy_archive import saved_energy_archive
 from plant_energy_modeler.ingestion import list_xlsx_sheets, read_source_frame, read_xlsx_variables
 from plant_energy_modeler.live_preparation import live_preparation_reader
 from plant_energy_modeler.model_config import ChronologicalSplit
@@ -82,9 +84,14 @@ from plant_energy_modeler.workbench import (
 from preprocessing_view import render_preprocessing, render_summary
 from timeseries_view import render_time_series
 from training_view import render_training
+from tutorial_window import TUTORIAL_ROUTE, render_tutorial_link
 
 st.set_page_config(
-    page_title="PlantMV — Analyse des données de procédé",
+    page_title=(
+        "Tutoriel PlantMV"
+        if st.query_params.get("vue") == TUTORIAL_ROUTE
+        else "PlantMV — Analyse des données de procédé"
+    ),
     page_icon="⚡",
     layout="wide",
 )
@@ -101,11 +108,11 @@ st.markdown(
 
 PROCESS_WORKSPACE = "Analyse multivariée"
 ENERGY_WORKSPACE = "Analyse énergétique"
-TRAINING_WORKSPACE = "Exercices de formation"
 ENERGY_DATA = "Données et préparation"
 ENERGY_MODELS = "Modèles OLS et PLS"
 ENERGY_RESULTS = "Résultats et export"
-ENERGY_STEPS = (ENERGY_DATA, ENERGY_MODELS, ENERGY_RESULTS)
+ENERGY_FROZEN = "Modèle énergétique figé"
+ENERGY_STEPS = (ENERGY_DATA, ENERGY_MODELS, ENERGY_RESULTS, ENERGY_FROZEN)
 
 _PENDING_PROJECT_ROOT = "_pending_project_root"
 _PENDING_WORKSPACE = "_pending_workspace"
@@ -123,6 +130,14 @@ def _projects_directory() -> Path:
 
 def _project_root() -> Path:
     return Path(st.session_state["active_project_root"])
+
+
+def _opening_workspace(root: Path, state: ProjectState) -> str:
+    if state.preparation_recipe is not None:
+        return ENERGY_DATA
+    if saved_energy_archive(root) is not None:
+        return ENERGY_FROZEN
+    return PROCESS_WORKSPACE
 
 
 def _reset_recipe_state(state: ProjectState) -> None:
@@ -158,7 +173,7 @@ def _queue_project_activation(
         st.session_state[_PENDING_WORKSPACE] = workspace
 
 
-def _activate_pending_project() -> None:
+def _activate_pending_project(*, preserve: tuple[str, ...] = ()) -> None:
     """Hydrate the chosen project before rendering any of its widgets."""
 
     pending = st.session_state.pop(_PENDING_PROJECT_ROOT, None)
@@ -176,7 +191,7 @@ def _activate_pending_project() -> None:
         return
 
     switching = st.session_state.get("active_project_root") != str(root)
-    keep = {"_project_session_initialized"}
+    keep = {"_project_session_initialized", *preserve}
     if not switching:
         keep.update({"workspace_radio", "energy_step", "analysis_kind", "open_sqlite_import"})
         keep.update(key for key in st.session_state if key.startswith(GROUP_NAME_DRAFT_PREFIX))
@@ -186,7 +201,7 @@ def _activate_pending_project() -> None:
     st.session_state["active_project_root"] = str(root)
     _reset_recipe_state(state)
     if switching and workspace is None:
-        workspace = ENERGY_DATA if state.preparation_recipe is not None else PROCESS_WORKSPACE
+        workspace = _opening_workspace(root, state)
     if workspace in ENERGY_STEPS:
         st.session_state["workspace_radio"] = ENERGY_WORKSPACE
         st.session_state["energy_step"] = workspace
@@ -199,7 +214,10 @@ def _initialize_project_session() -> None:
         st.session_state["_project_session_initialized"] = True
         configured = os.environ.get("PLANTMV_PROJECT_PATH")
         if configured:
-            _queue_project_activation(Path(configured).expanduser(), workspace=ENERGY_DATA)
+            root = Path(configured).expanduser()
+            _queue_project_activation(
+                root, workspace=None if saved_energy_archive(root) else ENERGY_DATA
+            )
     _activate_pending_project()
 
 
@@ -304,9 +322,7 @@ def _open_project_dialog() -> None:
         except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
             st.error(f"Impossible d’ouvrir ce projet ({exc}).")
             return
-        _queue_project_activation(
-            root, workspace=ENERGY_DATA if state.preparation_recipe else PROCESS_WORKSPACE
-        )
+        _queue_project_activation(root, workspace=_opening_workspace(root, state))
         st.rerun()
 
 
@@ -327,7 +343,7 @@ def _sidebar() -> str | None:
             st.divider()
             workspace = st.radio(
                 "Espace de travail",
-                (PROCESS_WORKSPACE, ENERGY_WORKSPACE, TRAINING_WORKSPACE),
+                (PROCESS_WORKSPACE, ENERGY_WORKSPACE),
                 key="workspace_radio",
             )
             destination = workspace
@@ -355,6 +371,7 @@ def _sidebar() -> str | None:
                         "**Validation.** Les périodes de validation suivent l’apprentissage. "
                         "Indiquez si la validation a servi au choix du modèle."
                     )
+        render_tutorial_link()
     if new:
         st.session_state["project_dialog"] = "new"
     elif opening:
@@ -2324,7 +2341,54 @@ def _results_workspace() -> None:
     )
 
 
+def _tutorial_workspace() -> None:
+    # This Streamlit session belongs to the auxiliary window. Never activate the
+    # configured normal project or resolve a project path supplied through its URL.
+    directory_key = "_tutorial_directory"
+    if directory_key not in st.session_state:
+        st.session_state[directory_key] = TemporaryDirectory(
+            prefix="plantmv-formation-", ignore_cleanup_errors=True
+        )
+    root = Path(st.session_state[directory_key].name)
+    st.session_state["active_project_root"] = str(root)
+    _activate_pending_project(preserve=(directory_key, "_tutorial_view", "tutorial_navigation"))
+    view = st.session_state.get("_tutorial_view", "guide")
+    if view == "atelier":
+        with st.sidebar:
+            st.header("Atelier de formation")
+            st.caption("Les données et les résultats de cet atelier sont temporaires.")
+            st.button(
+                "Retour au tutoriel",
+                on_click=lambda: st.session_state.update(_tutorial_view="guide"),
+                width="stretch",
+            )
+        _multivariate_workspace()
+        return
+    if "_tutorial_view" in st.session_state:
+        st.sidebar.button(
+            "Reprendre l’atelier",
+            on_click=lambda: st.session_state.update(_tutorial_view="atelier"),
+            width="stretch",
+        )
+
+    def start_exercise(source: Path | None, mode: str) -> None:
+        from plant_energy_modeler.analysis_sheets import MAIN_SHEET_ID, open_sheet
+
+        analysis = set_active_analysis(root, legacy_analysis(root).id)
+        open_sheet(analysis.workspace_root(root), MAIN_SHEET_ID)
+        st.session_state["analysis_kind"] = mode
+        st.session_state["open_sqlite_import"] = source is None and mode == "Surveillance"
+        st.session_state["_tutorial_view"] = "atelier"
+        _queue_project_activation(root, source_path=source, workspace=PROCESS_WORKSPACE)
+        st.rerun()
+
+    render_training(root, Path(__file__).resolve().parent / "data", start_exercise)
+
+
 def main() -> None:
+    if st.query_params.get("vue") == TUTORIAL_ROUTE:
+        _tutorial_workspace()
+        return
     _initialize_project_session()
     workspace = _sidebar()
     activation_error = st.session_state.get(_PROJECT_ACTIVATION_ERROR)
@@ -2343,17 +2407,10 @@ def main() -> None:
         _model_workspace()
     elif workspace == ENERGY_RESULTS:
         _results_workspace()
-    elif workspace == TRAINING_WORKSPACE:
-        root = _project_root()
+    elif workspace == ENERGY_FROZEN:
+        from frozen_energy_view import render_frozen_energy
 
-        def start_exercise(source: Path | None, mode: str) -> None:
-            set_active_analysis(root, legacy_analysis(root).id)
-            st.session_state["analysis_kind"] = mode
-            st.session_state["open_sqlite_import"] = source is None and mode == "Surveillance"
-            _queue_project_activation(root, source_path=source, workspace=PROCESS_WORKSPACE)
-            st.rerun()
-
-        render_training(root, Path(__file__).resolve().parent / "data", start_exercise)
+        render_frozen_energy(_project_root())
     else:
         _multivariate_workspace()
 

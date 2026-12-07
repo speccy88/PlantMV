@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """Regressions for exercising a course workflow on a project without an energy recipe."""
 
 from pathlib import Path
@@ -58,3 +59,151 @@ def test_live_cell_trim_preserves_other_sensors_at_same_timestamp() -> None:
     result = read()
     assert pd.isna(result.iloc[0]["A"])
     assert result["B"].tolist() == [4, 5]
+
+
+def test_tutorial_route_launches_an_isolated_exercise_and_can_resume(tmp_path, monkeypatch):
+    import streamlit as st
+
+    from plant_energy_modeler.analysis_catalog import get_project_source, set_project_source
+
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1]))
+    import training_view
+
+    normal = tmp_path / "Projet actif"
+    source = save_source_snapshot(normal, "prod.csv", b"Time,A\n2025-01-01,12\n2025-01-02,26\n")
+    set_project_source(normal, source)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(normal))
+    snapshot = {p: p.read_bytes() for p in normal.rglob("*") if p.is_file()}
+
+    def sample_lesson(root, data_dir, activate):
+        st.title("Tutoriel")
+        st.session_state["tutorial_navigation"] = {"exercise": "Capteur"}
+        if st.button("Pratiquer"):
+            sample = save_source_snapshot(
+                root, "cours.csv", b"Time,A\n2025-05-01,34\n2025-05-02,52\n"
+            )
+            activate(sample, "Séries temporelles")
+
+    monkeypatch.setattr(training_view, "render_training", sample_lesson)
+    app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30)
+    app.query_params["vue"] = "tutoriel"
+    app.run()
+    assert not app.exception
+    assert [title.value for title in app.title] == ["Tutoriel"]
+    assert not app.radio
+    workshop = Path(app.session_state["active_project_root"])
+    assert workshop != normal and not workshop.is_relative_to(normal)
+    next(b for b in app.button if b.label == "Pratiquer").click().run()
+    assert not app.exception
+    assert get_project_source(workshop).name.startswith("cours-")
+    assert app.radio(key="analysis_kind").value == "Séries temporelles"
+    next(b for b in app.button if b.label == "Retour au tutoriel").click().run()
+    assert app.session_state["tutorial_navigation"] == {"exercise": "Capteur"}
+    next(b for b in app.button if b.label == "Reprendre l’atelier").click().run()
+    assert not app.exception and Path(app.session_state["active_project_root"]) == workshop
+    assert get_project_source(normal) == source
+    assert {p: p.read_bytes() for p in normal.rglob("*") if p.is_file()} == snapshot
+
+
+def _tutorial_app(workshop: Path, dataset_dir: Path) -> AppTest:
+    import textwrap
+
+    return AppTest.from_string(
+        textwrap.dedent(
+            f"""
+            import sys
+            from pathlib import Path
+            import streamlit as st
+            sys.path.insert(0, {str(Path(__file__).parents[1])!r})
+            from training_view import render_training
+
+            def activate(source, mode):
+                st.session_state["activation"] = (source, mode)
+
+            if not st.checkbox("Afficher le travail pratique", key="practice"):
+                render_training(Path({str(workshop)!r}), Path({str(dataset_dir)!r}), activate)
+            """
+        ),
+        default_timeout=30,
+    ).run()
+
+
+def test_tutorial_exercises_launch_in_the_workshop_and_keep_their_instructions(
+    tmp_path: Path,
+) -> None:
+    from io import BytesIO
+
+    source_dir, workshop = tmp_path / "formation", tmp_path / "atelier"
+    source_dir.mkdir()
+    workbook = BytesIO()
+    data = pd.DataFrame({"DateTime": ["2001-01-01"], "G1": [6], "G2": [10]})
+    data.to_excel(workbook, index=False, sheet_name="Wafer data")
+    book = source_dir / "Plaquettes de scilicium.xlsx"
+    book.write_bytes(workbook.getvalue())
+    app = _tutorial_app(workshop, source_dir)
+    assert not app.exception and not workshop.exists()
+    selector = app.selectbox(key="course_case")
+    assert len(selector.options) == 12
+    for case in selector.options:
+        app.selectbox(key="course_case").set_value(case).run()
+        assert not app.error and not app.exception
+        assert any(
+            ("p. " in md.value and ".xlsx" in md.value) or "SimulationDB.db" in md.value
+            for md in app.markdown
+        )
+    assert not workshop.exists()
+
+    case = "ACP des plaquettes de silicium"
+    app.selectbox(key="course_case").set_value(case).run()
+    assert any("03 h 10" in item.value and "G6" in item.value for item in app.markdown)
+    app.button(key="course_open").click().run()
+    source, mode = app.session_state["activation"]
+    assert source.parent == workshop / "source" and source.read_bytes() == book.read_bytes()
+    assert mode == "Diagnostics ACP"
+    app.checkbox(key="practice").check().run()
+    app.checkbox(key="practice").uncheck().run()
+    assert app.selectbox(key="course_case").value == case
+
+    app.selectbox(key="course_case").set_value(
+        "Connexion SQLite et surveillance des échangeurs"
+    ).run()
+    app.button(key="course_open").click().run()
+    assert not app.exception
+    assert app.session_state["activation"] == (None, "Surveillance")
+
+
+def test_tutorial_displays_each_function_and_energy_chapter_without_changing_sources(
+    tmp_path: Path,
+) -> None:
+    source_dir, workshop = tmp_path / "datasets", tmp_path / "atelier"
+    app = _tutorial_app(workshop, source_dir)
+    assert app.button(key="course_open").disabled
+    app.radio(key="tutorial_track").set_value("Fonctions de PlantMV").run()
+    for topic in app.selectbox(key="tutorial_function").options:
+        app.selectbox(key="tutorial_function").set_value(topic).run()
+        assert not app.exception and any(item.value.strip() for item in app.markdown)
+    app.radio(key="tutorial_track").set_value("Modèle énergétique dans PlantMV").run()
+    select = app.selectbox(key="tutorial_energy")
+    assert len(select.options) >= 4
+    for chapter in select.options:
+        app.selectbox(key="tutorial_energy").set_value(chapter).run()
+        assert not app.exception and not app.error
+        guide = Path(__file__).parents[1] / "docs" / "TUTORIEL_MODELE_ENERGETIQUE.md"
+        section = guide.read_text(encoding="utf-8").split(f"## {chapter}\n")[1].split("\n## ")[0]
+        assert any(item.value == section.strip() for item in app.markdown)
+    app.radio(key="tutorial_track").set_value("Formation EXPLORE dans PlantMV").run()
+    # When the course workbook is not installed the file supplied for this exercise is used.
+    from io import BytesIO
+
+    source = BytesIO()
+    pd.DataFrame({"Time": ["2015-01-01"], "AI_SO2Chem": [8.1]}).to_excel(source, index=False)
+    app.file_uploader[0].upload(
+        "chaudiere-personnelle.xlsx",
+        source.getvalue(),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ).run()
+    assert not app.button(key="course_open").disabled and not workshop.exists()
+    app.button(key="course_open").click().run()
+    stored, mode = app.session_state["activation"]
+    assert stored.parent == workshop / "source" and stored.read_bytes() == source.getvalue()
+    assert mode == "Séries temporelles"

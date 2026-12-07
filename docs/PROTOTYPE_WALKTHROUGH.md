@@ -26,8 +26,9 @@ L’accueil s’affiche au démarrage lorsqu’aucun projet n’est ouvert.
 La barre latérale affiche **Espace de travail** une fois le projet ouvert.
 
 - **Analyse multivariée** donne accès aux séries temporelles, à l’ACP, à la modélisation prédictive et à la surveillance.
-- **Analyse énergétique** regroupe **Données et préparation**, **Modèles OLS et PLS** et **Résultats et export**.
-- **Exercices de formation** permet de sélectionner un exercice et d’ouvrir le jeu de données correspondant lorsqu’il est installé. [Guide des exercices](EXERCICES_FORMATION.md)
+- **Analyse énergétique** regroupe **Données et préparation**, **Modèles OLS et PLS**, **Résultats et export** et **Modèle énergétique figé**.
+
+Le lien **Exercices de formation**, dans la barre latérale, ouvre le tutoriel dans une fenêtre séparée. Vous pouvez y consulter le guide pendant que vous travaillez dans votre projet. Les exercices sur les jeux de données installés s’exécutent dans un atelier temporaire. [Guide des exercices](EXERCICES_FORMATION.md)
 
 ## Créer plusieurs analyses à partir d’une source commune
 
@@ -55,6 +56,8 @@ La feuille Excel, par exemple `Data`, fournit les observations du projet. Les fe
 Dans les séries temporelles, **Graphique affiché** permet de passer de la grille à la courbe d’une variable ou à la superposition à l’intérieur de la feuille ouverte.
 
 ## Modélisation énergétique et export
+
+Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez **Analyse énergétique → Modèle énergétique figé**. Pour suivre les étapes dans la fenêtre du tutoriel, sélectionnez **Modèle énergétique dans PlantMV** sous **Parcours**, puis choisissez un **Chapitre du modèle énergétique**. [Tester un modèle énergétique figé](TUTORIEL_MODELE_ENERGETIQUE.md)
 
 ### 1. Données et préparation
 

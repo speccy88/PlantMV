@@ -17,7 +17,7 @@ private archive; the dossier explains how to import and verify it locally.
 
 ## Process analysis exercises
 
-The **Exercices de formation** workspace opens the course workbooks, PCA diagnostics, predictive modeling, and SQLite monitoring in the Streamlit application. Each exercise identifies its source and opens the appropriate analysis. The French guide includes the data preparation steps, variable names, validation procedure, and instructions for replaying saved monitoring views. [Guide des exercices](docs/EXERCICES_FORMATION.md)
+The **Exercices de formation** sidebar link opens a separate window for the tutorials and a temporary training workspace. Each exercise identifies its source and opens the appropriate analysis. The French guide covers the course workbooks, PCA diagnostics, predictive modeling and SQLite monitoring. [Guide des exercices](docs/EXERCICES_FORMATION.md)
 
 ## Installation
 
@@ -74,10 +74,14 @@ In a **Corrélations** sheet, choose **Toutes les variables du projet** to compa
 measurement in the active source worksheet, even if the analysis uses only a few variables.
 Select a matrix cell to see its scatter plot, Pearson coefficient and number of valid pairs.
 
-The sidebar’s **Espace de travail** control offers **Analyse multivariée**, **Analyse énergétique**
-and **Exercices de formation**. In **Analyse énergétique**, use **Données et préparation** to import
+The sidebar’s **Espace de travail** control offers **Analyse multivariée** and **Analyse énergétique**.
+In **Analyse énergétique**, use **Données et préparation** to import
 data, **Modèles OLS et PLS** to fit models, and **Résultats et export** to compare and export them.
 [Guide de prise en main](docs/PROTOTYPE_WALKTHROUGH.md)
+
+To test a frozen energy model, open **Analyse énergétique → Modèle énergétique figé** and import the
+original R4 ZIP. Choose the reference or follow-up period, inspect the retained days and compare
+the recalculated follow-up savings with the archived results. [Tutoriel en français](docs/TUTORIEL_MODELE_ENERGETIQUE.md)
 
 ### Exercise data
 
