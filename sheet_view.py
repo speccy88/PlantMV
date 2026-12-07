@@ -21,29 +21,35 @@ def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
     active = get_active_sheet(workspace)
     names = {sheet.id: sheet.name for sheet in list_sheets(workspace)}
     selection = f"sheet_active_{key}"
+    last_active = f"sheet_last_active_{key}"
     new_sheet = f"sheet_new_{key}"
     open_error = f"sheet_open_error_{key}"
-    if st.session_state.get(selection) != active.id:
+    # Seed a missing picker, or follow a catalog change such as sheet creation.
+    # Otherwise leave the incoming widget value intact for this render.
+    if (
+        st.session_state.get(last_active) != active.id
+        or st.session_state.get(selection) not in names
+    ):
         st.session_state[selection] = active.id
 
-    def select_sheet() -> None:
-        try:
-            open_sheet(workspace, st.session_state[selection])
-        except (PlantEnergyModelerError, OSError, ValueError) as exc:
-            st.session_state[open_error] = str(exc)
-        else:
-            st.session_state.pop(new_sheet, None)
-
     selector, action = st.columns([3, 1], vertical_alignment="bottom")
-    selector.selectbox(
+    selected_id = selector.selectbox(
         "Feuille active",
         list(names),
         index=None,
         key=selection,
         format_func=names.__getitem__,
-        on_change=select_sheet,
         help="Choisissez la feuille de travail à ouvrir dans cette analyse.",
     )
+    if selected_id in names and selected_id != active.id:
+        try:
+            active = open_sheet(workspace, selected_id)
+        except (PlantEnergyModelerError, OSError, ValueError) as exc:
+            st.session_state[open_error] = str(exc)
+            st.session_state.pop(last_active, None)
+            st.rerun()
+        st.session_state.pop(new_sheet, None)
+    st.session_state[last_active] = active.id
     if action.button("Nouvelle feuille", key=f"sheet_add_{key}", width="stretch"):
         st.session_state[new_sheet] = True
     if message := st.session_state.pop(open_error, None):

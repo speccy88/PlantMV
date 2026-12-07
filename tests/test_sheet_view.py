@@ -45,3 +45,69 @@ def test_open_create_cancel_and_reopen_sheet(tmp_path, monkeypatch):
     reopened = AppTest.from_string(_APP).run()
     assert reopened.selectbox(key="sheet_active_sample").value == created.id
     assert not app.exception and not reopened.exception
+
+
+def _add_sheet(app, analysis_key, name):
+    app.button(key=f"sheet_add_{analysis_key}").click().run()
+    app.text_input(key=f"sheet_name_{analysis_key}").set_value(name)
+    next(b for b in app.button if b.label == "Créer la feuille").click().run()
+    assert not app.error and not app.exception
+
+
+def test_delayed_selector_event_after_sheet_creation_loses_its_session_key(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    monkeypatch.setenv("TEST_SHEET_WORKSPACE", str(tmp_path))
+    app = AppTest.from_string(_APP).run()
+    _add_sheet(app, "sample", "Débits du four")
+    active = get_active_sheet(tmp_path)
+
+    # A delayed browser event still identifies the widget by its protobuf id after
+    # Streamlit has discarded the user key during the navigation rerun.
+    picker = app.selectbox(key="sheet_active_sample")
+    event = app._tree.get_widget_states()
+    next(w for w in event.widgets if w.id == picker.id).string_value = "Feuille principale"
+    del app.session_state[picker.key]
+    app._run(event)
+
+    assert not app.exception, [error.value for error in app.exception]
+    assert not app.error
+    assert app.caption[0].value == active.name
+    assert get_active_sheet(tmp_path).id == active.id
+    app.selectbox(key="sheet_active_sample").select_index(0).run()
+    assert app.caption[0].value == "Feuille principale"
+
+
+def test_previous_analysis_selector_event_does_not_change_either_analysis(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    monkeypatch.setenv("TEST_SHEET_WORKSPACE", str(tmp_path))
+    app = AppTest.from_string(
+        """
+from pathlib import Path
+import os
+import streamlit as st
+from sheet_view import render_sheet_picker
+
+analysis = st.radio("Analyse", ["Cuve", "Four"])
+sheet = render_sheet_picker(Path(os.environ["TEST_SHEET_WORKSPACE"]) / analysis, key=analysis)
+st.caption(sheet.name)
+"""
+    ).run()
+    _add_sheet(app, "Cuve", "Mesures")
+    first = get_active_sheet(tmp_path / "Cuve")
+    previous = app.selectbox(key="sheet_active_Cuve")
+    app.radio[0].set_value("Four").run()
+    _add_sheet(app, "Four", "Mesures")
+    second = get_active_sheet(tmp_path / "Four")
+    assert first.id != second.id
+
+    # A queued event for Cuve arrives alongside the current Four widgets.
+    event = app._tree.get_widget_states()
+    event.widgets.add(id=previous.id, string_value="Feuille principale")
+    app._run(event)
+
+    assert not app.exception, [error.value for error in app.exception]
+    assert not app.error
+    assert get_active_sheet(tmp_path / "Four").id == second.id
+    assert get_active_sheet(tmp_path / "Cuve").id == first.id
+    app.radio[0].set_value("Cuve").run()
+    assert app.selectbox(key="sheet_active_Cuve").value == first.id
