@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from importlib import import_module
 from threading import Lock
 from typing import Literal
@@ -16,6 +17,7 @@ from pydantic import Field, field_validator
 
 from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import ConfigurationError
+from plant_energy_modeler.forecast_baselines import direct_regression, seasonal_error_scale
 from plant_energy_modeler.timebase import display_timestamps
 
 type Matrix = NDArray[np.float64]
@@ -32,7 +34,22 @@ class ForecastSettings(StrictModel):
     context_length: int = Field(default=48, ge=1)
     horizons: list[int] = Field(default_factory=lambda: [1, 6, 24], min_length=1)
     train_fraction: float = Field(default=0.75, gt=0, lt=1, allow_inf_nan=False)
-    method: Literal["persistence", "gru", "foundation", "foundation_tuned"] = "persistence"
+    method: Literal[
+        "persistence",
+        "seasonal_naive",
+        "ridge",
+        "elastic_net",
+        "gru",
+        "foundation",
+        "foundation_tuned",
+        "bolt",
+        "ttm",
+        "ttm_tuned",
+    ] = "persistence"
+    seasonal_period: int = Field(default=24, ge=1)
+    ridge_alpha: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    elastic_alpha: float = Field(default=0.01, gt=0, allow_inf_nan=False)
+    elastic_l1_ratio: float = Field(default=0.5, gt=0, le=1, allow_inf_nan=False)
     tuning_max_windows: int = Field(default=64, ge=1, le=512)
     epochs: int = Field(default=12, ge=1)
     hidden_size: int = Field(default=16, ge=1)
@@ -73,9 +90,14 @@ class ForecastResult:
     test_origins: int
     utc: bool
     training_audit: ForecastTrainingAudit | None = None
+    mase_scale: float | None = None
+    mase_pairs: int = 0
+    evaluation_end: pd.Timestamp | None = None
 
 
-def _nominal_step(dates: pd.DatetimeIndex) -> pd.Timedelta:
+def nominal_time_step(dates: pd.DatetimeIndex) -> pd.Timedelta:
+    """Infer the unique most frequent interval on the supplied historical timestamps."""
+    dates = dates.dropna().unique().sort_values()
     gaps = pd.Series(dates[1:] - dates[:-1]).value_counts()
     if gaps.empty or (len(gaps) > 1 and gaps.iloc[0] == gaps.iloc[1]):
         raise ConfigurationError(
@@ -167,7 +189,9 @@ def _gru_forecast(
 
 
 @dataclass(frozen=True)
-class _Series:
+class OrderedTargetSeries:
+    """Chronologically sorted target and zero-based source positions for dated observations."""
+
     all_dates: pd.DatetimeIndex
     dates: pd.DatetimeIndex
     rows: NDArray[np.intp]
@@ -175,17 +199,20 @@ class _Series:
     utc: bool
 
 
-def _ordered_series(
-    frame: pd.DataFrame, settings: ForecastSettings, source_rows: Sequence[int] | pd.Index | None
-) -> _Series:
-    if settings.time_column == settings.target or not {
-        settings.time_column,
-        settings.target,
+def ordered_target_series(
+    frame: pd.DataFrame,
+    target: str,
+    time_column: str,
+    source_rows: Sequence[int] | pd.Index | None = None,
+) -> OrderedTargetSeries:
+    if time_column == target or not {
+        time_column,
+        target,
     } <= set(frame):
         raise ConfigurationError(
             "Choisissez une colonne de dates et une cible numérique distinctes."
         )
-    dtype = frame[settings.target].dtype
+    dtype = frame[target].dtype
     if (
         not pd.api.types.is_numeric_dtype(dtype)
         or pd.api.types.is_bool_dtype(dtype)
@@ -204,7 +231,7 @@ def _ordered_series(
         ):
             raise ConfigurationError("Les identifiants des lignes source sont invalides.")
         rows = source.to_numpy(dtype=np.intp)
-    all_dates, utc = display_timestamps(frame[settings.time_column])
+    all_dates, utc = display_timestamps(frame[time_column])
     if utc:
         # Keep the UTC offset in exported origin and target timestamps, including across DST.
         all_dates = all_dates.tz_localize("UTC")
@@ -215,14 +242,14 @@ def _ordered_series(
         raise ConfigurationError(
             "La prévision exige une seule observation par horodatage. Agrégez les dates en double."
         )
-    values = frame[settings.target].iloc[rows].to_numpy(dtype=np.float64, na_value=np.nan)
+    values = frame[target].iloc[rows].to_numpy(dtype=np.float64, na_value=np.nan)
     if not len(dates):
         raise ConfigurationError("Aucune observation datée ne reste dans le périmètre choisi.")
-    return _Series(all_dates, dates, rows, values, utc)
+    return OrderedTargetSeries(all_dates, dates, rows, values, utc)
 
 
 def _fit_foundation(
-    series: _Series,
+    series: OrderedTargetSeries,
     historical_count: int,
     origins: NDArray[np.intp],
     settings: ForecastSettings,
@@ -274,6 +301,30 @@ def _fit_foundation(
     return trained, audit
 
 
+def _validate_model_context(settings: ForecastSettings) -> None:
+    if settings.method == "seasonal_naive" and settings.context_length < settings.seasonal_period:
+        raise ConfigurationError(
+            "Le contexte doit couvrir au moins une période entière pour la prévision "
+            f"naïve saisonnière ({settings.seasonal_period} pas)."
+        )
+    if settings.method == "bolt" and (
+        settings.context_length > 2048 or max(settings.horizons) > 64
+    ):
+        raise ConfigurationError(
+            "Chronos-Bolt-Tiny accepte de 1 à 2 048 mesures de contexte et de 1 à 64 pas futurs."
+        )
+    if settings.method in {"ttm", "ttm_tuned"} and (
+        settings.context_length != 512 or max(settings.horizons) > 96
+    ):
+        raise ConfigurationError(
+            "Le modèle IBM Granite TTM R2 exige exactement 512 mesures de contexte "
+            "et des horizons de 1 à 96 pas."
+        )
+
+
+_FITTED_METHODS = {"gru", "ridge", "elastic_net", "foundation_tuned", "ttm_tuned"}
+
+
 def _model_predictions(
     settings: ForecastSettings,
     predictor: Predictor | None,
@@ -285,6 +336,22 @@ def _model_predictions(
 ) -> Matrix:
     if settings.method == "persistence":
         predicted = np.broadcast_to(values[test, None], (len(test), len(horizons)))
+    elif settings.method == "seasonal_naive":
+        # The historical phase repeats for horizons longer than one complete season.
+        offsets = (horizons - 1) % settings.seasonal_period + 1 - settings.seasonal_period
+        predicted = values[test[:, None] + offsets]
+    elif settings.method == "ridge" or settings.method == "elastic_net":
+        predicted = direct_regression(
+            values,
+            train,
+            test,
+            horizons,
+            settings.context_length,
+            method=settings.method,
+            ridge_alpha=settings.ridge_alpha,
+            elastic_alpha=settings.elastic_alpha,
+            elastic_l1_ratio=settings.elastic_l1_ratio,
+        )
     elif settings.method == "gru":
         predicted = _gru_forecast(values, split, train, test, horizons, settings)
     else:
@@ -306,6 +373,26 @@ def _model_predictions(
     return predicted
 
 
+def _calendar_bound(value: date | str | None, utc: bool) -> pd.Timestamp | None:
+    if value is None:
+        return None
+    try:
+        bound = pd.Timestamp(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ConfigurationError(
+            "La borne du bloc de validation doit être une date valide."
+        ) from exc
+    if pd.isna(bound):
+        raise ConfigurationError("La borne du bloc de validation doit être une date valide.")
+    if utc:
+        return bound.tz_localize("UTC") if bound.tz is None else bound.tz_convert("UTC")
+    if bound.tz is not None:
+        raise ConfigurationError(
+            "La source utilise des dates locales. Saisissez la borne dans cette même horloge."
+        )
+    return bound
+
+
 def evaluate_forecast(
     frame: pd.DataFrame,
     settings: ForecastSettings,
@@ -313,23 +400,37 @@ def evaluate_forecast(
     predictor: Predictor | None = None,
     trainer: Trainer | None = None,
     source_rows: Sequence[int] | pd.Index | None = None,
+    evaluation_start: date | str | None = None,
+    evaluation_end: date | str | None = None,
 ) -> ForecastResult:
     """Issue each forecast from its observed past and evaluate all horizons on shared origins.
 
     source_rows contains zero-based positions in the original frame. Gaps, omitted source rows
     and invalid observations are never interpolated. An external predictor must forecast each
     batch member independently, from that context alone, at steps 1 through max(horizons).
+    Optional calendar bounds select a fixed holdout block [evaluation_start, evaluation_end).
+    Naive bounds use the displayed clock (UTC for offset-aware inputs).
     """
-    series = _ordered_series(frame, settings, source_rows)
-    dates, rows, values = series.dates, series.rows, series.values
-    split = int(len(dates) * settings.train_fraction)
+    _validate_model_context(settings)
+    series = ordered_target_series(frame, settings.target, settings.time_column, source_rows)
+    start = _calendar_bound(evaluation_start, series.utc)
+    end = _calendar_bound(evaluation_end, series.utc)
+    if start is not None and end is not None and end <= start:
+        raise ConfigurationError("La fin exclusive de validation doit suivre son début.")
+    stop = len(series.dates) if end is None else int(series.dates.searchsorted(end))
+    dates, rows, values = series.dates[:stop], series.rows[:stop], series.values[:stop]
+    split = (
+        int(len(dates) * settings.train_fraction)
+        if start is None
+        else int(dates.searchsorted(start))
+    )
     if split < 2 or split >= len(dates):
         raise ConfigurationError(
             "Les périodes d’apprentissage et d’évaluation manquent d’observations datées."
         )
-    cutoff = dates[split]
+    cutoff = dates[split] if start is None else start
     # Determine the source cadence before the test starts, including timestamps hidden by filters.
-    cadence = _nominal_step(series.all_dates[series.all_dates < cutoff].unique().sort_values())
+    cadence = nominal_time_step(series.all_dates[series.all_dates < cutoff])
     if settings.context_length + max(settings.horizons) > len(dates):
         raise ConfigurationError("La série datée est trop courte pour ce contexte et ces horizons.")
     horizons = np.asarray(settings.horizons, dtype=np.intp)
@@ -337,15 +438,15 @@ def evaluate_forecast(
     train = origins[origins + horizons[-1] < split]
     # The final training timestamp may serve as first origin. Training labels stop before split.
     test = origins[origins >= split - 1]
-    if not len(train) or not len(test):
+    if not len(test) or (settings.method in _FITTED_METHODS and not len(train)):
         raise ConfigurationError(
-            "Il faut au moins une origine complète en apprentissage et en évaluation. "
+            "Le périmètre contient trop peu de fenêtres complètes pour ce modèle. "
             "Vérifiez les dates, les mesures, la longueur du contexte et les horizons."
         )
     measured = values[test[:, None] + horizons]
     baseline = np.broadcast_to(values[test, None], measured.shape)
     training_audit = None
-    if settings.method == "foundation_tuned":
+    if settings.method in {"foundation_tuned", "ttm_tuned"}:
         predictor, training_audit = _fit_foundation(series, split, train, settings, trainer)
     predicted = _model_predictions(settings, predictor, values, split, train, test, horizons)
     origin = np.repeat(test, len(horizons))
@@ -364,11 +465,17 @@ def evaluate_forecast(
     )
     error = predicted - measured
     reference_error = baseline - measured
+    mae = np.mean(abs(error), axis=0)
+    scale, pairs = seasonal_error_scale(
+        dates[:split], values[:split], cadence, settings.seasonal_period
+    )
     metrics = pd.DataFrame(
         {
             "Horizon": horizons,
             "Origines": len(test),
-            "MAE": np.mean(abs(error), axis=0),
+            "MAE": mae,
+            "P95 erreur absolue": np.quantile(abs(error), 0.95, axis=0),
+            "MASE": mae / scale if scale is not None and scale > 0 else np.nan,
             "RMSE": np.sqrt(np.mean(np.square(error), axis=0)),
             "Biais": np.mean(-error, axis=0),
             "MAE persistance": np.mean(abs(reference_error), axis=0),
@@ -385,6 +492,9 @@ def evaluate_forecast(
         len(test),
         series.utc,
         training_audit,
+        scale,
+        pairs,
+        end,
     )
 
 
@@ -397,10 +507,11 @@ def forecast_next(
     source_rows: Sequence[int] | pd.Index | None = None,
 ) -> pd.DataFrame:
     """Forecast selected horizons beyond the final observed timestamp, without future targets."""
-    series = _ordered_series(frame, settings, source_rows)
+    _validate_model_context(settings)
+    series = ordered_target_series(frame, settings.target, settings.time_column, source_rows)
     dates, values = series.dates, series.values
     origin = dates[-1]
-    cadence = _nominal_step(series.all_dates[series.all_dates <= origin].unique().sort_values())
+    cadence = nominal_time_step(series.all_dates[series.all_dates <= origin])
     context = settings.context_length
     tail = dates[-context:]
     if (
@@ -414,11 +525,14 @@ def forecast_next(
         )
     horizons = np.asarray(settings.horizons, dtype=np.intp)
     train = np.empty(0, dtype=np.intp)
-    if settings.method in {"gru", "foundation_tuned"}:
+    if settings.method in _FITTED_METHODS:
         if context + int(horizons[-1]) <= len(dates):
             train = _eligible_origins(dates, values, cadence, context, horizons)
-        if not len(train) and settings.method == "gru":
-            raise ConfigurationError("Aucune fenêtre historique complète pour entraîner le GRU.")
+        if not len(train) and settings.method in {"gru", "ridge", "elastic_net"}:
+            name = {"gru": "le GRU", "ridge": "Ridge", "elastic_net": "Elastic Net"}[
+                settings.method
+            ]
+            raise ConfigurationError(f"Aucune fenêtre historique complète pour entraîner {name}.")
     try:
         target_dates = [origin + cadence * int(h) for h in horizons]
     except (OverflowError, ValueError) as exc:
@@ -426,7 +540,7 @@ def forecast_next(
             "L’horizon dépasse les dates représentables à cette cadence."
         ) from exc
     training_audit = None
-    if settings.method == "foundation_tuned":
+    if settings.method in {"foundation_tuned", "ttm_tuned"}:
         predictor, training_audit = _fit_foundation(series, len(dates), train, settings, trainer)
     predicted = _model_predictions(
         settings,

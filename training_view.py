@@ -118,6 +118,10 @@ _FUNCTION_TOPICS = (
     "Prétraitement et comparaison des données",
     "Lisser une mesure et comparer l’aperçu",
     "Régression tabulaire et prévision de séries temporelles",
+    "Prévisions saisonnières, régressions sur retards et Granite TTM",
+    "Prévoir une cible à partir des mesures du procédé",
+    "Surveiller les écarts à une référence de fonctionnement sain",
+    "Reconstituer un capteur pendant une panne simulée",
     "Artefacts à conserver",
 )
 

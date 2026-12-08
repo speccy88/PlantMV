@@ -23,7 +23,7 @@ def test_opening_predictive_sheet_leaves_optional_engines_unloaded(tmp_path: Pat
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
 
-        engines = {"xgboost", "torch", "transformers", "chronos", "huggingface_hub"}
+        engines = {"xgboost", "torch", "transformers", "chronos", "huggingface_hub", "tsfm_public"}
         app = AppTest.from_file("app.py", default_timeout=30).run()
         assert not app.exception, list(app.exception)
         app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
@@ -31,12 +31,15 @@ def test_opening_predictive_sheet_leaves_optional_engines_unloaded(tmp_path: Pat
         assert not app.exception and not app.error, (list(app.exception), list(app.error))
         assert any(h.value == "Modélisation prédictive" for h in app.subheader)
         models = next(w for w in app.multiselect if w.label == "Méthodes de prévision")
-        models.set_value(["Réseau GRU", "Chronos T5 Tiny", "Chronos T5 Tiny ajusté"]).run()
+        models.set_value([
+            "Réseau GRU", "Chronos T5 Tiny", "Chronos T5 Tiny ajusté", "Granite TTM R2 ajusté"
+        ]).run()
         assert not app.exception and not app.error, (list(app.exception), list(app.error))
         assert "Télécharger Chronos depuis Hugging Face" in [b.label for b in app.button]
         assert not engines.intersection(sys.modules), engines.intersection(sys.modules)
         cache = Path(os.environ["HF_HOME"]) / "hub"
         assert not (cache / "models--amazon--chronos-t5-tiny").exists()
+        assert not (cache / "models--ibm-granite--granite-timeseries-ttm-r2").exists()
         """
     )
     completed = subprocess.run(

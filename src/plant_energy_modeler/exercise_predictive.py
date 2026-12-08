@@ -303,6 +303,31 @@ def _fitted_artifact(
     return PredictiveArtifact.model_validate(artifact)
 
 
+def _fit_checked(
+    x: Matrix, y: Matrix, settings: PredictiveSettings
+) -> tuple[Estimator, StandardScaler, StandardScaler, list[str]]:
+    if settings.method in {"pls", "mlp"} and np.any(np.ptp(x, axis=0) == 0):
+        constant = pd.Index(settings.predictors)[np.ptp(x, axis=0) == 0].tolist()
+        raise ModelingError(f"Entrées constantes durant l’apprentissage : {', '.join(constant)}.")
+    if settings.method == "pls" and settings.components > (rank := _maximum(x)):
+        raise ModelingError(f"Le rang des entrées d’apprentissage permet {rank} composantes PSL.")
+    return _fit(x, y, settings, settings.components)
+
+
+def fit_sensor_on_training_rows(
+    training: pd.DataFrame, settings: PredictiveSettings
+) -> PredictiveArtifact:
+    """Fit one sensor on an explicitly bounded, complete chronological training cohort."""
+    if len(settings.targets) != 1 or len(training) < 3:
+        raise ModelingError("La reconstitution exige une cible et trois observations complètes.")
+    x = training[settings.predictors].to_numpy(dtype=float)
+    y = training[settings.targets].to_numpy(dtype=float)
+    if not np.isfinite(x).all() or not np.isfinite(y).all():
+        raise ModelingError("Les données d’apprentissage du capteur doivent être finies.")
+    model, xs, ys, _ = _fit_checked(x, y, settings)
+    return _fitted_artifact(model, xs, ys, settings, 0)
+
+
 def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> PredictiveResult:
     """Train on earlier complete cases; score every dated row with complete inputs."""
     names = [*settings.predictors, *settings.targets]
@@ -317,12 +342,7 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
     train = complete.iloc[:n]
     x = train[settings.predictors].to_numpy(dtype=float)
     y = train[settings.targets].to_numpy(dtype=float)
-    if settings.method in {"pls", "mlp"} and np.any(np.ptp(x, axis=0) == 0):
-        constant = train[settings.predictors].columns[np.ptp(x, axis=0) == 0].tolist()
-        raise ModelingError(f"Entrées constantes durant l’apprentissage : {', '.join(constant)}.")
-    if settings.method == "pls" and settings.components > (rank := _maximum(x)):
-        raise ModelingError(f"Le rang des entrées d’apprentissage permet {rank} composantes PSL.")
-    model, xs, ys, notes = _fit(x, y, settings, settings.components)
+    model, xs, ys, notes = _fit_checked(x, y, settings)
     curve = pd.DataFrame()
     coefficient_rows, loading_rows, importances = [], [], []
     if settings.method == "pls":

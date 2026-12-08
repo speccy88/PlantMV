@@ -25,6 +25,7 @@ from plant_energy_modeler.exercise_predictive import (
     reconcile_turbine,
     save_predictive_model,
 )
+from plant_energy_modeler.preprocessing import PreprocessingStep
 from plot_view import display_plotly
 
 
@@ -505,6 +506,8 @@ def render_predictive(
     data_key: object,
     root: Path,
     presentation_id: str | None = None,
+    measured_source: pd.DataFrame | None = None,
+    steps: list[PreprocessingStep] | None = None,
 ) -> None:
     st.subheader("Modélisation prédictive")
     key = presentation_id or view.key
@@ -526,11 +529,30 @@ def render_predictive(
     dates = time_columns(frame, None)
     tabular, chronological = st.tabs(["Estimation tabulaire", "Prévision chronologique"])
     with tabular:
-        _estimate(frame, data, included, dates, view, key, root, signature)
+        _estimate(frame, data, included, dates, view, key, root, signature, measured_source, steps)
     with chronological:
-        from forecast_view import render_forecast
+        information = st.radio(
+            "Informations utilisées",
+            [
+                "Historique de la cible",
+                "Historiques de la cible et du procédé",
+                "Historiques multicanaux avec Granite TTM",
+            ],
+            key=f"forecast_inputs_{key}",
+            horizontal=True,
+        )
+        if information == "Historique de la cible":
+            from forecast_view import render_forecast
 
-        render_forecast(frame, rows, dates, signature, key, root=root)
+            render_forecast(frame, rows, dates, signature, key, root=root)
+        elif information == "Historiques multicanaux avec Granite TTM":
+            from multichannel_forecast_view import render_multichannel
+
+            render_multichannel(frame, rows, dates, signature, key)
+        else:
+            from process_forecast_view import render_process_forecast
+
+            render_process_forecast(frame, rows, dates, signature, key)
 
 
 def _compare_results(results: dict[str, PredictiveResult], key: str) -> None:
@@ -600,6 +622,8 @@ def _estimate(
     key: str,
     root: Path,
     signature: str,
+    measured_source: pd.DataFrame | None,
+    steps: list[PreprocessingStep] | None,
 ) -> None:
     st.caption(
         f"{len(data):,} observations dans le périmètre choisi. Les X estiment les Y au même "
@@ -608,10 +632,15 @@ def _estimate(
     numeric = frame.select_dtypes(include="number").columns.tolist()
     objective = st.radio(
         "Objectif",
-        ["Ajuster un capteur logiciel", "Comparer les modèles"],
+        ["Ajuster un capteur logiciel", "Comparer les modèles", "Simuler une panne de capteur"],
         key=f"pred_objective_{key}",
         horizontal=True,
     )
+    if objective == "Simuler une panne de capteur":
+        from sensor_outage_view import render_sensor_outages
+
+        render_sensor_outages(frame, data.index, dates, signature, key, measured_source, steps)
+        return
     compare = objective == "Comparer les modèles"
     if not compare:
         _library(root, frame.iloc[included].set_axis(included), key)

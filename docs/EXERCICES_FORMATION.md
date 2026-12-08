@@ -99,6 +99,8 @@ Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le proj
 3. Comparez les valeurs mesurées et prédites, les résidus et les indicateurs de validation. Consultez les coefficients PSL et l’importance des variables en projection (IVP, également appelée VIP).
 4. Dans **Réduire le modèle et comparer**, la capture de la p. 13 illustre une réduction par coefficient normalisé absolu d’au moins 0,1 **et** IVP d’au moins 0,8. Réajustez le modèle réduit et comparez sa précision à celle du modèle complet sur les mêmes observations de validation.
 
+Pour tester la tenue du capteur logiciel pendant une indisponibilité de `xD`, consultez **Fonctions de PlantMV → Reconstituer un capteur pendant une panne simulée**. Utilisez des mesures indépendantes de `xD` restées disponibles pendant la coupure.
+
 Pour prolonger cet exercice avec PlantMV, le tutoriel **Fonctions de PlantMV → Régression tabulaire et prévision de séries temporelles** reprend le même classeur. Vous y comparerez OLS, Ridge et XGBoost sur deux capteurs, puis des prévisions de `xD` à plusieurs horizons à partir de son historique. Vous pourrez aussi ajuster Chronos sur les premières observations et comparer ses erreurs à celles des poids préentraînés sur les mêmes dates de test.
 
 ## Bilan de la turbine
@@ -120,7 +122,8 @@ Pour vérifier le bilan énergétique, affichez ensemble `Mesure de puissance g�
 2. Choisissez les variables, une fenêtre de dix jours et un pas d’une minute. Pour retenir une mesure par minute, sélectionnez **Le plus proche**, position **Avant**, puis **Importer les mesures SQLite**. Pour l’exercice sur une archive figée, prenez comme fin une date couverte par cette archive. L’échantillon fourni contient 22 séries. `_Fault-Hx` est un code d’événement qui peut servir à contrôler le diagnostic.
 3. Examinez les périodes et les variables de procédé avant de choisir une référence normale pour l’ACP. Pour le modèle PSL, indiquez la mesure à prédire et les mesures d’entrée. Réservez une période ultérieure à la vérification des modèles.
 4. Enregistrez d’abord l’ajustement sous **Enregistrer l’analyse ACP dans le projet**, puis conservez le capteur logiciel dans **Estimation tabulaire → Ajuster un capteur logiciel → Enregistrer le modèle dans le projet**. Dans le diagnostic ACP et dans la modélisation prédictive, utilisez **Utiliser pour la surveillance** pour transmettre les modèles. Dans **Surveillance**, sélectionnez **Concevoir une vue**, saisissez un nom, sélectionnez les modèles et la référence de fonctionnement, puis cliquez sur **Préparer la vue de surveillance**. Dans **Graphiques de la vue**, choisissez les mesures et les indicateurs à afficher. Donnez un nom à chaque règle, choisissez son signal, son niveau et sa limite. Cliquez sur **Enregistrer la vue**, passez à **Démarrer une vue** et activez **Démarrer la surveillance**. Examinez T², SPE, les dépassements et les contributions pour l’instant concerné. Comparez la mesure et sa prédiction si vous avez configuré une cible.
-5. La relecture de mesures historiques permet de reproduire le parcours avec la base fournie. Une base alimentée en continu doit disposer d’une source externe de nouvelles mesures.
+5. Le tutoriel **Fonctions de PlantMV → Surveiller les écarts à une référence de fonctionnement sain** présente un autre suivi, dans lequel les conditions d’exploitation permettent d’estimer la valeur habituelle de chaque indicateur.
+6. La relecture de mesures historiques permet de reproduire le parcours avec la base fournie. Une base alimentée en continu doit disposer d’une source externe de nouvelles mesures.
 
 ## Études de cas de la partie 7
 

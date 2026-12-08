@@ -97,14 +97,14 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
     ),
     "predictive": SheetHelp(
         "Avec quelle précision peut-on estimer une mesure du procédé ou prévoir son évolution ?",
-        "Comparez les valeurs mesurées aux estimations à partir des autres capteurs ou aux "
-        "prévisions issues de l’historique de la mesure.",
+        "Comparez les prévisions, examinez l’apport des mesures du procédé ou estimez un capteur "
+        "pendant des coupures simulées.",
         "Comparaison des valeurs mesurées et prédites pour une sortie du procédé.",
     ),
     "monitoring": SheetHelp(
         "Quand le procédé dépasse-t-il les limites de fonctionnement choisies ?",
-        "Les courbes suivent les signaux surveillés et le journal des alarmes indique "
-        "le début et la fin de chaque dépassement.",
+        "Suivez les signaux et les alarmes, ou comparez un indicateur à sa valeur attendue "
+        "dans les conditions de fonctionnement sain.",
         "Suivi de signaux du procédé avec leurs limites de surveillance.",
     ),
 }

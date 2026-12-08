@@ -1856,6 +1856,8 @@ def _multivariate_workspace() -> None:
             data_key=data_key,
             root=workspace,
             presentation_id=presentation_id,
+            measured_source=raw_frame,
+            steps=active_steps,
         )
         return
     if analysis == "Surveillance":

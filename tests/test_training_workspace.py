@@ -1,6 +1,7 @@
 # ruff: noqa: RUF001
 """Regressions for exercising a course workflow on a project without an energy recipe."""
 
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -179,9 +180,18 @@ def test_tutorial_displays_each_function_and_energy_chapter_without_changing_sou
     app = _tutorial_app(workshop, source_dir)
     assert app.button(key="course_open").disabled
     app.radio(key="tutorial_track").set_value("Fonctions de PlantMV").run()
+    guide = Path(__file__).parents[1] / "docs" / "PROTOTYPE_WALKTHROUGH.md"
+    guide_text = guide.read_text(encoding="utf-8")
     for topic in app.selectbox(key="tutorial_function").options:
         app.selectbox(key="tutorial_function").set_value(topic).run()
         assert not app.exception and any(item.value.strip() for item in app.markdown)
+        after_heading = guide_text.split(f"## {topic}\n", 1)[1]
+        chapter_text = re.split(r"(?m)^#{2,3} ", after_heading, maxsplit=1)[0]
+        image_references = re.findall(r"^!\[([^\]]+)\]\((images/[^)]+)\)$", chapter_text, re.M)
+        assert [img.caption for entry in app.get("image") for img in entry.proto.imgs] == [
+            caption for caption, _ in image_references
+        ]
+        assert all((guide.parent / path).is_file() for _, path in image_references)
     app.radio(key="tutorial_track").set_value("Modèle énergétique dans PlantMV").run()
     select = app.selectbox(key="tutorial_energy")
     assert len(select.options) >= 4

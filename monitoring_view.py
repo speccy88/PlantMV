@@ -626,13 +626,18 @@ def render_monitoring(
     source = frame.reset_index(drop=True)
     visible = source if source_rows is None else source.iloc[source_rows]
     try:
-        views = {v.name: v for v in saved_monitoring(root)}
         mode = st.radio(
             "Espace de surveillance",
-            ["Concevoir une vue", "Démarrer une vue"],
+            ["Concevoir une vue", "Démarrer une vue", "Référence de fonctionnement sain"],
             horizontal=True,
             key=f"{key}_workspace",
         )
+        if mode == "Référence de fonctionnement sain":
+            from maintenance_view import render_maintenance
+
+            render_maintenance(source, visible.index, key=key)
+            return
+        views = {v.name: v for v in saved_monitoring(root)}
         if mode == "Concevoir une vue":
             drafts = f"{key}_draft"
             with st.expander(
