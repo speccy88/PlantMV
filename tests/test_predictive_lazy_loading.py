@@ -31,7 +31,7 @@ def test_opening_predictive_sheet_leaves_optional_engines_unloaded(tmp_path: Pat
         assert not app.exception and not app.error, (list(app.exception), list(app.error))
         assert any(h.value == "Modélisation prédictive" for h in app.subheader)
         models = next(w for w in app.multiselect if w.label == "Méthodes de prévision")
-        models.set_value(["Réseau GRU", "Chronos T5 Tiny"]).run()
+        models.set_value(["Réseau GRU", "Chronos T5 Tiny", "Chronos T5 Tiny ajusté"]).run()
         assert not app.exception and not app.error, (list(app.exception), list(app.error))
         assert "Télécharger Chronos depuis Hugging Face" in [b.label for b in app.button]
         assert not engines.intersection(sys.modules), engines.intersection(sys.modules)

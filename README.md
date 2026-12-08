@@ -52,7 +52,7 @@ uv sync --locked --python 3.12 --extra ui --extra xgboost --extra huggingface
 uv run --no-sync streamlit run app.py --server.address 127.0.0.1
 ```
 
-For the GRU alone, use `--extra ui --extra torch`. For XGBoost alone, use `--extra ui --extra xgboost`. Chronos loads its pinned model weights from the local cache. If the weights are missing, **Télécharger Chronos depuis Hugging Face** downloads them from the forecasting sheet.
+For the GRU alone, use `--extra ui --extra torch`. For XGBoost alone, use `--extra ui --extra xgboost`. PlantMV loads PyTorch and Chronos when the selected method needs them. Both base Chronos and fine-tuning start from the pinned weights in the local cache. **Télécharger Chronos depuis Hugging Face** explicitly fetches those weights if needed. Training and forecasting use the measurements on the computer running PlantMV.
 
 ### Update an existing installation
 
@@ -87,7 +87,7 @@ smooth a measurement (**Lissage**) or apply **Autres transformations**. Preview 
 moving median against its input before saving it. Use **Revenir à la feuille** to see the prepared data.
 In a sheet, **Filtres d’affichage de l’analyse** controls which observations are visible across the analysis.
 
-In a **Modélisation prédictive** sheet, choose **Estimation tabulaire** to compare OLS, Ridge and XGBoost on the same chronological holdout. Choose **Prévision chronologique** to test persistence, a PyTorch GRU or a pretrained Chronos model on later observations, then issue dated forecasts beyond the last measurement. The French tutorial includes a worked distillation example and installation commands for the optional models. [Guide de la modélisation prédictive](docs/PROTOTYPE_WALKTHROUGH.md#régression-tabulaire-et-prévision-de-séries-temporelles)
+In a **Modélisation prédictive** sheet, choose **Estimation tabulaire** to compare OLS, Ridge and XGBoost on the same chronological holdout. Choose **Prévision chronologique** to test persistence, a PyTorch GRU, the pretrained Chronos model and **Chronos T5 Tiny ajusté** on later observations. Fine-tuning updates the pretrained weights using earlier observations. Compare MAE and RMSE for each horizon on the same forecast origins. **Ajuster et prévoir après la dernière observation** then fits from the pretrained weights on the available history and produces forecasts beyond the last measurement. Save that fit in the analysis to reuse its weights for future forecasts on compatible measurements. The French tutorial includes a worked distillation example and installation commands for the optional models. [Guide de la modélisation prédictive](docs/PROTOTYPE_WALKTHROUGH.md#régression-tabulaire-et-prévision-de-séries-temporelles)
 
 In a **Corrélations** sheet, choose **Toutes les variables du projet** to compare every numeric
 measurement in the active source worksheet, even if the analysis uses only a few variables.

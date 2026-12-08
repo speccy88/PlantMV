@@ -20,6 +20,7 @@ from plant_energy_modeler.timebase import display_timestamps
 
 type Matrix = NDArray[np.float64]
 type Predictor = Callable[[Matrix, int], Matrix]
+type Trainer = Callable[[Matrix, Matrix], Predictor]
 
 # Torch's default CPU generator is process-wide. GRU and Chronos isolate their seeds together.
 TORCH_RNG_LOCK = Lock()
@@ -31,7 +32,8 @@ class ForecastSettings(StrictModel):
     context_length: int = Field(default=48, ge=1)
     horizons: list[int] = Field(default_factory=lambda: [1, 6, 24], min_length=1)
     train_fraction: float = Field(default=0.75, gt=0, lt=1, allow_inf_nan=False)
-    method: Literal["persistence", "gru", "foundation"] = "persistence"
+    method: Literal["persistence", "gru", "foundation", "foundation_tuned"] = "persistence"
+    tuning_max_windows: int = Field(default=64, ge=1, le=512)
     epochs: int = Field(default=12, ge=1)
     hidden_size: int = Field(default=16, ge=1)
     seed: int = Field(default=42, ge=0, le=2**32 - 1)
@@ -45,6 +47,22 @@ class ForecastSettings(StrictModel):
 
 
 @dataclass(frozen=True)
+class ForecastTrainingAudit:
+    """Selected source row positions stay in chronological training order."""
+
+    candidate_windows: int
+    eligible_windows: int
+    used_windows: int
+    context_length: int
+    max_horizon: int
+    first_context_time: pd.Timestamp
+    last_label_time: pd.Timestamp
+    origin_rows: tuple[int, ...]
+    context_start_rows: tuple[int, ...]
+    label_end_rows: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class ForecastResult:
     settings: ForecastSettings
     predictions: pd.DataFrame
@@ -54,6 +72,7 @@ class ForecastResult:
     train_origins: int
     test_origins: int
     utc: bool
+    training_audit: ForecastTrainingAudit | None = None
 
 
 def _nominal_step(dates: pd.DatetimeIndex) -> pd.Timedelta:
@@ -202,6 +221,59 @@ def _ordered_series(
     return _Series(all_dates, dates, rows, values, utc)
 
 
+def _fit_foundation(
+    series: _Series,
+    historical_count: int,
+    origins: NDArray[np.intp],
+    settings: ForecastSettings,
+    trainer: Trainer | None,
+) -> tuple[Predictor, ForecastTrainingAudit]:
+    """Build consecutive-label training windows only from the allowed history prefix."""
+    if trainer is None:
+        raise ConfigurationError("Chargez le modèle de fondation à ajuster avant l’apprentissage.")
+    history = series.values[:historical_count]
+    horizon = max(settings.horizons)
+    context = settings.context_length
+    # The evaluation cohort only requires the requested output steps. Fine-tuning also
+    # supervises each intervening step, which must be finite even when it is not scored.
+    missing = np.r_[0, ~np.isfinite(history)].cumsum()
+    eligible = origins[missing[origins + horizon + 1] == missing[origins + 1]]
+    if not len(eligible):
+        raise ConfigurationError(
+            "Le réentraînement exige au moins une fenêtre historique complète, avec des mesures "
+            "finies à tous les pas jusqu’au dernier horizon."
+        )
+    if len(eligible) <= settings.tuning_max_windows:
+        selected = eligible
+    elif settings.tuning_max_windows == 1:
+        selected = eligible[-1:]
+    else:
+        positions = np.linspace(0, len(eligible) - 1, settings.tuning_max_windows, dtype=np.intp)
+        selected = eligible[positions]
+    starts = selected - context + 1
+    ends = selected + horizon
+    # Index the strided views after sampling. The trainer receives detached arrays of
+    # at most tuning_max_windows real examples; the original series stays untouched.
+    inputs = np.lib.stride_tricks.sliding_window_view(history, context)[starts]
+    targets = np.lib.stride_tricks.sliding_window_view(history, horizon)[selected + 1]
+    trained = trainer(inputs, targets)
+    if not callable(trained):
+        raise ConfigurationError("Le réentraînement n’a pas renvoyé de modèle de prévision.")
+    audit = ForecastTrainingAudit(
+        candidate_windows=len(origins),
+        eligible_windows=len(eligible),
+        used_windows=len(selected),
+        context_length=context,
+        max_horizon=horizon,
+        first_context_time=series.dates[starts[0]],
+        last_label_time=series.dates[ends[-1]],
+        origin_rows=tuple(map(int, series.rows[selected])),
+        context_start_rows=tuple(map(int, series.rows[starts])),
+        label_end_rows=tuple(map(int, series.rows[ends])),
+    )
+    return trained, audit
+
+
 def _model_predictions(
     settings: ForecastSettings,
     predictor: Predictor | None,
@@ -239,6 +311,7 @@ def evaluate_forecast(
     settings: ForecastSettings,
     *,
     predictor: Predictor | None = None,
+    trainer: Trainer | None = None,
     source_rows: Sequence[int] | pd.Index | None = None,
 ) -> ForecastResult:
     """Issue each forecast from its observed past and evaluate all horizons on shared origins.
@@ -271,6 +344,9 @@ def evaluate_forecast(
         )
     measured = values[test[:, None] + horizons]
     baseline = np.broadcast_to(values[test, None], measured.shape)
+    training_audit = None
+    if settings.method == "foundation_tuned":
+        predictor, training_audit = _fit_foundation(series, split, train, settings, trainer)
     predicted = _model_predictions(settings, predictor, values, split, train, test, horizons)
     origin = np.repeat(test, len(horizons))
     horizon = np.tile(horizons, len(test))
@@ -300,7 +376,15 @@ def evaluate_forecast(
         }
     )
     return ForecastResult(
-        settings, predictions, metrics, cutoff, cadence, len(train), len(test), series.utc
+        settings,
+        predictions,
+        metrics,
+        cutoff,
+        cadence,
+        len(train),
+        len(test),
+        series.utc,
+        training_audit,
     )
 
 
@@ -309,6 +393,7 @@ def forecast_next(
     settings: ForecastSettings,
     *,
     predictor: Predictor | None = None,
+    trainer: Trainer | None = None,
     source_rows: Sequence[int] | pd.Index | None = None,
 ) -> pd.DataFrame:
     """Forecast selected horizons beyond the final observed timestamp, without future targets."""
@@ -329,10 +414,10 @@ def forecast_next(
         )
     horizons = np.asarray(settings.horizons, dtype=np.intp)
     train = np.empty(0, dtype=np.intp)
-    if settings.method == "gru":
+    if settings.method in {"gru", "foundation_tuned"}:
         if context + int(horizons[-1]) <= len(dates):
             train = _eligible_origins(dates, values, cadence, context, horizons)
-        if not len(train):
+        if not len(train) and settings.method == "gru":
             raise ConfigurationError("Aucune fenêtre historique complète pour entraîner le GRU.")
     try:
         target_dates = [origin + cadence * int(h) for h in horizons]
@@ -340,6 +425,9 @@ def forecast_next(
         raise ConfigurationError(
             "L’horizon dépasse les dates représentables à cette cadence."
         ) from exc
+    training_audit = None
+    if settings.method == "foundation_tuned":
+        predictor, training_audit = _fit_foundation(series, len(dates), train, settings, trainer)
     predicted = _model_predictions(
         settings,
         predictor,
@@ -349,7 +437,7 @@ def forecast_next(
         np.array([len(dates) - 1]),
         horizons,
     )[0]
-    return pd.DataFrame(
+    result = pd.DataFrame(
         {
             "Horizon": horizons,
             "Date origine": origin,
@@ -359,3 +447,8 @@ def forecast_next(
             "Persistance": values[-1],
         }
     )
+    result.attrs["utc"] = series.utc
+    result.attrs["cadence"] = cadence
+    if training_audit is not None:
+        result.attrs["training_audit"] = training_audit
+    return result

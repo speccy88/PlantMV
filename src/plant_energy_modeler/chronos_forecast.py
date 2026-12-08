@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -29,18 +30,23 @@ def load_chronos(
     Setting ``offline=False`` explicitly allows fetching the three checkpoint files.
     The returned predictor makes no Hub requests and accepts batches in chronological order.
     """
+    torch, chronos, hub = _chronos_runtime()
+    snapshot = _base_snapshot(hub, cache_dir, offline=offline)
+    pipeline = _load_cpu_pipeline(torch, chronos, snapshot)
+    return _point_predictor(torch, pipeline, seed)
+
+
+def _chronos_runtime() -> tuple[Any, Any, Any]:
     try:
-        torch = import_module("torch")
-        chronos = import_module("chronos")
-        hub = import_module("huggingface_hub")
+        return import_module("torch"), import_module("chronos"), import_module("huggingface_hub")
     except (ImportError, OSError, RuntimeError) as exc:
         raise ChronosUnavailableError(
             "Les dépendances locales de Chronos sont indisponibles. "
             "Installez l'extension de prévision Hugging Face de PlantMV."
         ) from exc
-    # The GRU trainer and Chronos sampler both use the default CPU generator.
-    from plant_energy_modeler.forecasting import TORCH_RNG_LOCK
 
+
+def _base_snapshot(hub: Any, cache_dir: str | Path | None, *, offline: bool) -> Path:
     try:
         snapshot = Path(
             hub.snapshot_download(
@@ -64,9 +70,15 @@ def load_chronos(
         )
         raise ChronosUnavailableError(message) from exc
 
+    return snapshot
+
+
+def _load_cpu_pipeline(torch: Any, chronos: Any, snapshot: Path) -> Any:
+    from plant_energy_modeler.forecasting import TORCH_RNG_LOCK
+
     try:
         with TORCH_RNG_LOCK, torch.random.fork_rng(devices=[]):
-            pipeline = chronos.ChronosPipeline.from_pretrained(
+            return chronos.ChronosPipeline.from_pretrained(
                 str(snapshot),
                 local_files_only=True,
                 trust_remote_code=False,
@@ -77,6 +89,10 @@ def load_chronos(
         raise ChronosUnavailableError(
             "Impossible de charger Chronos-T5 Tiny depuis les fichiers du cache local."
         ) from exc
+
+
+def _point_predictor(torch: Any, pipeline: Any, seed: int) -> ChronosForecaster:
+    from plant_energy_modeler.forecasting import TORCH_RNG_LOCK
 
     def predict(contexts: NDArray[np.float64], horizon: int) -> NDArray[np.float64]:
         with np.errstate(over="ignore", invalid="ignore"):

@@ -1842,8 +1842,9 @@ def _multivariate_workspace() -> None:
     if retrospective and analysis in {"Modélisation prédictive", "Surveillance"}:
         st.warning(
             "Une étape utilise des mesures ultérieures. Les résultats de cette branche "
-            "s’interprètent en rétrospective. Pour la surveillance directe, choisissez "
-            "une étape antérieure ou une préparation utilisant seulement les mesures passées."
+            "s’interprètent en rétrospective. Pour évaluer une prévision ou utiliser la "
+            "surveillance directe, choisissez les données brutes ou une préparation qui "
+            "utilise seulement les mesures disponibles à la date de prévision."
         )
     if analysis == "Modélisation prédictive":
         from predictive_view import render_predictive

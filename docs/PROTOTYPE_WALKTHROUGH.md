@@ -318,7 +318,7 @@ Dans **Analyse multivariée**, ouvrez l’analyse contenant les mesures. Sous **
 | Quelle est la valeur de la sortie lorsque je connais les autres mesures au même instant ? | **Estimation tabulaire** | Les variables explicatives X disponibles à cet instant permettent d’estimer la réponse Y. |
 | Quelles seront les prochaines valeurs de la mesure à partir de son historique ? | **Prévision chronologique** | Le modèle utilise les valeurs de la cible connues jusqu’à la date de départ de chaque prévision. |
 
-**Comparer les régressions sur une même période**
+#### Comparer les régressions sur une même période
 
 1. Ouvrez `Distillation.xlsx`, onglet `Données`. Dans la feuille **Modélisation prédictive**, choisissez **Estimation tabulaire**, puis **Comparer les modèles** sous **Objectif**.
 2. Choisissez `xD` dans **Variables à prédire (Y)**, puis `DateHeure` dans **Colonne de temps**. Dans **Variables explicatives (X)**, retenez uniquement `Température Top` et `Pression condenseur`. PlantMV écarte `xDcalc`, qui contient l’estimation de l’ancien modèle de distillation.
@@ -334,15 +334,15 @@ Comparez les méthodes en conservant les mêmes entrées et les mêmes observati
 
 Sur les 250 relevés horaires du classeur de distillation brut, cette répartition réserve 200 observations à l’apprentissage et les 50 dernières à la validation. Le **13 septembre 2002 à 09 h**, `xD` vaut **27,2**. À partir des deux entrées mesurées à 09 h, OLS donne **34,57**. Sur l’ensemble de la validation, sa MAE vaut **9,23** et sa RMSE **11,76**.
 
-**Comparer les prévisions dans le temps**
+#### Comparer les prévisions dans le temps
 
 1. Dans **Prévision chronologique**, choisissez `xD` comme **Variable à prévoir** et `DateHeure` comme **Horodatage des prévisions**.
 2. Dans **Méthodes de prévision**, retenez la persistance. Choisissez **24** dans **Longueur du contexte (pas)** pour fournir les 24 mesures précédant la prévision, puis saisissez `1, 2, 3` sous **Horizons de prévision (pas)**. Dans ce classeur horaire, ces horizons correspondent à 1 h, 2 h et 3 h après chaque départ.
 3. Réglez **Test chronologique (%)** sur **20**, puis cliquez sur **Évaluer les prévisions**. Sous **Évaluation sur les mesures de test**, comparez les méthodes horizon par horizon. **Horizon affiché (pas)** choisit la courbe. **Prévisions par origine et par horizon** détaille chaque départ, sa date cible et la mesure correspondante.
 
 - **Persistance** reprend à chaque horizon la dernière mesure connue au départ. Elle permet de vérifier ce qu’apportent les autres méthodes.
-- **Réseau GRU** utilise un réseau de neurones récurrent de PyTorch ajusté sur les premières observations de la série. Dans **Paramètres du réseau GRU**, choisissez les époques et le nombre d’unités cachées. Conservez la même **Graine aléatoire** pour reproduire un essai.
-- **Chronos T5 Tiny** utilise un modèle de séries temporelles préentraîné disponible sur Hugging Face et renvoie une prévision médiane. PlantMV charge la révision prévue de Chronos-T5 Tiny depuis le cache local. Pour obtenir les poids manquants, cliquez sur **Télécharger Chronos depuis Hugging Face**.
+- **Réseau GRU** entraîne un réseau récurrent PyTorch à partir de poids initialisés pour cet essai. Il apprend la relation entre les observations passées de votre série et ses valeurs aux horizons choisis. Dans **Paramètres du réseau GRU**, choisissez les époques et le nombre d’unités cachées. Conservez la même **Graine aléatoire** pour reproduire un essai.
+- **Chronos T5 Tiny** utilise les poids préentraînés du modèle de séries temporelles de Hugging Face. Il reçoit le contexte disponible à chaque départ et renvoie une prévision médiane. PlantMV charge les poids de Chronos au moment de leur utilisation. Le calcul s’effectue sur l’ordinateur qui exécute PlantMV. Seul le bouton **Télécharger Chronos depuis Hugging Face** demande les poids au dépôt distant. Les mesures du projet restent sur cet ordinateur.
 
 ![Débit de vapeur simulé, test de la persistance, du GRU et de Chronos sur 25 dates de départ avec affichage des prévisions à six heures.](images/prevision-temporelle.png)
 
@@ -350,11 +350,42 @@ Au premier départ de la période de test du classeur de distillation, le 13 sep
 
 Si les dates source comportent un fuseau, les dates d’origine et les dates cibles exportées sont indiquées en UTC avec le décalage `+00:00`. Si la source donne des heures locales sans fuseau, les tableaux et les CSV conservent ces heures.
 
-**Prévoir après les dernières mesures**
+#### Ajuster Chronos sur la série du projet
 
-Gardez les horizons `1, 2, 3` et cliquez sur **Prévoir après la dernière observation**. Sur le classeur de distillation, la dernière mesure de `xD` est **43,3** le **15 septembre 2002 à 10 h**. La persistance donne donc **43,3** aux trois dates suivantes du même jour, **11 h, 12 h et 13 h**. Le GRU, lorsqu’il est sélectionné pour cette opération, s’ajuste sur tout l’historique disponible. **Télécharger les prévisions futures (CSV)** conserve ces dates et les valeurs attendues dans `previsions-futures.csv`. Une erreur de prévision pourra être calculée lorsque les mesures correspondantes seront disponibles.
+Le modèle **Chronos T5 Tiny ajusté** part des poids préentraînés et les modifie à partir de fenêtres de votre série. Une fenêtre associe les observations connues à une date de départ et les valeurs qui les suivent. Lors du test chronologique, toutes les valeurs utilisées pour ajuster les poids précèdent la période réservée au test.
+
+1. Conservez **Données à afficher → Brutes**, ou choisissez une étape de préparation qui utilise uniquement des mesures déjà disponibles à chaque date. Une interpolation entre un relevé antérieur et un relevé ultérieur introduirait de l’information future. Dans **Méthodes de prévision**, ajoutez **Chronos T5 Tiny ajusté**. Conservez la cible, l’horodatage, la longueur du contexte, les horizons et la fraction de test établis pour cette comparaison. Si les poids d’origine sont déjà dans le cache local, poursuivez directement.
+2. Dans **Paramètres de l’ajustement Chronos**, **Époques Chronos** indique le nombre de passages sur les fenêtres retenues. Le **Taux d’apprentissage Chronos** règle l’amplitude des mises à jour des poids. **Fenêtres d’apprentissage maximales** limite le nombre d’exemples employés. Si davantage de fenêtres complètes sont disponibles, PlantMV en répartit la sélection sur toute la période d’apprentissage, dans l’ordre chronologique. Pour un premier essai, gardez les réglages proposés de deux époques, un taux de 0,0001 et un maximum de 64 fenêtres. Notez aussi la **Graine aléatoire**.
+3. Cliquez sur **Ajuster et comparer sur le test**. Le tableau inclut **Chronos T5 Tiny** avec ses poids d’origine et **Persistance** comme références. Pour chaque horizon, comparez les lignes des trois méthodes sur les mêmes dates de départ. Sous **Écart d’erreur après ajustement**, le gain de MAE ou de RMSE est la différence entre l’erreur de Chronos d’origine et celle du modèle ajusté, dans l’unité de la cible. Un gain positif indique que l’erreur a baissé. Un gain négatif indique qu’elle a augmenté. Si la MAE descend mais que la RMSE monte, inspectez les écarts importants sur la courbe de cet horizon.
+4. Le bilan indique la perte initiale et la perte finale sur l’ensemble des fenêtres retenues pour l’apprentissage. Cette perte mesure l’entropie croisée sur les valeurs codées par Chronos. Une diminution indique que les poids correspondent mieux à ces exemples. Pour juger les prévisions sur des observations ultérieures, utilisez les erreurs du test. Dans **Horizon affiché (pas)**, sélectionnez l’échéance importante pour le procédé. **Prévisions par origine et par horizon** permet de retrouver les valeurs mesurées aux dates qui expliquent l’écart. Téléchargez les résultats avec **Télécharger les métriques (CSV)** pour les gains par horizon et **Télécharger les prévisions de test (CSV)** pour les écarts individuels. Si vous choisissez vos réglages en fonction de ces résultats, cette période vous sert à la mise au point. Réservez alors une nouvelle période chronologique intacte pour l’évaluation finale.
+
+![Chaudière simulée, une époque sur 16 fenêtres. Sur 25 dates de test, le gain de MAE atteint 0,0835 unité de débit à 6 h.](images/chronos-ajustement.png)
+
+Dans l’exemple de `Distillation.xlsx` ci-dessus, conservez les 48 dates de départ, le contexte de 24 relevés et un test de 20 %. Avec 64 fenêtres, deux époques, un taux de 0,0001 et une graine de 42, voici les MAE obtenues sur `xD`.
+
+| Horizon | Persistance | Chronos préentraîné | Chronos ajusté | Gain de MAE après ajustement |
+| --- | ---: | ---: | ---: | ---: |
+| 1 h | 3,867 | 4,553 | 5,517 | −0,964 |
+| 2 h | 5,796 | 6,632 | 6,730 | −0,098 |
+| 3 h | 7,125 | 8,257 | 6,967 | +1,290 |
+
+À 1 h, la persistance présente ici la plus petite erreur moyenne. À 3 h, l’ajustement réduit la MAE de Chronos de 1,290 unité de `xD` et passe sous celle de la persistance. Ces valeurs concernent la période de test et les réglages indiqués.
+
+#### Prévoir après les dernières mesures
+
+1. Pour reprendre l’exemple de distillation, sélectionnez **Persistance**, conservez les horizons `1, 2, 3` et cliquez sur **Prévoir après la dernière observation**. La dernière mesure de `xD` est **43,3** le **15 septembre 2002 à 10 h**. La persistance donne **43,3** aux trois dates suivantes du même jour, **11 h, 12 h et 13 h**. Choisissez aussi le GRU pour l’entraîner sur tout l’historique disponible.
+2. Avec **Chronos T5 Tiny ajusté**, cliquez sur **Ajuster et prévoir après la dernière observation**. PlantMV repart des poids préentraînés et ajuste le modèle jusqu’au dernier relevé, avec les paramètres choisis. Les erreurs mesurées pendant le test décrivent l’ajustement réalisé sur la première partie de la série. Les nouvelles prévisions proviennent du modèle ajusté sur tout l’historique retenu.
+3. **Télécharger les prévisions futures (CSV)** conserve ces dates et les valeurs attendues dans `previsions-futures.csv`. Une erreur de prévision pourra être calculée lorsque les mesures correspondantes seront disponibles.
 
 ![Débit de vapeur simulé, prévisions des trois méthodes pour le 11 juin à 00 h, 05 h et 23 h à partir du dernier relevé du 10 juin à 23 h.](images/prevision-future.png)
+
+#### Réutiliser les poids Chronos d’une analyse
+
+1. Après **Ajuster et prévoir après la dernière observation**, saisissez un nom dans **Nom du modèle ajusté**, puis cliquez sur **Enregistrer le modèle ajusté**.
+2. À la réouverture de l’analyse, ouvrez **Modèles Chronos ajustés enregistrés**, choisissez le **Modèle Chronos à utiliser** et cliquez sur **Reprendre les paramètres du modèle** si nécessaire. Après la mise à jour de la source de l’analyse, conservez la même cible, la même colonne de temps et sa convention horaire, la même cadence et la même longueur de contexte. Vous pouvez choisir des horizons allant de 1 au pas maximal appris. La date de départ doit être égale ou postérieure à la fin de son entraînement.
+3. Cliquez sur **Prévoir avec le modèle enregistré** pour appliquer ces poids après la dernière observation. PlantMV charge les poids enregistrés dans l’analyse. Avec le classeur de distillation et les réglages du tableau, le modèle enregistré donne **44,61**, **42,16** et **40,36** pour le 15 septembre à 11 h, 12 h et 13 h. **Télécharger les prévisions du modèle enregistré (CSV)** exporte les résultats.
+
+![Chaudière simulée, ajustement de Chronos jusqu’au dernier relevé, prévisions aux trois horizons et réutilisation des poids du modèle enregistré.](images/chronos-ajustement-futur.png)
 
 **Installer les méthodes facultatives.** Depuis le dossier de PlantMV, la commande suivante installe l’interface, XGBoost, PyTorch et le logiciel de chargement de Chronos. Redémarrez PlantMV après l’installation.
 

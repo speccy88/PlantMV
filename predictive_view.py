@@ -530,7 +530,7 @@ def render_predictive(
     with chronological:
         from forecast_view import render_forecast
 
-        render_forecast(frame, rows, dates, signature, key)
+        render_forecast(frame, rows, dates, signature, key, root=root)
 
 
 def _compare_results(results: dict[str, PredictiveResult], key: str) -> None:

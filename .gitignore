@@ -24,6 +24,7 @@ build/
 /data/
 /projects/
 **/exploration/acp/
+**/chronos_checkpoints/
 /outputs/
 /reports/
 *.parquet

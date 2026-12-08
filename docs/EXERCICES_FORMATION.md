@@ -99,7 +99,7 @@ Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le proj
 3. Comparez les valeurs mesurées et prédites, les résidus et les indicateurs de validation. Consultez les coefficients PSL et l’importance des variables en projection (IVP, également appelée VIP).
 4. Dans **Réduire le modèle et comparer**, la capture de la p. 13 illustre une réduction par coefficient normalisé absolu d’au moins 0,1 **et** IVP d’au moins 0,8. Réajustez le modèle réduit et comparez sa précision à celle du modèle complet sur les mêmes observations de validation.
 
-Pour prolonger cet exercice avec PlantMV, le tutoriel **Fonctions de PlantMV → Régression tabulaire et prévision de séries temporelles** reprend le même classeur. Vous y comparerez OLS, Ridge et XGBoost sur deux capteurs, puis une prévision de `xD` à plusieurs horizons à partir de son historique.
+Pour prolonger cet exercice avec PlantMV, le tutoriel **Fonctions de PlantMV → Régression tabulaire et prévision de séries temporelles** reprend le même classeur. Vous y comparerez OLS, Ridge et XGBoost sur deux capteurs, puis des prévisions de `xD` à plusieurs horizons à partir de son historique. Vous pourrez aussi ajuster Chronos sur les premières observations et comparer ses erreurs à celles des poids préentraînés sur les mêmes dates de test.
 
 ## Bilan de la turbine
 

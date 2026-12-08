@@ -19,11 +19,81 @@ from plant_energy_modeler.chronos_forecast import (
     ChronosUnavailableError,
     load_chronos,
 )
+from plant_energy_modeler.chronos_tuning import ChronosTuningSettings, ChronosTuningSummary
 from plant_energy_modeler.errors import PlantEnergyModelerError
-from plant_energy_modeler.forecasting import ForecastResult, ForecastSettings, evaluate_forecast
+from plant_energy_modeler.forecasting import (
+    ForecastResult,
+    ForecastSettings,
+    ForecastTrainingAudit,
+    evaluate_forecast,
+    forecast_next,
+)
 from plot_view import display_plotly
 
-_METHODS = {"Persistance": "persistence", "Réseau GRU": "gru", "Chronos T5 Tiny": "foundation"}
+_BASE = "Chronos T5 Tiny"
+_TUNED = "Chronos T5 Tiny ajusté"
+_METHODS = {
+    "Persistance": "persistence",
+    "Réseau GRU": "gru",
+    _BASE: "foundation",
+    _TUNED: "foundation_tuned",
+}
+
+
+def _tuning_controls(key: str, seed: int) -> ChronosTuningSettings:
+    with st.expander("Paramètres de l’ajustement Chronos", expanded=True):
+        st.caption(
+            "L’ajustement repart des poids de Chronos T5 Tiny et les entraîne sur des fenêtres "
+            "de la cible. Le budget limite le nombre de fenêtres utilisées à chaque époque."
+        )
+        a, b, c = st.columns(3)
+        epochs = a.number_input("Époques Chronos", 1, 10, 2, key=f"forecast_tune_epochs_{key}")
+        rate = b.number_input(
+            "Taux d’apprentissage Chronos",
+            0.000001,
+            0.001,
+            value=0.0001,
+            step=0.000001,
+            format="%.6f",
+            key=f"forecast_tune_lr_{key}",
+        )
+        budget = c.number_input(
+            "Fenêtres d’apprentissage maximales", 1, 512, 64, key=f"forecast_tune_budget_{key}"
+        )
+    return ChronosTuningSettings(seed=seed, epochs=epochs, learning_rate=rate, max_windows=budget)
+
+
+def _show_training(
+    audit: ForecastTrainingAudit, summary: ChronosTuningSummary, *, evaluation: bool, utc: bool
+) -> None:
+    zone = " UTC" if utc else ""
+    phase = "évaluation" if evaluation else "prévision future"
+    st.markdown(f"#### Bilan de l’ajustement Chronos · {phase}")
+    st.caption(
+        f"Premier contexte · {audit.first_context_time}{zone} · Dernière cible d’apprentissage · "
+        f"{audit.last_label_time}{zone}. Les fenêtres sont réparties sur l’historique admissible."
+    )
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Fenêtres admissibles": audit.eligible_windows,
+                    "Fenêtres utilisées": audit.used_windows,
+                    "Époques": summary.epochs,
+                    "Mises à jour": summary.updates,
+                    "Taux d’apprentissage": summary.learning_rate,
+                    "Perte initiale": summary.initial_loss,
+                    "Perte finale": summary.final_loss,
+                }
+            ]
+        ),
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(
+        "Les pertes sont les entropies croisées moyennes sur les mêmes fenêtres "
+        "d’apprentissage avant et après l’ajustement. Le test mesure les erreurs de prévision."
+    )
 
 
 def _horizons(text: str) -> list[int]:
@@ -72,7 +142,7 @@ def _chronos_controls(key: str, seed: int) -> str:
                 for run in ("test", "future"):
                     result_key = f"forecast_result_{run}_{key}"
                     saved = st.session_state.get(result_key)
-                    if saved is not None and "Chronos T5 Tiny" in saved[2]:
+                    if saved is not None and {_BASE, _TUNED}.intersection(saved[2]):
                         st.session_state.pop(result_key)
                 st.success(
                     "Chronos est disponible dans le cache local. "
@@ -109,6 +179,26 @@ def _evaluation(results: dict[str, ForecastResult], key: str) -> None:
     )
     metrics = metrics[["Méthode", *reference.metrics.columns]]
     st.dataframe(metrics, hide_index=True, width="stretch")
+    methods = {result.settings.method: name for name, result in results.items()}
+    if "foundation" in methods and "foundation_tuned" in methods:
+        base = results[methods["foundation"]].metrics.set_index("Horizon")
+        tuned = results[methods["foundation_tuned"]].metrics.set_index("Horizon")
+        gains = (base[["MAE", "RMSE"]] - tuned[["MAE", "RMSE"]]).rename(
+            columns={"MAE": "Gain de MAE", "RMSE": "Gain de RMSE"}
+        )
+        st.markdown("#### Écart d’erreur après ajustement")
+        st.dataframe(gains.reset_index(), hide_index=True, width="stretch")
+        st.caption(
+            "Chaque gain est l’erreur de Chronos d’origine moins celle de Chronos ajusté, "
+            "dans l’unité de la cible. Un gain positif indique une erreur plus faible après "
+            "ajustement. Un gain négatif indique une erreur plus élevée."
+        )
+        metrics = metrics.merge(
+            gains.reset_index().assign(Méthode=methods["foundation_tuned"]),
+            on=["Méthode", "Horizon"],
+            how="left",
+            validate="many_to_one",
+        )
     st.caption(
         "MAE et RMSE sont exprimées dans l’unité de la cible. Le biais est la moyenne de "
         "la mesure moins la prévision. La persistance reprend la valeur observée à l’origine."
@@ -179,7 +269,13 @@ def _future(results: dict[str, pd.DataFrame], key: str) -> None:
 
 
 def render_forecast(
-    frame: pd.DataFrame, rows: pd.Index, clocks: list[str], source_signature: str, key: str
+    frame: pd.DataFrame,
+    rows: pd.Index,
+    clocks: list[str],
+    source_signature: str,
+    key: str,
+    *,
+    root: Path | None = None,
 ) -> None:
     targets = [
         c for c in frame.select_dtypes(include="number") if not pd.api.types.is_bool_dtype(frame[c])
@@ -201,18 +297,13 @@ def render_forecast(
         key=f"forecast_methods_{key}",
     )
     a, b, c = st.columns(3)
-    context = a.number_input(
-        "Longueur du contexte (pas)",
-        min_value=1,
-        value=min(48, max(1, len(rows) // 4)),
-        key=f"forecast_context_{key}",
-    )
+    context_key = f"forecast_context_{key}"
+    horizons_key = f"forecast_horizons_{key}"
+    st.session_state.setdefault(context_key, min(48, max(1, len(rows) // 4)))
     initial = [h for h in (1, 6, 24) if h <= max(1, len(rows) // 5)]
-    text = b.text_input(
-        "Horizons de prévision (pas)",
-        value=", ".join(map(str, initial)),
-        key=f"forecast_horizons_{key}",
-    )
+    st.session_state.setdefault(horizons_key, ", ".join(map(str, initial)))
+    context = a.number_input("Longueur du contexte (pas)", min_value=1, step=1, key=context_key)
+    text = b.text_input("Horizons de prévision (pas)", key=horizons_key)
     test_pct = c.number_input(
         "Test chronologique (%)", min_value=5, max_value=80, value=20, key=f"forecast_test_{key}"
     )
@@ -232,7 +323,7 @@ def render_forecast(
             hidden = b.number_input(
                 "Unités cachées GRU", min_value=1, value=16, key=f"forecast_hidden_{key}"
             )
-    if {"Réseau GRU", "Chronos T5 Tiny"}.intersection(methods):
+    if {"Réseau GRU", _BASE, _TUNED}.intersection(methods):
         seed = st.number_input(
             "Graine aléatoire",
             min_value=0,
@@ -240,12 +331,29 @@ def render_forecast(
             value=42,
             key=f"forecast_seed_{key}",
         )
-    cache = _chronos_controls(key, seed) if "Chronos T5 Tiny" in methods else ""
+    cache = _chronos_controls(key, seed) if {_BASE, _TUNED}.intersection(methods) else ""
+    tuning = _tuning_controls(key, seed) if _TUNED in methods else None
     try:
         horizons = _horizons(text)
     except ValueError as exc:
         st.info(str(exc))
         return
+    if root is not None:
+        from forecast_checkpoint_view import archived_forecasts
+
+        archived_forecasts(
+            root,
+            key,
+            frame,
+            rows,
+            source_signature,
+            target,
+            time,
+            context,
+            horizons,
+            clocks,
+            targets,
+        )
     if not methods:
         st.info("Choisissez au moins une méthode de prévision.")
         return
@@ -253,9 +361,28 @@ def render_forecast(
         "La prévision après la dernière observation utilise toutes les mesures disponibles "
         "dans le périmètre choisi. Le pourcentage de test concerne seulement l’évaluation."
     )
+    if tuning:
+        st.caption(
+            "L’évaluation ajuste les poids uniquement avant le test et compare Chronos ajusté, "
+            "Chronos d’origine et la persistance aux mêmes dates. La prévision future entraîne "
+            "un autre ajustement sur tout l’historique disponible."
+        )
     a, b = st.columns(2)
-    evaluate = a.button("Évaluer les prévisions", key=f"forecast_eval_{key}")
-    future = b.button("Prévoir après la dernière observation", key=f"forecast_future_{key}")
+    evaluate = a.button(
+        "Ajuster et comparer sur le test" if tuning else "Évaluer les prévisions",
+        key=f"forecast_eval_{key}",
+    )
+    future = b.button(
+        "Ajuster et prévoir après la dernière observation"
+        if tuning
+        else "Prévoir après la dernière observation",
+        key=f"forecast_future_{key}",
+    )
+    # Store the selected methods separately so the automatic test baselines do not
+    # change the identity of the future run or silently disappear on the next rerun.
+    run_methods = (
+        list(dict.fromkeys(["Persistance", _BASE, *methods])) if tuning and evaluate else methods
+    )
     settings = {
         name: ForecastSettings(
             target=target,
@@ -267,33 +394,50 @@ def render_forecast(
             hidden_size=hidden,
             epochs=epochs,
             seed=seed,
+            **({"tuning_max_windows": tuning.max_windows} if name == _TUNED and tuning else {}),
         )
-        for name in methods
+        for name in run_methods
     }
     signature = (
         source_signature,
         cache,
-        tuple(item.model_dump_json() for item in settings.values()),
+        tuning,
+        tuple(settings[name].model_dump_json() for name in methods),
     )
     if evaluate or future:
         results, errors = {}, {}
+        tuned_model = None
+
+        def train(contexts, futures):
+            from plant_energy_modeler.chronos_tuning import tune_chronos
+
+            nonlocal tuned_model
+            assert tuning is not None
+            tuned_model = tune_chronos(
+                contexts,
+                futures,
+                cache_dir=Path(cache).expanduser() if cache else None,
+                **tuning.model_dump(),
+            )
+            return tuned_model
+
         for name, config in settings.items():
             try:
                 with st.spinner(f"Calcul des prévisions · {name}"):
                     model = None
-                    if config.method == "foundation":
+                    if name in {_BASE, _TUNED}:
                         if context > CHRONOS_CONTEXT_LIMIT or max(horizons) > CHRONOS_HORIZON_LIMIT:
                             raise ValueError(
                                 f"Chronos accepte un contexte de {CHRONOS_CONTEXT_LIMIT} pas au "
                                 f"maximum et des horizons d’au plus {CHRONOS_HORIZON_LIMIT} pas."
                             )
-                        model = _chronos(cache, seed)
-                    if evaluate:
-                        result = evaluate_forecast(frame, config, source_rows=rows, predictor=model)
+                        if name == _BASE:
+                            model = _chronos(cache, seed)
+                    compute = evaluate_forecast if evaluate else forecast_next
+                    if name == _TUNED:
+                        result = compute(frame, config, source_rows=rows, trainer=train)
                     else:
-                        from plant_energy_modeler.forecasting import forecast_next
-
-                        result = forecast_next(frame, config, source_rows=rows, predictor=model)
+                        result = compute(frame, config, source_rows=rows, predictor=model)
                     results[name] = result
             except (
                 PlantEnergyModelerError,
@@ -306,7 +450,13 @@ def render_forecast(
             ) as exc:
                 errors[name] = str(exc)
         run = "test" if evaluate else "future"
-        st.session_state[f"forecast_result_{run}_{key}"] = (signature, results, errors)
+        st.session_state[f"forecast_result_{run}_{key}"] = (
+            signature,
+            results,
+            errors,
+            tuned_model.summary if tuned_model is not None else None,
+            tuned_model if future and _TUNED in results else None,
+        )
     for run in ("test", "future"):
         saved = st.session_state.get(f"forecast_result_{run}_{key}")
         if saved is None or saved[0] != signature:
@@ -318,3 +468,12 @@ def render_forecast(
                 _evaluation(saved[1], key)
             else:
                 _future(saved[1], key)
+            if _TUNED in saved[1]:
+                result = saved[1][_TUNED]
+                audit = result.training_audit if run == "test" else result.attrs["training_audit"]
+                utc = result.utc if run == "test" else result.attrs["utc"]
+                _show_training(audit, saved[3], evaluation=run == "test", utc=utc)
+                if run == "future" and root is not None:
+                    from forecast_checkpoint_view import save_adjustment
+
+                    save_adjustment(root, key, settings[_TUNED], result, saved[4])

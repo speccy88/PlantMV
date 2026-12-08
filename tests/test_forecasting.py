@@ -179,3 +179,102 @@ def test_future_gru_refits_until_last_observed_row():
     assert (first["Ligne origine"] == 39).all()
     assert np.isfinite(first["Prévu"]).all()
     assert not np.allclose(first["Prévu"], first["Persistance"])
+
+
+def test_fine_tuning_excludes_incomplete_future_sequences_samples_and_preserves_common_test():
+    # Source IDs run backwards. Omitted hours, and missing labels between +1 and +3,
+    # must not become complete training examples just because their endpoints are finite.
+    chronological = _series(110)
+    chronological.loc[[16, 33, 86], "Vapeur"] = np.nan
+    raw = chronological.iloc[::-1].reset_index(drop=True)
+    keep = [row for row in range(len(raw)) if row not in {109 - 7, 109 - 90}]
+    config = _settings(method="foundation_tuned", tuning_max_windows=7, train_fraction=0.4)
+    callbacks = []
+    predicted_batches = []
+
+    def train(contexts, futures):
+        callbacks.append((contexts.copy(), futures.copy()))
+
+        def predict(inputs, horizon):
+            predicted_batches.append(len(inputs))
+            return np.repeat(inputs[:, -1:], horizon, axis=1)
+
+        return predict
+
+    result = evaluate_forecast(raw, config, source_rows=keep, trainer=train)
+    plain = evaluate_forecast(
+        raw, config.model_copy(update={"method": "persistence"}), source_rows=keep
+    )
+    pd.testing.assert_frame_equal(result.predictions, plain.predictions)
+    assert len(callbacks) == 1 and sum(predicted_batches) == result.test_origins
+    assert len(predicted_batches) > 1
+    pd.testing.assert_frame_equal(result.metrics, plain.metrics)
+    suffix = chronological.loc[chronological["Heure"].ge(result.cutoff)]
+    split_hour = int(suffix.index.min())
+    valid = [
+        i for i in range(3, split_hour - 3) if not {7, 16, 33}.intersection(range(i - 3, i + 4))
+    ]
+    chosen = np.array(valid)[np.linspace(0, len(valid) - 1, 7, dtype=int)]
+    inputs, futures = callbacks[0]
+    np.testing.assert_array_equal(inputs, chosen[:, None] + np.arange(-3, 1))
+    np.testing.assert_array_equal(futures, chosen[:, None] + np.arange(1, 4))
+    audit = result.training_audit
+    assert audit is not None
+    assert audit.candidate_windows == plain.train_origins
+    assert audit.eligible_windows == len(valid) < audit.candidate_windows
+    assert audit.used_windows == 7 and audit.context_length == 4 and audit.max_horizon == 3
+    assert audit.origin_rows == tuple(109 - chosen)
+    assert audit.context_start_rows == tuple(109 - (chosen - 3))
+    assert audit.label_end_rows == tuple(109 - (chosen + 3))
+    assert audit.last_label_time < result.cutoff
+
+    changed = raw.copy()
+    selected = changed["Heure"].ge(result.cutoff)
+    changed.loc[selected, "Vapeur"] += 7000
+    repeated = evaluate_forecast(changed, config, source_rows=keep, trainer=train)
+    assert repeated.training_audit == audit
+    np.testing.assert_array_equal(callbacks[1][0], inputs)
+    np.testing.assert_array_equal(callbacks[1][1], futures)
+    assert result.predictions.iloc[0]["Prévu"] == repeated.predictions.iloc[0]["Prévu"]
+    # A missing unrequested +2 in the test does not disqualify this origin from scoring.
+    assert 109 - 84 in set(result.predictions["Ligne origine"])
+
+
+def test_fine_tuning_future_uses_last_historical_label_and_records_utc_cadence():
+    raw = _series(40).iloc[::-1].reset_index(drop=True)
+    config = _settings(method="foundation_tuned", tuning_max_windows=1, train_fraction=0.15)
+    seen = []
+
+    def train(contexts, futures):
+        seen.append((contexts.tolist(), futures.tolist()))
+        return lambda x, h: x[:, -1, None] + np.arange(1, h + 1)
+
+    result = forecast_next(raw, config, trainer=train)
+    assert seen == [([[33.0, 34.0, 35.0, 36.0]], [[37.0, 38.0, 39.0]])]
+    assert result["Prévu"].tolist() == [40.0, 42.0]
+    audit = result.attrs["training_audit"]
+    assert audit.origin_rows == (3,) and audit.label_end_rows == (0,)
+    assert audit.eligible_windows == 34 and audit.used_windows == 1
+    assert audit.last_label_time == result["Date origine"].iloc[0]
+    assert result.attrs["cadence"] == pd.Timedelta(1, unit="h") and result.attrs["utc"]
+    assert forecast_next(raw, _settings()).attrs.keys() == {"cadence", "utc"}
+
+
+def test_fine_tuning_requires_real_trainer_and_fully_observed_future():
+    raw = _series(45)
+    cfg = _settings(method="foundation_tuned", context_length=1)
+    with pytest.raises(ConfigurationError, match="modèle de fondation à ajuster"):
+        evaluate_forecast(raw, cfg)
+    with pytest.raises(ConfigurationError, match="pas renvoyé de modèle"):
+        forecast_next(raw, cfg, trainer=lambda x, y: None)
+    raw.loc[np.arange(len(raw)) % 4 == 2, "Vapeur"] = np.nan
+    # +1 and +3 have valid data for some origins but no four-point run exists.
+    assert evaluate_forecast(raw, cfg.model_copy(update={"method": "persistence"})).test_origins
+
+    def unexpected(*args):
+        pytest.fail("A trainer cannot run with missing output labels")
+
+    with pytest.raises(ConfigurationError, match="tous les pas"):
+        evaluate_forecast(raw, cfg, trainer=unexpected)
+    with pytest.raises(ConfigurationError, match="tous les pas"):
+        forecast_next(raw, cfg, trainer=unexpected)
