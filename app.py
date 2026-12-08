@@ -1712,7 +1712,7 @@ def _multivariate_workspace() -> None:
         sheet_type = analysis if work_sheet.is_primary else SHEET_LABELS[work_sheet.kind]
         source_info.caption(
             f"{project_context}  ›  Feuille « {work_sheet.name} » · {sheet_type}  \n"
-            f"Source {source_label}"
+            f"Source {source_label} · Groupes de cette analyse : {len(groups.groups)}"
         )
         options = stage_options(groups.steps)
         with stage_panel:

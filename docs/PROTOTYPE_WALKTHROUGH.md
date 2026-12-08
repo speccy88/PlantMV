@@ -39,6 +39,8 @@ Le projet conserve la copie des sources importées. Le fichier actif est commun 
 3. Pour étudier un autre aspect du procédé, créez une deuxième analyse sur la même source. Par exemple, dans la feuille `Data` du classeur BLRB, une analyse de production peut retenir les mesures `FIC_vapeur` et `FIC_LiqueurNoire`. Une analyse des fumées peut retenir `AI_SO2Chem` et `AIC_oxygene`. Les deux utilisent `Time` comme axe temporel.
 4. Dans **Analyses du projet**, cliquez sur la carte d’une analyse pour reprendre ses réglages. Chaque carte indique le nom, **Basée sur le temps** ou **Basée sur les observations**, et le nombre de variables hors horodatages. La carte sélectionnée porte la mention **Active**. Au-delà de six analyses, utilisez **Rechercher une analyse** ou **Page des analyses**. Pour modifier une analyse nommée, ouvrez **Variables de l’analyse** et confirmez avec **Enregistrer les variables**. Dans une série temporelle, **Variables à tracer** sert ensuite à choisir les courbes du graphique courant.
 
+Une **Nouvelle analyse** démarre sans groupe, même si elle utilise le même fichier, le même onglet et les mêmes variables. Une **Nouvelle feuille** retrouve les groupes de son analyse. **Enregistrer l’analyse ACP dans le projet** sauvegarde un modèle dans l’analyse active.
+
 La carte **Analyse principale** donne accès au travail réalisé avant la création des analyses nommées.
 
 Un groupe créé sur le plateau de SO₂ dans l’analyse des fumées peut servir à comparer ces mêmes observations dans son ACP. Dans l’analyse de production, vous pouvez créer un groupe différent sur les arrêts et fixer des plages de débit propres à cette analyse.

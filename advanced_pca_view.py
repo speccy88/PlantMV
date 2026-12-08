@@ -361,6 +361,10 @@ def _save_snapshot(
     protocol: PcaProtocol,
 ) -> None:
     with st.expander("Enregistrer l’analyse ACP dans le projet"):
+        st.caption(
+            "Cet enregistrement conserve le modèle dans l’analyse active. "
+            "Pour isoler vos groupes, ouvrez Analyses du projet → Nouvelle analyse."
+        )
         with st.form(f"diag_save_form_{view.key}"):
             name = st.text_input("Nom de l’analyse ACP", max_chars=150, key=f"diag_name_{view.key}")
             save = st.form_submit_button("Enregistrer l’analyse ACP", key=f"diag_store_{view.key}")

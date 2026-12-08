@@ -225,6 +225,7 @@ def render_analysis_picker(
     with st.container(key="project_analysis_cards"):
         _catalog(root, records, active, source, sheet, measures, clocks, key, on_switch_source)
     with st.expander("Nouvelle analyse"):
+        st.caption("La nouvelle analyse utilise la source du projet et démarre sans groupe.")
         name = st.text_input("Nom de l’analyse", max_chars=96, key=f"{key}_name")
         subset = _choose_variables(
             measures,

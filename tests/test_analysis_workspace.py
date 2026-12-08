@@ -232,3 +232,39 @@ def test_primary_time_calendar_histogram_and_detail_persist_without_catalog_migr
     assert find(reopened.datetime_input, "Début").value == new_start
     assert find(reopened.number_input, "Nombre de classes").value == 15
     assert not (tmp_path / "analyses" / "catalog.json").exists()
+
+
+def test_creating_analysis_on_identical_source_starts_without_groups(tmp_path, monkeypatch):
+    x = np.arange(16.0)
+    frame = pd.DataFrame({"A": x, "B": np.sin(x), "C": np.cos(x)})
+    source = save_source_snapshot(tmp_path, "Mesures.csv", frame.to_csv(index=False).encode())
+    first = create_analysis(tmp_path, "Première analyse", source=source)
+    identity = observation_source_key(source, None, None)
+    save_observation_groups(
+        first.workspace_root(tmp_path),
+        analysis_observation_key(first, identity),
+        ObservationGroups(groups=[ObservationGroup(name="Arrêt", color="#123456", rows=[2])]),
+    )
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+    app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=40).run()
+    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+
+    def group_names():
+        assert not app.exception and not app.error
+        return next(w for w in app.multiselect if w.label == "Groupes masqués").options
+
+    assert "Arrêt" in group_names()
+    next(w for w in app.text_input if w.label == "Nom de l’analyse").input("Deuxième analyse")
+    next(w for w in app.button if w.label == "Créer l’analyse").click().run()
+    assert group_names() == ["Sans groupe"]
+    active = get_active_analysis(tmp_path)
+    assert active.name == "Deuxième analyse"
+    save_observation_groups(
+        active.workspace_root(tmp_path),
+        analysis_observation_key(active, identity),
+        ObservationGroups(groups=[ObservationGroup(name="Essai", color="#123456", rows=[2])]),
+    )
+    app.run()
+    assert "Essai" in group_names()
+    next(b for b in app.button if b.key and b.key.endswith("_open_" + first.id)).click().run()
+    assert "Arrêt" in group_names() and "Essai" not in group_names()
