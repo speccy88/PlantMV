@@ -122,11 +122,11 @@ def _choose_models(numeric: list[str], key: str) -> tuple[str, object, list[Pred
 
     models = {predicted_signal(model): model for model in _pending_predictions()}
     uploads = st.file_uploader(
-        "Modèles prédictifs PLS ou neuronaux (JSON)",
+        "Capteurs logiciels enregistrés (JSON)",
         type="json",
         accept_multiple_files=True,
         key=f"{key}_pred_upload",
-        help="Chaque modèle fournit une prévision pour sa cible.",
+        help="Chaque capteur estime sa cible à partir des mesures disponibles au même instant.",
     )
     for attachment in uploads:
         incoming = PredictiveArtifact.model_validate_json(attachment.getvalue())

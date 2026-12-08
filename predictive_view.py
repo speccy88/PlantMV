@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from analysis_display import time_columns
 from observation_view import ObservationView, add_observation_points, draw_selectable
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exercise_predictive import (
@@ -36,19 +38,36 @@ def _defaults(columns: list[str]) -> list[str]:
     return columns[-1:]
 
 
+_METHODS = {
+    "Projection sur les structures latentes (PSL)": "pls",
+    "Réseau neuronal": "mlp",
+    "Régression linéaire (OLS)": "ols",
+    "Régression Ridge": "ridge",
+    "XGBoost": "xgboost",
+}
+_NAMES = {method: name for name, method in _METHODS.items()}
+
+
 def _fit_panel(
-    frame: pd.DataFrame, defaults: list[str], numeric: list[str], key: str
-) -> PredictiveSettings | None:
+    frame: pd.DataFrame,
+    defaults: list[str],
+    numeric: list[str],
+    dates: list[str],
+    key: str,
+    *,
+    compare: bool,
+) -> list[PredictiveSettings]:
     columns = frame.columns.tolist()
-    dates = frame.select_dtypes(include=["datetime", "datetimetz"]).columns.tolist()
+    if not dates:
+        st.info("La validation chronologique nécessite une colonne de dates dans cette feuille.")
+        return []
     choices = st.columns([2, 1])
     targets = choices[0].multiselect(
         "Variables à prédire (Y)", numeric, default=defaults, key=f"targets_{key}"
     )
     clock = choices[1].selectbox(
         "Colonne de temps",
-        columns,
-        index=columns.index(dates[0]) if dates else 0,
+        dates,
         key=f"clock_{key}",
     )
     excluded = {*targets, clock}
@@ -76,19 +95,25 @@ def _fit_panel(
         default=initial,
         key=f"features_{key}_{tuple(targets)}_{clock}",
     )
-    mode = st.radio(
-        "Méthode prédictive",
-        ["Projection sur les structures latentes (PSL)", "Réseau neuronal"],
-        horizontal=True,
-        key=f"method_{key}",
-    )
+    if compare:
+        chosen = st.multiselect(
+            "Méthodes à comparer",
+            list(_METHODS),
+            default=[_NAMES["ols"], _NAMES["ridge"]],
+            key=f"comparators_{key}",
+        )
+    else:
+        chosen = [
+            st.radio("Méthode prédictive", list(_METHODS), horizontal=True, key=f"method_{key}")
+        ]
+    methods = [_METHODS[label] for label in chosen]
     cols = st.columns(3)
     fraction = cols[0].number_input(
         "Validation chronologique (%)", min_value=5, max_value=70, value=20, key=f"fraction_{key}"
     )
-    comps, neurons, iterations, folds = 1, 8, 150, 3
-    if mode.startswith("Projection"):
-        comps = cols[1].number_input(
+    options = {}
+    if "pls" in methods:
+        components = cols[1].number_input(
             "Composantes PSL",
             min_value=1,
             max_value=max(1, len(features)),
@@ -98,7 +123,8 @@ def _fit_panel(
         folds = cols[2].number_input(
             "Blocs de validation croisée", min_value=2, max_value=8, value=3, key=f"folds_{key}"
         )
-    else:
+        options["pls"] = {"components": components, "folds": folds}
+    if "mlp" in methods:
         neurons = cols[1].number_input(
             "Neurones de la couche cachée",
             min_value=1,
@@ -109,20 +135,43 @@ def _fit_panel(
         iterations = cols[2].number_input(
             "Itérations maximales", min_value=1, max_value=5000, value=150, key=f"iterations_{key}"
         )
+        options["mlp"] = {"hidden_neurons": neurons, "iterations": iterations}
+    if "ridge" in methods:
+        penalty = cols[1].number_input(
+            "Pénalité Ridge (alpha)", min_value=0.01, value=1.0, step=0.1, key=f"ridge_alpha_{key}"
+        )
+        options["ridge"] = {"ridge_alpha": penalty}
+    if "xgboost" in methods:
+        if find_spec("xgboost") is None:
+            st.info("Pour utiliser XGBoost, exécutez `uv sync --extra ui --extra xgboost`.")
+        a, b, c = st.columns(3)
+        trees = a.number_input("Arbres XGBoost", 1, 2000, 100, key=f"xgb_trees_{key}")
+        depth = b.number_input("Profondeur maximale XGBoost", 1, 12, 3, key=f"xgb_depth_{key}")
+        rate = c.number_input(
+            "Taux d’apprentissage XGBoost", 0.001, 1.0, 0.1, key=f"xgb_rate_{key}"
+        )
+        options["xgboost"] = {
+            "xgb_estimators": trees,
+            "xgb_max_depth": depth,
+            "xgb_learning_rate": rate,
+        }
     if not features or not targets:
         st.info("Choisissez au moins une entrée et une sortie.")
-        return None
-    return PredictiveSettings(
-        predictors=features,
-        targets=targets,
-        time_column=clock,
-        method="pls" if mode.startswith("Projection") else "mlp",
-        components=comps,
-        hidden_neurons=neurons,
-        iterations=iterations,
-        validation_fraction=fraction / 100,
-        folds=folds,
-    )
+        return []
+    if compare and len(methods) < 2:
+        st.info("Choisissez au moins deux méthodes pour la comparaison.")
+        return []
+    return [
+        PredictiveSettings(
+            predictors=features,
+            targets=targets,
+            time_column=clock,
+            method=method,
+            validation_fraction=fraction / 100,
+            **options.get(method, {}),
+        )
+        for method in methods
+    ]
 
 
 def _predictions(result: PredictiveResult, target: str, view: ObservationView, key: str) -> None:
@@ -304,6 +353,11 @@ def _reduce(
             except (PlantEnergyModelerError, ValueError) as exc:
                 st.error(str(exc))
         refit = st.session_state.get(f"pred_refit_{key}")
+        if refit is not None and (
+            refit.settings.predictors != reduced or refit.settings.components != k
+        ):
+            st.session_state.pop(f"pred_refit_{key}", None)
+            refit = None
         if refit is not None:
             st.caption(
                 "Les deux ajustements utilisent les mêmes lignes et la même date de séparation."
@@ -419,8 +473,12 @@ def _library(root: Path, data: pd.DataFrame, key: str) -> None:
             st.info("Entrées requises dans cette feuille : " + ", ".join(sorted(missing)))
             return
         predicted = pd.DataFrame(index=data.index)
-        for artifact in artifacts:
-            predicted["Prédiction · " + artifact.target] = artifact.predict(data)
+        try:
+            for artifact in artifacts:
+                predicted["Prédiction · " + artifact.target] = artifact.predict(data)
+        except (PlantEnergyModelerError, ValueError, ImportError, OSError, RuntimeError) as exc:
+            st.warning(f"Application du capteur logiciel impossible ({exc}).")
+            return
         st.dataframe(predicted, width="stretch")
         st.download_button(
             "Télécharger les estimations de cette source",
@@ -440,17 +498,16 @@ def _library(root: Path, data: pd.DataFrame, key: str) -> None:
 
 
 def render_predictive(
-    frame: pd.DataFrame, included: pd.Index, view: ObservationView, *, data_key: object, root: Path
+    frame: pd.DataFrame,
+    included: pd.Index,
+    view: ObservationView,
+    *,
+    data_key: object,
+    root: Path,
+    presentation_id: str | None = None,
 ) -> None:
     st.subheader("Modélisation prédictive")
-    active = frame.iloc[included].copy()
-    active.index = included
-    _library(root, active, view.key)
-    numeric = frame.select_dtypes(include="number").columns.tolist()
-    if len(numeric) < 2:
-        st.info("La modélisation nécessite au moins une entrée et une sortie numériques.")
-        return
-    key = view.key
+    key = presentation_id or view.key
     options = {
         "Toutes les observations": included,
         "Observations visibles après filtrage": view.visible,
@@ -463,29 +520,145 @@ def render_predictive(
     rows = options[choice]
     data = frame.iloc[rows].copy()
     data.index = rows
-    st.caption(
-        f"{len(rows):,} observations dans le périmètre choisi. "
-        "Les lignes complètes les plus récentes servent à la validation externe."
-    )
-    settings = _fit_panel(frame, _defaults(numeric), numeric, key)
     signature = sha256(
         (repr(data_key) + choice).encode() + rows.to_numpy(dtype=np.int64).tobytes()
     ).hexdigest()
-    if st.button("Ajuster le modèle", disabled=settings is None, key=f"pred_fit_{key}"):
-        try:
-            with st.spinner("Ajustement et validation du modèle…"):
-                fitted = fit_predictive(data, settings)
-            st.session_state[f"pred_result_{key}"] = (signature, fitted)
-        except (PlantEnergyModelerError, ValueError, np.linalg.LinAlgError) as exc:
-            st.error(str(exc))
-    saved = st.session_state.get(f"pred_result_{key}")
-    if saved is None or saved[0] != signature or settings != saved[1].settings:
+    dates = time_columns(frame, None)
+    tabular, chronological = st.tabs(["Estimation tabulaire", "Prévision chronologique"])
+    with tabular:
+        _estimate(frame, data, included, dates, view, key, root, signature)
+    with chronological:
+        from forecast_view import render_forecast
+
+        render_forecast(frame, rows, dates, signature, key)
+
+
+def _compare_results(results: dict[str, PredictiveResult], key: str) -> None:
+    reference = next(iter(results.values()))
+    for result in results.values():
+        if not result.predictions["Période"].equals(reference.predictions["Période"]):
+            st.error(
+                "Les modèles utilisent des périodes différentes. La comparaison est indisponible."
+            )
+            return
+    metrics = pd.concat(
+        [r.metrics.assign(Méthode=name) for name, r in results.items()], ignore_index=True
+    )
+    columns = ["Méthode", *reference.metrics.columns]
+    metrics = metrics[columns]
+    st.markdown("#### Comparaison sur les mêmes observations")
+    st.dataframe(metrics.loc[metrics["Période"].eq("Validation")], hide_index=True, width="stretch")
+    st.caption(
+        "La validation contient les mêmes dates et les mêmes lignes pour toutes les méthodes."
+    )
+    y = st.selectbox("Sortie à comparer", reference.settings.targets, key=f"pred_compare_y_{key}")
+    p = reference.predictions.query("Période == 'Validation'").sort_values(
+        "Horodatage", kind="stable"
+    )
+    chart = go.Figure()
+    chart.add_scattergl(
+        x=p["Horodatage"], y=p[f"Mesure · {y}"], mode="lines+markers", name="Mesure"
+    )
+    tables = []
+    for name, result in results.items():
+        chart.add_scattergl(
+            x=p["Horodatage"],
+            y=result.predictions.loc[p.index, f"Prédiction · {y}"],
+            name=name,
+            mode="lines",
+        )
+        tables.append(
+            result.predictions.rename_axis("Ligne source (base 0)")
+            .reset_index()
+            .assign(Méthode=name)
+        )
+    chart.update_layout(xaxis_title="Temps de validation", yaxis_title=y, height=350)
+    display_plotly(chart, width="stretch", key=f"pred_comparison_chart_{key}")
+    a, b = st.columns(2)
+    a.download_button(
+        "Télécharger la comparaison (CSV)",
+        metrics.to_csv(index=False).encode("utf-8-sig"),
+        "comparaison-estimations.csv",
+        "text/csv",
+        key=f"pred_compare_csv_{key}",
+    )
+    b.download_button(
+        "Télécharger les prédictions comparées (CSV)",
+        pd.concat(tables, ignore_index=True).to_csv(index=False).encode("utf-8-sig"),
+        "predictions-tabulees.csv",
+        "text/csv",
+        key=f"pred_compare_rows_{key}",
+    )
+
+
+def _estimate(
+    frame: pd.DataFrame,
+    data: pd.DataFrame,
+    included: pd.Index,
+    dates: list[str],
+    view: ObservationView,
+    key: str,
+    root: Path,
+    signature: str,
+) -> None:
+    st.caption(
+        f"{len(data):,} observations dans le périmètre choisi. Les X estiment les Y au même "
+        "instant. Les lignes complètes les plus récentes servent à la validation."
+    )
+    numeric = frame.select_dtypes(include="number").columns.tolist()
+    objective = st.radio(
+        "Objectif",
+        ["Ajuster un capteur logiciel", "Comparer les modèles"],
+        key=f"pred_objective_{key}",
+        horizontal=True,
+    )
+    compare = objective == "Comparer les modèles"
+    if not compare:
+        _library(root, frame.iloc[included].set_axis(included), key)
+    if len(numeric) < 2:
+        st.info("L’estimation tabulaire nécessite au moins une entrée et une sortie numériques.")
         return
-    result = saved[1]
+    settings_list = _fit_panel(frame, _defaults(numeric), numeric, dates, key, compare=compare)
+    label = "Comparer les estimations" if compare else "Ajuster le modèle"
+    cache = f"pred_results_{key}_{compare}"
+    run_signature = (signature, tuple(s.model_dump_json() for s in settings_list))
+    if st.button(
+        label, disabled=not settings_list, key=f"pred_{'compare_fit' if compare else 'fit'}_{key}"
+    ):
+        results, errors = {}, {}
+        for settings in settings_list:
+            name = _NAMES[settings.method]
+            try:
+                with st.spinner(f"Ajustement du modèle · {name}"):
+                    results[name] = fit_predictive(data, settings)
+            except (PlantEnergyModelerError, ValueError, ImportError, np.linalg.LinAlgError) as exc:
+                errors[name] = str(exc)
+        st.session_state[cache] = (run_signature, results, errors)
+    saved = st.session_state.get(cache)
+    if saved is None or saved[0] != run_signature:
+        return
+    _, results, errors = saved
+    for method, message in errors.items():
+        st.warning(f"{method} · {message}")
+    if not results:
+        return
+    if compare:
+        if len(results) > 1:
+            _compare_results(results, key)
+        else:
+            st.info("Une seule méthode a abouti. Les résultats ci-dessous concernent ce modèle.")
+        model_name = st.selectbox("Modèle à examiner", list(results), key=f"pred_review_{key}")
+    else:
+        model_name = next(iter(results))
+    result = results[model_name]
+    settings = result.settings
     target = st.selectbox("Sortie à examiner", settings.targets, key=f"pred_show_{key}")
-    detail_key = sha256((signature + settings.model_dump_json() + target).encode()).hexdigest()[:22]
-    for note in result.notes:
-        st.warning(note)
+    detail_key = sha256(
+        repr((key, signature, settings.model_dump_json(), target)).encode()
+    ).hexdigest()[:22]
+    for name, model in results.items():
+        for note in model.notes:
+            st.warning(f"{name} · {note}" if compare else note)
     st.markdown("#### Performance de l’apprentissage et de la validation")
     st.dataframe(result.metrics, hide_index=True, width="stretch")
     counts = result.predictions["Période"].value_counts()
@@ -503,8 +676,18 @@ def render_predictive(
         )
     if settings.method == "pls":
         _interpret(result, target, detail_key)
-        _reduce(result, data, target, detail_key, root, key)
-    _save_result(result, root, detail_key, key)
+        _reduce(result, data, target, detail_key, root, view.key)
+    elif settings.method in {"ols", "ridge"}:
+        st.markdown("#### Coefficients de régression")
+        st.dataframe(
+            result.coefficients.query("Sortie == @target"), hide_index=True, width="stretch"
+        )
+    elif settings.method == "xgboost":
+        st.markdown("#### Importance des variables")
+        st.dataframe(
+            result.feature_importances.query("Sortie == @target"), hide_index=True, width="stretch"
+        )
+    _save_result(result, root, detail_key, view.key)
     _export(result, target, detail_key)
     st.download_button(
         "Télécharger les mesures, prédictions et résidus",

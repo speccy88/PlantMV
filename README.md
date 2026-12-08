@@ -43,9 +43,20 @@ uv run --no-sync streamlit run app.py --server.address 127.0.0.1
 from `uv.lock`. `uv run` uses `.venv` automatically. Keep the terminal open while you use the app.
 [Open PlantMV in your browser](http://127.0.0.1:8501)
 
+### Install the optional prediction models
+
+From the PlantMV directory, use this synchronization command to install XGBoost, the PyTorch GRU and the Hugging Face Chronos runtime together with the interface.
+
+```bash
+uv sync --locked --python 3.12 --extra ui --extra xgboost --extra huggingface
+uv run --no-sync streamlit run app.py --server.address 127.0.0.1
+```
+
+For the GRU alone, use `--extra ui --extra torch`. For XGBoost alone, use `--extra ui --extra xgboost`. Chronos loads its pinned model weights from the local cache. If the weights are missing, **Télécharger Chronos depuis Hugging Face** downloads them from the forecasting sheet.
+
 ### Update an existing installation
 
-Run these commands from the `PlantMV` folder to update the local copy and start the app.
+Run these commands from the `PlantMV` folder to update the local copy and start the app. Include the extras you use in **every** `uv sync` command, including updates. Then launch with `uv run --no-sync` to use those installed packages.
 
 ```bash
 git switch main
@@ -75,6 +86,8 @@ Choose **Prétraitement** under **Espace de l’analyse** to remove observations
 smooth a measurement (**Lissage**) or apply **Autres transformations**. Preview an EWMA, moving mean or
 moving median against its input before saving it. Use **Revenir à la feuille** to see the prepared data.
 In a sheet, **Filtres d’affichage de l’analyse** controls which observations are visible across the analysis.
+
+In a **Modélisation prédictive** sheet, choose **Estimation tabulaire** to compare OLS, Ridge and XGBoost on the same chronological holdout. Choose **Prévision chronologique** to test persistence, a PyTorch GRU or a pretrained Chronos model on later observations, then issue dated forecasts beyond the last measurement. The French tutorial includes a worked distillation example and installation commands for the optional models. [Guide de la modélisation prédictive](docs/PROTOTYPE_WALKTHROUGH.md#régression-tabulaire-et-prévision-de-séries-temporelles)
 
 In a **Corrélations** sheet, choose **Toutes les variables du projet** to compare every numeric
 measurement in the active source worksheet, even if the analysis uses only a few variables.

@@ -23,7 +23,9 @@ LimitMethod = Literal["quantile", "sigma", "manual"]
 
 
 def predicted_signal(model: PredictiveArtifact) -> str:
-    method = "PLS" if model.kind == "pls" else "RN"
+    method = {"pls": "PLS", "mlp": "RN", "ols": "OLS", "ridge": "Ridge", "xgboost": "XGBoost"}[
+        model.kind
+    ]
     return f"Prédit · {model.target} ({method})"
 
 
@@ -75,7 +77,7 @@ class MonitoringView(StrictModel):
     @model_validator(mode="after")
     def check_channels(self) -> MonitoringView:
         if self.pca is None and not self.predictions:
-            raise ValueError("Ajoutez un modèle ACP, PLS ou neuronal.")
+            raise ValueError("Ajoutez un modèle ACP ou un modèle prédictif.")
         names = [predicted_signal(model) for model in self.predictions]
         if len(names) != len(set(names)):
             raise ValueError("Le même type de modèle et la même cible figurent deux fois.")

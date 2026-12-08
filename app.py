@@ -1848,7 +1848,14 @@ def _multivariate_workspace() -> None:
     if analysis == "Modélisation prédictive":
         from predictive_view import render_predictive
 
-        render_predictive(frame, included, view, data_key=data_key, root=workspace)
+        render_predictive(
+            frame,
+            included,
+            view,
+            data_key=data_key,
+            root=workspace,
+            presentation_id=presentation_id,
+        )
         return
     if analysis == "Surveillance":
         from monitoring_view import render_monitoring

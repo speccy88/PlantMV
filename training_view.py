@@ -117,6 +117,7 @@ _FUNCTION_TOPICS = (
     "Analyse en composantes principales",
     "Prétraitement et comparaison des données",
     "Lisser une mesure et comparer l’aperçu",
+    "Régression tabulaire et prévision de séries temporelles",
     "Artefacts à conserver",
 )
 

@@ -96,9 +96,9 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
         "Indicateurs de diagnostic T² et SPE d’un modèle ACP.",
     ),
     "predictive": SheetHelp(
-        "Avec quelle précision peut-on estimer une sortie du procédé à partir d’autres mesures ?",
-        "Les graphiques comparent les valeurs mesurées et prédites et montrent leurs écarts "
-        "sur la période réservée à la validation.",
+        "Avec quelle précision peut-on estimer une mesure du procédé ou prévoir son évolution ?",
+        "Comparez les valeurs mesurées aux estimations à partir des autres capteurs ou aux "
+        "prévisions issues de l’historique de la mesure.",
         "Comparaison des valeurs mesurées et prédites pour une sortie du procédé.",
     ),
     "monitoring": SheetHelp(

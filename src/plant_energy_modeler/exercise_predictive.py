@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -16,7 +16,9 @@ from numpy.typing import NDArray
 from pydantic import Field, model_validator
 from sklearn.cross_decomposition import PLSRegression
 from sklearn.exceptions import ConvergenceWarning
+from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.model_selection import TimeSeriesSplit
+from sklearn.multioutput import MultiOutputRegressor
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 
@@ -24,11 +26,17 @@ from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import ModelingError
 from plant_energy_modeler.metrics import prediction_metrics
 from plant_energy_modeler.pls import calculate_vip
+from plant_energy_modeler.predictive_booster import (
+    make_booster,
+    predict_booster,
+    validate_booster_json,
+)
 from plant_energy_modeler.timebase import display_timestamps
 from plant_energy_modeler.workbench import _atomic_write
 
 type Matrix = NDArray[np.float64]
-type Method = Literal["pls", "mlp"]
+type Method = Literal["pls", "mlp", "ols", "ridge", "xgboost"]
+type Estimator = LinearRegression | Ridge | PLSRegression | MLPRegressor | MultiOutputRegressor
 
 
 class PredictiveSettings(StrictModel):
@@ -41,6 +49,10 @@ class PredictiveSettings(StrictModel):
     iterations: int = Field(default=150, ge=1, le=5000)
     validation_fraction: float = Field(default=0.20, gt=0, lt=1)
     folds: int = Field(default=3, ge=2, le=8)
+    ridge_alpha: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+    xgb_estimators: int = Field(default=100, ge=1, le=2000)
+    xgb_max_depth: int = Field(default=3, ge=1, le=12)
+    xgb_learning_rate: float = Field(default=0.1, gt=0, le=1)
 
     @model_validator(mode="after")
     def distinct_variables(self) -> PredictiveSettings:
@@ -51,7 +63,7 @@ class PredictiveSettings(StrictModel):
 
 
 class PredictiveArtifact(StrictModel):
-    """One deployable model output. Weights and biases are plain finite JSON numbers."""
+    """One deployable output with its training scales and linear, neural or tree parameters."""
 
     schema_version: Literal["1.0"] = "1.0"
     kind: Method
@@ -67,6 +79,7 @@ class PredictiveArtifact(StrictModel):
     hidden_bias: list[float] = Field(default_factory=list)
     output_weights: list[float] = Field(default_factory=list)
     output_bias: float = 0.0
+    booster_json: str | None = None
 
     @model_validator(mode="after")
     def dimensions(self) -> PredictiveArtifact:
@@ -78,8 +91,8 @@ class PredictiveArtifact(StrictModel):
             raise ValueError("Dimensions de la normalisation incompatibles.")
         if self.y_scale <= 0 or any(item <= 0 for item in self.x_scale):
             raise ValueError("Les échelles doivent être positives.")
-        if self.kind == "pls" and len(self.coefficients) != p:
-            raise ValueError("Nombre de coefficients PSL incompatible.")
+        if self.kind in {"pls", "ols", "ridge"} and len(self.coefficients) != p:
+            raise ValueError("Nombre de coefficients du modèle linéaire incompatible.")
         if self.kind == "mlp" and (
             not h
             or len(self.output_weights) != h
@@ -87,6 +100,12 @@ class PredictiveArtifact(StrictModel):
             or any(len(row) != h for row in self.hidden_weights)
         ):
             raise ValueError("Dimensions du réseau incompatibles.")
+        if self.kind == "xgboost":
+            if not self.booster_json:
+                raise ValueError("Le modèle XGBoost doit contenir ses arbres au format JSON.")
+            validate_booster_json(self.booster_json, p)
+        elif self.booster_json is not None:
+            raise ValueError("Les arbres XGBoost sont réservés aux modèles XGBoost.")
         numbers = [
             self.intercept,
             self.y_center,
@@ -114,14 +133,17 @@ class PredictiveArtifact(StrictModel):
         x = values.to_numpy(dtype=float, na_value=np.nan)
         valid = np.isfinite(x).all(axis=1)
         output = np.full(len(x), np.nan)
-        if self.kind == "pls":
+        if self.kind in {"pls", "ols", "ridge"}:
             output[valid] = self.intercept + x[valid] @ self.coefficients
-        else:
+        elif self.kind == "mlp":
             z = (x[valid] - self.x_center) / self.x_scale
             hidden = np.tanh(z @ self.hidden_weights + self.hidden_bias)
             output[valid] = self.y_center + self.y_scale * (
                 hidden @ self.output_weights + self.output_bias
             )
+        elif valid.any() and self.booster_json is not None:
+            z = (x[valid] - self.x_center) / self.x_scale
+            output[valid] = self.y_center + self.y_scale * predict_booster(self.booster_json, z)
         return pd.Series(output, index=frame.index, name=self.target)
 
 
@@ -137,15 +159,27 @@ class PredictiveResult:
     correlations: pd.DataFrame
     cohort: pd.Index
     notes: tuple[str, ...]
+    feature_importances: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def _maximum(x: Matrix) -> int:
     return int(np.linalg.matrix_rank(StandardScaler().fit_transform(x)))
 
 
-def _estimator(settings: PredictiveSettings, k: int) -> PLSRegression | MLPRegressor:
+def _estimator(settings: PredictiveSettings, k: int) -> Estimator:
     if settings.method == "pls":
         return PLSRegression(n_components=k, scale=False, max_iter=500)
+    if settings.method == "ols":
+        return LinearRegression()
+    if settings.method == "ridge":
+        return Ridge(alpha=settings.ridge_alpha, solver="svd")
+    if settings.method == "xgboost":
+        booster = make_booster(
+            trees=settings.xgb_estimators,
+            depth=settings.xgb_max_depth,
+            learning_rate=settings.xgb_learning_rate,
+        )
+        return MultiOutputRegressor(booster, n_jobs=1)
     return MLPRegressor(
         hidden_layer_sizes=(settings.hidden_neurons,),
         activation="tanh",
@@ -157,7 +191,7 @@ def _estimator(settings: PredictiveSettings, k: int) -> PLSRegression | MLPRegre
 
 def _fit(
     x: Matrix, y: Matrix, settings: PredictiveSettings, k: int
-) -> tuple[PLSRegression | MLPRegressor, StandardScaler, StandardScaler, list[str]]:
+) -> tuple[Estimator, StandardScaler, StandardScaler, list[str]]:
     xs, ys = StandardScaler().fit(x), StandardScaler().fit(y)
     if np.any(ys.var_ == 0):
         raise ModelingError("Une sortie est constante durant l’apprentissage.")
@@ -165,10 +199,17 @@ def _fit(
     standardized_y = ys.transform(y)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        model.fit(xs.transform(x), standardized_y.ravel() if y.shape[1] == 1 else standardized_y)
+        if y.shape[1] == 1 and isinstance(model, PLSRegression | MLPRegressor):
+            standardized_y = standardized_y.ravel()
+        model.fit(xs.transform(x), standardized_y)
     notes = []
     if any(issubclass(item.category, ConvergenceWarning) for item in caught):
         notes.append("L’algorithme a atteint sa limite d’itérations avant convergence.")
+    if settings.method == "ols" and model.rank_ < x.shape[1]:
+        notes.append(
+            "Des entrées sont colinéaires. La solution OLS de norme minimale donne des "
+            "prédictions, mais les coefficients individuels ne sont pas identifiables."
+        )
     return model, xs, ys, notes
 
 
@@ -229,6 +270,39 @@ def _component_curve(
     return pd.DataFrame(records)
 
 
+def _fitted_artifact(
+    model: Estimator, xs: StandardScaler, ys: StandardScaler, settings: PredictiveSettings, i: int
+) -> PredictiveArtifact:
+    artifact = {
+        "kind": settings.method,
+        "target": settings.targets[i],
+        "predictors": settings.predictors,
+        "x_center": xs.mean_.tolist(),
+        "x_scale": xs.scale_.tolist(),
+        "y_center": float(ys.mean_[i]),
+        "y_scale": float(ys.scale_[i]),
+    }
+    if isinstance(model, MLPRegressor):
+        artifact.update(
+            hidden_weights=model.coefs_[0].tolist(),
+            hidden_bias=model.intercepts_[0].tolist(),
+            output_weights=model.coefs_[1][:, i].tolist(),
+            output_bias=float(model.intercepts_[1][i]),
+        )
+    elif isinstance(model, MultiOutputRegressor):
+        booster = model.estimators_[i].get_booster()
+        artifact["booster_json"] = booster.save_raw(raw_format="json").decode("utf-8")
+    else:
+        coef = np.atleast_2d(model.coef_)[i] * ys.scale_[i] / xs.scale_
+        artifact.update(
+            coefficients=coef.tolist(),
+            intercept=float(
+                ys.mean_[i] + ys.scale_[i] * np.atleast_1d(model.intercept_)[i] - xs.mean_ @ coef
+            ),
+        )
+    return PredictiveArtifact.model_validate(artifact)
+
+
 def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> PredictiveResult:
     """Train on earlier complete cases; score every dated row with complete inputs."""
     names = [*settings.predictors, *settings.targets]
@@ -243,14 +317,14 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
     train = complete.iloc[:n]
     x = train[settings.predictors].to_numpy(dtype=float)
     y = train[settings.targets].to_numpy(dtype=float)
-    if np.any(np.ptp(x, axis=0) == 0):
+    if settings.method in {"pls", "mlp"} and np.any(np.ptp(x, axis=0) == 0):
         constant = train[settings.predictors].columns[np.ptp(x, axis=0) == 0].tolist()
         raise ModelingError(f"Entrées constantes durant l’apprentissage : {', '.join(constant)}.")
     if settings.method == "pls" and settings.components > (rank := _maximum(x)):
         raise ModelingError(f"Le rang des entrées d’apprentissage permet {rank} composantes PSL.")
     model, xs, ys, notes = _fit(x, y, settings, settings.components)
     curve = pd.DataFrame()
-    coefficient_rows, loading_rows = [], []
+    coefficient_rows, loading_rows, importances = [], [], []
     if settings.method == "pls":
         vip = calculate_vip(model.x_scores_, model.x_weights_, model.y_loadings_)
         curve = _component_curve(x, y, dated.loc[train.index], settings)
@@ -271,29 +345,7 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
     metrics = []
     correlations = []
     for i, target in enumerate(settings.targets):
-        artifact = PredictiveArtifact(
-            kind=settings.method,
-            target=target,
-            predictors=settings.predictors,
-            x_center=xs.mean_.tolist(),
-            x_scale=xs.scale_.tolist(),
-            y_center=float(ys.mean_[i]),
-            y_scale=float(ys.scale_[i]),
-            coefficients=(model.coef_[i] * ys.scale_[i] / xs.scale_).tolist()
-            if settings.method == "pls"
-            else [],
-            intercept=float(
-                ys.mean_[i]
-                + ys.scale_[i] * model.intercept_[i]
-                - xs.mean_ @ (model.coef_[i] * ys.scale_[i] / xs.scale_)
-            )
-            if settings.method == "pls"
-            else 0.0,
-            hidden_weights=model.coefs_[0].tolist() if settings.method == "mlp" else [],
-            hidden_bias=model.intercepts_[0].tolist() if settings.method == "mlp" else [],
-            output_weights=model.coefs_[1][:, i].tolist() if settings.method == "mlp" else [],
-            output_bias=float(model.intercepts_[1][i]) if settings.method == "mlp" else 0.0,
-        )
+        artifact = _fitted_artifact(model, xs, ys, settings, i)
         artifacts[target] = artifact
         actual = numbers[target]
         predictions[f"Mesure · {target}"] = actual
@@ -310,22 +362,36 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
                     "Observations": len(ids),
                     "R²": metric.r_squared,
                     "r de Pearson": a.corr(b) if a.nunique() > 1 and b.nunique() > 1 else None,
+                    "MAE": float((a - b).abs().mean()),
                     "RMSE": metric.rmse_prediction,
                     "Biais (mesure − prédiction)": metric.residual_bias_actual_minus_predicted,
                 }
             )
+        gains = model.estimators_[i].feature_importances_ if settings.method == "xgboost" else None
         for j, var in enumerate(settings.predictors):
             correlations.append(
-                {"Sortie": target, "Variable": var, "r de Pearson": train[target].corr(train[var])}
+                {
+                    "Sortie": target,
+                    "Variable": var,
+                    "r de Pearson": train[target].corr(train[var]) if xs.var_[j] > 0 else np.nan,
+                }
             )
-            if settings.method == "pls":
-                coefficient_rows.append(
+            if settings.method in {"pls", "ols", "ridge"}:
+                coefficient = {
+                    "Sortie": target,
+                    "Variable": var,
+                    "Coefficient normalisé": np.atleast_2d(model.coef_)[i, j],
+                    "Coefficient physique": artifact.coefficients[j],
+                }
+                if settings.method == "pls":
+                    coefficient["IVP"] = vip[j]
+                coefficient_rows.append(coefficient)
+            elif gains is not None:
+                importances.append(
                     {
                         "Sortie": target,
                         "Variable": var,
-                        "Coefficient normalisé": model.coef_[i, j],
-                        "Coefficient physique": artifact.coefficients[j],
-                        "IVP": vip[j],
+                        "Importance (gain normalisé)": gains[j],
                     }
                 )
     return PredictiveResult(
@@ -339,6 +405,7 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
         pd.DataFrame(correlations),
         complete.index,
         tuple(notes),
+        pd.DataFrame(importances),
     )
 
 
@@ -388,7 +455,7 @@ def save_predictive_model(
         validation_metrics={
             str(row["Sortie"]): {
                 field: float(row[field]) if pd.notna(row[field]) else None
-                for field in ["R²", "r de Pearson", "RMSE", "Biais (mesure − prédiction)"]
+                for field in ["R²", "r de Pearson", "MAE", "RMSE", "Biais (mesure − prédiction)"]
             }
             for _, row in result.metrics.loc[result.metrics["Période"].eq("Validation")].iterrows()
         },

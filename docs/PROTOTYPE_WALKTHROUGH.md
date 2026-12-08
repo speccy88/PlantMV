@@ -201,13 +201,13 @@ Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par v
 | Analyse de délai | Sous **Prétraitement → Autres transformations**, activez **Analyser les corrélations par décalage temporel** pour tracer la corrélation selon le retard entre deux mesures. L’opération **Décalage temporel** permet ensuite de créer une variable décalée du délai choisi. |
 | Diagramme de quartiles | **Diagramme de quartiles** compare les médianes, les quartiles, les moustaches et les valeurs atypiques par variable et par groupe. |
 | Distributions | Dans **Séries temporelles**, **Distribution** affiche l’histogramme et le **Nombre de classes** règle sa résolution. |
-| Résumé du modèle | Dans **Diagnostics ACP → Projections et validation**, examinez la variance expliquée et les résultats de validation par composante. Après un ajustement prédictif, **Modélisation prédictive** affiche la performance de l’apprentissage et de la validation. |
+| Résumé du modèle | Dans **Diagnostics ACP → Projections et validation**, examinez la variance expliquée et les résultats de validation par composante. Après un ajustement prédictif, **Modélisation prédictive** permet de comparer les erreurs sur les observations réservées à la validation. |
 | Scores, Loadings | Dans **ACP**, consultez **Projection des observations** et **Projection des variables**. **Diagnostics ACP → Projections et validation** permet de choisir les composantes. |
 | Indicateur T², Indicateur SPE | **Diagnostics ACP → Indicateurs T² et SPE** montre les deux séries et leur relation. **Surveillance** permet de définir des avertissements et des alarmes. |
 | Contributions | **Diagnostics ACP → Contributions et mesures** compare les contributions des variables pour une observation ou un groupe. |
 | Projection double | **ACP** affiche les scores et les poids dans deux graphiques côte à côte. Leur superposition dans un seul graphique reste à développer. |
 | Coefficients de régression, IVP | Après un ajustement PSL dans **Modélisation prédictive**, examinez les coefficients normalisés et l’importance des variables en projection. **Coefficients physiques et loadings PSL** donne également les coefficients en unités physiques. |
-| Prédiction | Dans **Modélisation prédictive**, comparez les mesures, les prédictions et les résidus de la sortie choisie. |
+| Prédiction | Dans **Modélisation prédictive**, estimez la sortie à partir des autres mesures ou prévoyez sa trajectoire à partir de son historique. Comparez le résultat aux valeurs mesurées. |
 | Matrice des corrélations | Dans **Corrélations**, choisissez **Toutes les variables du projet** pour obtenir la matrice complète. **Synthèse** permet aussi de comparer les corrélations de Pearson avant et après préparation. |
 | Statistiques de groupes, Statistiques | Pour comparer les groupes d’une variable, utilisez **Séries temporelles → Statistiques de groupes**. Pour comparer plusieurs variables sur la population filtrée, ouvrez **Statistiques des variables**. |
 | Données des variables | Créez une feuille de type **Tableau des données**. Sous **Données de l’analyse**, le tableau présente toutes les observations visibles de l’étape de préparation et des colonnes retenues. |
@@ -308,6 +308,61 @@ Les trois méthodes utilisent les mesures déjà disponibles au début de la sé
 | Médiane mobile | 1,0502 % |
 
 Le parcours **Formation EXPLORE dans PlantMV → Prétraitement de la chaudière** utilise un autre réglage sur cette mesure. Le PDF demande un EWMA de 120 observations avec un poids de 0,01 après application des bornes d’oxygène.
+
+## Régression tabulaire et prévision de séries temporelles
+
+Dans **Analyse multivariée**, ouvrez l’analyse contenant les mesures. Sous **Espace de l’analyse → Feuilles**, créez une feuille **Modélisation prédictive** ou rouvrez-la dans **Feuille active**. Pour reproduire les exemples ci-dessous, choisissez **Données à afficher → Brutes** et **Toutes les observations** sous **Observations pour l’ajustement**.
+
+| Question | Parcours | Données utilisées pour une estimation |
+| --- | --- | --- |
+| Quelle est la valeur de la sortie lorsque je connais les autres mesures au même instant ? | **Estimation tabulaire** | Les variables explicatives X disponibles à cet instant permettent d’estimer la réponse Y. |
+| Quelles seront les prochaines valeurs de la mesure à partir de son historique ? | **Prévision chronologique** | Le modèle utilise les valeurs de la cible connues jusqu’à la date de départ de chaque prévision. |
+
+**Comparer les régressions sur une même période**
+
+1. Ouvrez `Distillation.xlsx`, onglet `Données`. Dans la feuille **Modélisation prédictive**, choisissez **Estimation tabulaire**, puis **Comparer les modèles** sous **Objectif**.
+2. Choisissez `xD` dans **Variables à prédire (Y)**, puis `DateHeure` dans **Colonne de temps**. Dans **Variables explicatives (X)**, retenez uniquement `Température Top` et `Pression condenseur`. PlantMV écarte `xDcalc`, qui contient l’estimation de l’ancien modèle de distillation.
+3. Choisissez **Régression linéaire (OLS)** et **Régression Ridge** dans **Méthodes à comparer**. Ajoutez XGBoost si sa bibliothèque est installée. Réglez **Validation chronologique (%)** sur **20** et cliquez sur **Comparer les estimations**.
+
+- **OLS** ajuste une régression linéaire par moindres carrés. Elle fournit une référence pour lire l’erreur obtenue avec ces deux mesures.
+- **Ridge** ajuste une régression linéaire avec une pénalité sur la taille des coefficients. Le réglage **Pénalité Ridge (alpha)** détermine la force de cette pénalité, utile lorsque plusieurs capteurs varient ensemble.
+- **XGBoost** ajuste successivement des arbres de décision aux erreurs du modèle. Il peut représenter une relation non linéaire entre les entrées et la sortie.
+
+Comparez les méthodes en conservant les mêmes entrées et les mêmes observations. L’**erreur absolue moyenne (MAE)** décrit l’écart moyen en unités de la cible. La **racine de l’erreur quadratique moyenne (RMSE)** accorde plus de poids aux écarts importants. Sous **Comparaison sur les mêmes observations**, examinez les écarts sur la période réservée à la validation. **Télécharger la comparaison (CSV)** conserve les indicateurs et **Télécharger les prédictions comparées (CSV)** donne les résultats par observation.
+
+![Chaudière simulée, comparaison OLS, Ridge et XGBoost pour estimer le débit de vapeur sur 48 heures de validation.](images/prediction-tabulaire.png)
+
+Sur les 250 relevés horaires du classeur de distillation brut, cette répartition réserve 200 observations à l’apprentissage et les 50 dernières à la validation. Le **13 septembre 2002 à 09 h**, `xD` vaut **27,2**. À partir des deux entrées mesurées à 09 h, OLS donne **34,57**. Sur l’ensemble de la validation, sa MAE vaut **9,23** et sa RMSE **11,76**.
+
+**Comparer les prévisions dans le temps**
+
+1. Dans **Prévision chronologique**, choisissez `xD` comme **Variable à prévoir** et `DateHeure` comme **Horodatage des prévisions**.
+2. Dans **Méthodes de prévision**, retenez la persistance. Choisissez **24** dans **Longueur du contexte (pas)** pour fournir les 24 mesures précédant la prévision, puis saisissez `1, 2, 3` sous **Horizons de prévision (pas)**. Dans ce classeur horaire, ces horizons correspondent à 1 h, 2 h et 3 h après chaque départ.
+3. Réglez **Test chronologique (%)** sur **20**, puis cliquez sur **Évaluer les prévisions**. Sous **Évaluation sur les mesures de test**, comparez les méthodes horizon par horizon. **Horizon affiché (pas)** choisit la courbe. **Prévisions par origine et par horizon** détaille chaque départ, sa date cible et la mesure correspondante.
+
+- **Persistance** reprend à chaque horizon la dernière mesure connue au départ. Elle permet de vérifier ce qu’apportent les autres méthodes.
+- **Réseau GRU** utilise un réseau de neurones récurrent de PyTorch ajusté sur les premières observations de la série. Dans **Paramètres du réseau GRU**, choisissez les époques et le nombre d’unités cachées. Conservez la même **Graine aléatoire** pour reproduire un essai.
+- **Chronos T5 Tiny** utilise un modèle de séries temporelles préentraîné disponible sur Hugging Face et renvoie une prévision médiane. PlantMV charge la révision prévue de Chronos-T5 Tiny depuis le cache local. Pour obtenir les poids manquants, cliquez sur **Télécharger Chronos depuis Hugging Face**.
+
+![Débit de vapeur simulé, test de la persistance, du GRU et de Chronos sur 25 dates de départ avec affichage des prévisions à six heures.](images/prevision-temporelle.png)
+
+Au premier départ de la période de test du classeur de distillation, le 13 septembre à **08 h**, la dernière valeur observée est **24,0**. La persistance prévoit donc **24,0** à 09 h, 10 h et 11 h. Les trois mesures effectivement relevées sont **27,2**, **23,3** et **24,3**. Le test utilise ici **48 dates de départ** communes aux trois horizons. Les MAE de la persistance sont de **3,87**, **5,80** et **7,13** aux horizons de 1, 2 et 3 h. Vérifiez la cadence et le nombre de départs pour vos propres données. Un trou dans la chronologie ou une mesure manquante dans le contexte peut réduire le nombre de prévisions évaluables. À 09 h, l’estimation OLS de l’exemple précédent utilisait les capteurs de 09 h, alors que la prévision faite à 08 h utilisait uniquement l’historique connu à 08 h.
+
+Si les dates source comportent un fuseau, les dates d’origine et les dates cibles exportées sont indiquées en UTC avec le décalage `+00:00`. Si la source donne des heures locales sans fuseau, les tableaux et les CSV conservent ces heures.
+
+**Prévoir après les dernières mesures**
+
+Gardez les horizons `1, 2, 3` et cliquez sur **Prévoir après la dernière observation**. Sur le classeur de distillation, la dernière mesure de `xD` est **43,3** le **15 septembre 2002 à 10 h**. La persistance donne donc **43,3** aux trois dates suivantes du même jour, **11 h, 12 h et 13 h**. Le GRU, lorsqu’il est sélectionné pour cette opération, s’ajuste sur tout l’historique disponible. **Télécharger les prévisions futures (CSV)** conserve ces dates et les valeurs attendues dans `previsions-futures.csv`. Une erreur de prévision pourra être calculée lorsque les mesures correspondantes seront disponibles.
+
+![Débit de vapeur simulé, prévisions des trois méthodes pour le 11 juin à 00 h, 05 h et 23 h à partir du dernier relevé du 10 juin à 23 h.](images/prevision-future.png)
+
+**Installer les méthodes facultatives.** Depuis le dossier de PlantMV, la commande suivante installe l’interface, XGBoost, PyTorch et le logiciel de chargement de Chronos. Redémarrez PlantMV après l’installation.
+
+```bash
+uv sync --locked --extra ui --extra xgboost --extra huggingface
+```
+
+Pour ajouter uniquement XGBoost à l’interface, utilisez `uv sync --locked --extra ui --extra xgboost`. Pour utiliser seulement le GRU avec l’interface, exécutez `uv sync --locked --extra ui --extra torch`. Conservez les options des bibliothèques voulues à chaque `uv sync`, y compris lors des mises à jour. Relancez PlantMV avec `uv run --no-sync streamlit run app.py`. Le calcul des prévisions s’exécute localement sur le processeur. Pour Chronos, la longueur de contexte maximale est de 512 observations et le plus grand horizon accepté est de 64 pas.
 
 ## Artefacts à conserver
 

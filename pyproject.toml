@@ -23,6 +23,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+xgboost = [
+  "xgboost-cpu>=3.1,<4; sys_platform == 'linux' or sys_platform == 'win32'",
+  "xgboost>=3.1,<4; sys_platform != 'linux' and sys_platform != 'win32'",
+]
+torch = ["torch>=2.6,<3"]
+huggingface = [
+  "chronos-forecasting>=2.2.2,<3",
+  "huggingface-hub>=0.26,<1",
+  "torch>=2.6,<3",
+]
 ui = [
   "altair>=5,<7",
   "plotly>=6,<7",
@@ -41,6 +51,14 @@ dev = [
 
 [project.scripts]
 plant-energy-modeler = "plant_energy_modeler.cli:main"
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/plant_energy_modeler"]
