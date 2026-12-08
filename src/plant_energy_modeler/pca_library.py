@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """Named snapshots of an exploratory PCA on a particular source and preparation stage."""
 
 from __future__ import annotations
@@ -13,19 +14,30 @@ from pydantic import AwareDatetime, Field, FiniteFloat, model_validator
 from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.exercise_pca import DiagnosticProjection, ExploratoryPCA
+from plant_energy_modeler.pca_thresholds import PcaProtocol
 from plant_energy_modeler.workbench import _atomic_write
 
 type PcaDataKey = tuple[str, tuple[str, ...]]
 
 
+type DiagnosticPage = Literal[
+    "Projections et validation",
+    "Indicateurs T² et SPE",
+    "Contributions et mesures",
+    "Inspecteur d’observations",
+    "Reconstruction des mesures",
+    "Groupes et régimes",
+    "Épisodes et dérives",
+    "Rapport d’investigation",
+]
+
+
 class PcaDisplay(StrictModel):
-    tab: Literal[
-        "Projections et validation", "Indicateurs T² et SPE", "Contributions et mesures"
-    ] = "Projections et validation"
+    tab: DiagnosticPage = "Projections et validation"
     time_column: str | None = None
     x_component: str = "CP1"
     y_component: str = "CP2"
-    percentile: Literal[95, 99] = 95
+    percentile: FiniteFloat = Field(default=95, gt=0, lt=100)
     show_tables: bool = False
 
 
@@ -38,6 +50,7 @@ class SavedPCA(StrictModel):
     model: ExploratoryPCA
     training_scope: str
     reference_rows: list[int]
+    protocol: PcaProtocol | None = None
     validation_r2: list[FiniteFloat]
     validation_q2: list[FiniteFloat | None]
     display: PcaDisplay
@@ -66,6 +79,12 @@ class SavedPCA(StrictModel):
             raise ConfigurationError(
                 "Choisissez l'étape de préparation utilisée lors de la sauvegarde."
             )
+        if self.protocol:
+            populations = set(self.protocol.calibration_rows).union(
+                self.protocol.validation_rows, self.protocol.analysis_rows
+            )
+            if not populations.issubset(frame.index):
+                raise ConfigurationError("Des observations du protocole manquent dans cette étape.")
         projected = self.model.project(frame)
         reference = pd.Index(self.reference_rows)
         if not reference.isin(projected.scores.index).all():

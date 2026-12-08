@@ -155,7 +155,7 @@ def lag_correlations(
     time_column: str,
     reference: str,
     variable: str,
-    offsets_minutes: Iterable[int],
+    offsets_minutes: Iterable[float],
 ) -> pd.DataFrame:
     """Correlate the reference at t and the predictor at exactly t minus each lag."""
     order, times = _ordered_rows(frame, rows, time_column)

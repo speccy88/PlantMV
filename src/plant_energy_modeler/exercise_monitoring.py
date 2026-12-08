@@ -16,6 +16,7 @@ from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import ConfigurationError, PersistenceError
 from plant_energy_modeler.exercise_pca import DiagnosticProjection, ExploratoryPCA
 from plant_energy_modeler.exercise_predictive import PredictiveArtifact
+from plant_energy_modeler.pca_episodes import breach_runs
 from plant_energy_modeler.timebase import display_timestamps
 from plant_energy_modeler.workbench import _atomic_write
 
@@ -201,10 +202,8 @@ def alarm_episodes(readings: MonitoringReadings, rules: Sequence[ControlLimit]) 
             if threshold is None:
                 continue
             outside = series.gt(threshold) if direction == "Haute" else series.lt(threshold)
-            positions = np.flatnonzero(outside.to_numpy(dtype=bool))
-            if not len(positions):
-                continue
-            for group in np.split(positions, np.flatnonzero(np.diff(positions) != 1) + 1):
+            segments = np.zeros(len(outside), dtype=int)
+            for group in breach_runs(outside.to_numpy(dtype=bool), segments):
                 segment = series.iloc[group]
                 extreme = segment.idxmax() if direction == "Haute" else segment.idxmin()
                 records.append(
