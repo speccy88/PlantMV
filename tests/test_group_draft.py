@@ -11,9 +11,13 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from plant_energy_modeler.display_filters import load_display_filters
+from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
+from plant_energy_modeler.preprocessing import SelectionTrim
 from plant_energy_modeler.workbench import (
     load_observation_groups,
     observation_source_key,
+    save_observation_groups,
     save_source_snapshot,
 )
 
@@ -135,3 +139,31 @@ def test_returning_to_a_source_file_restores_its_draft(workspace, tmp_path):
     _name(app).set_value("Régime du CSV").run()
     _widget(app.selectbox, "Source du projet").set_value(str(workbook)).run()
     assert _name(app).value == "Régime du classeur"
+
+
+def test_delete_group_is_confirmed_shared_and_preserves_its_saved_trim(workspace, tmp_path):
+    app, source = workspace
+    key = observation_source_key(source, "Data", None)
+    group = ObservationGroup(name="Vapeur stable", rows=[0, 1], color="#116699")
+    other = ObservationGroup(name="Autre régime", rows=[2], color="#aa2211")
+    trim = SelectionTrim(rows=[0, 1], source_group=group.name, reason="Arrêt confirmé")
+    save_observation_groups(
+        tmp_path, key, ObservationGroups(groups=[group, other], steps=[trim], notes="À revoir")
+    )
+    app.run()
+    _widget(app.multiselect, "Groupes masqués").set_value([group.name, other.name]).run()
+    _widget(app.selectbox, "Groupe à modifier").set_value(group.name).run()
+    _widget(app.button, "Supprimer le groupe").click().run()
+    _widget(app.button, "Annuler").click().run()
+    assert load_observation_groups(tmp_path, key).groups == [group, other]
+    _widget(app.button, "Supprimer le groupe").click().run()
+    _widget(app.button, "Confirmer la suppression").click().run()
+    assert not app.exception and not app.error
+    assert any("Vapeur stable » supprimé" in item.value for item in app.success)
+    assert load_observation_groups(tmp_path, key) == ObservationGroups(
+        groups=[other], steps=[trim], notes="À revoir"
+    )
+    assert load_display_filters(tmp_path, key).hidden == [other.name]
+    assert _widget(app.selectbox, "Groupe à modifier").value is None
+    _widget(app.radio, "Vue de la feuille principale").set_value("Séries temporelles").run()
+    assert _widget(app.multiselect, "Groupes masqués").options == ["Sans groupe", other.name]

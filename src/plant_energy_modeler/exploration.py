@@ -89,6 +89,12 @@ class ObservationGroups(StrictModel):
         del steps[self._trim_position(trim_id)]
         return self.model_copy(update={"steps": steps})
 
+    def remove_group(self, name: str) -> ObservationGroups:
+        """Remove the assignment while preserving the preparation and notes."""
+        return self.model_copy(
+            update={"groups": [group for group in self.groups if group.name != name]}
+        )
+
     def assign(self, group: ObservationGroup, selection: Collection[int]) -> ObservationGroups:
         assigned = set(selection)
         groups = []

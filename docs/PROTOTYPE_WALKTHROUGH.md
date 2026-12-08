@@ -236,6 +236,13 @@ Cliquez sur **Réinitialiser les filtres** pour retirer les critères d’affich
 Une même observation peut apparaître dans une seule des deux vues si l’autre utilise une période
 différente ou une variable manquante sur cette ligne.
 
+#### Supprimer un groupe
+
+1. Dans **Séries temporelles** ou **ACP**, ouvrez **Sélection et groupes** et choisissez le nom dans **Groupe à modifier**.
+2. Cliquez sur **Supprimer le groupe**, puis sur **Confirmer la suppression**. Le groupe disparaît de toutes les feuilles de l’analyse et ses observations deviennent **Sans groupe**. Les rognages créés à partir de ce groupe continuent de s’appliquer selon leur état dans **Prétraitement → Rognage**.
+
+![Confirmation de la suppression du groupe Vapeur stable dans une analyse sur données simulées.](images/supprimer-groupe.png)
+
 ## Prétraitement et comparaison des données
 
 Les étapes de préparation appartiennent à l’analyse. Ses feuilles partagent les règles de rognage, tandis que chacune peut afficher un état différent des données. Choisissez **Préparées** pour rejouer, dans l’ordre enregistré, toutes les transformations et uniquement les rognages actifs. PlantMV recalcule les graphiques et l’ACP de la feuille sur les données ainsi obtenues. Les captures ci-dessous proviennent d’une analyse PlantMV de 144 relevés synthétiques. Son ACP à quatre variables compte 140 observations complètes avant rognage.

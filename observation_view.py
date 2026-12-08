@@ -93,12 +93,15 @@ def _edit_groups(
     root: Path, key: str, groups: ObservationGroups, selection: frozenset[int]
 ) -> None:
     names = {group.name: group for group in groups.groups}
+    editor_key = f"observation_group_edit_{key}"
+    confirmation_key = f"observation_group_confirm_{key}"
     editing = st.selectbox(
         "Groupe à modifier",
         list(names),
         index=None,
         placeholder="Nouveau groupe",
-        key=f"observation_group_edit_{key}",
+        key=editor_key,
+        on_change=lambda: st.session_state.pop(confirmation_key, None),
     )
     group = names.get(editing)
     default_color = group.color if group else _GROUP_COLORS[len(names) % len(_GROUP_COLORS)]
@@ -174,8 +177,59 @@ def _edit_groups(
             disabled=group is None and not selection,
             on_click=save_group,
         )
+    if group is not None:
+        _group_removal(root, key, group.name, editor_key, confirmation_key, error_key)
     if error := st.session_state.pop(error_key, None):
         st.error(error)
+
+
+def _group_removal(
+    root: Path, key: str, name: str, editor_key: str, confirmation_key: str, error_key: str
+) -> None:
+    if st.session_state.get(confirmation_key) != name:
+        st.button(
+            "Supprimer le groupe",
+            key=f"observation_group_remove_{key}",
+            on_click=st.session_state.__setitem__,
+            args=(confirmation_key, name),
+        )
+        return
+
+    def delete_group() -> None:
+        try:
+            update_observation_groups(root, key, lambda current: current.remove_group(name))
+        except (PlantEnergyModelerError, OSError, ValueError) as exc:
+            st.session_state[error_key] = str(exc)
+            return
+        st.session_state.pop(confirmation_key, None)
+        st.session_state.pop(editor_key, None)
+        st.session_state.pop(f"observation_hidden_{key}", None)
+        st.session_state[f"observation_group_deleted_{key}"] = name
+        try:
+            update_display_filters(
+                root,
+                key,
+                lambda current: current.model_copy(
+                    update={"hidden": [group for group in current.hidden if group != name]}
+                ),
+            )
+        except (PlantEnergyModelerError, OSError, ValueError) as exc:
+            st.session_state[f"observation_group_filter_error_{key}"] = str(exc)
+
+    st.warning(
+        f"Supprimer le groupe « {name} » dans toutes les feuilles de cette analyse ? "
+        "Ses observations deviennent Sans groupe. Les rognages enregistrés s’appliquent "
+        "selon leur état dans Prétraitement."
+    )
+    confirm, cancel = st.columns(2, gap="small")
+    confirm.button(
+        "Confirmer la suppression", key=f"observation_group_delete_{key}", on_click=delete_group
+    )
+    cancel.button(
+        "Annuler",
+        key=f"observation_group_cancel_{key}",
+        on_click=lambda: st.session_state.pop(confirmation_key, None),
+    )
 
 
 def render_observation_groups(
@@ -200,6 +254,10 @@ def render_observation_groups(
         _edit_groups(root, view.key, view.groups, selected)
     if created := st.session_state.pop(f"observation_group_created_{view.key}", None):
         st.success(f"Groupe « {created} » enregistré.")
+    if deleted := st.session_state.pop(f"observation_group_deleted_{view.key}", None):
+        st.success(f"Groupe « {deleted} » supprimé.")
+    if error := st.session_state.pop(f"observation_group_filter_error_{view.key}", None):
+        st.warning(f"La mise à jour des groupes masqués a échoué. {error}")
     if beside_scores and view.groups.groups:
         from sheet_view import render_group_grid_link
 
