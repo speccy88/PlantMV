@@ -58,8 +58,8 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
     ),
     "correlations": SheetHelp(
         "Quelles paires de variables présentent les liens linéaires les plus marqués ?",
-        "La matrice affiche les coefficients de Pearson et un clic sur une cellule montre "
-        "le nuage de points de la paire correspondante.",
+        "Affichez la matrice de Pearson ou classez les variables selon leur corrélation avec "
+        "une référence. Cliquez sur une cellule ou une barre pour examiner le nuage de points.",
         "Matrice de corrélation de Pearson entre plusieurs variables.",
     ),
     "statistics": SheetHelp(

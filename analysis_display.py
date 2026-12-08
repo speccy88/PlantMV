@@ -62,6 +62,11 @@ class AnalysisDisplay(StrictModel):
     quartile_column: str | None = None
     quartile_groups: dict[str, list[str]] = Field(default_factory=dict)
     correlation_scope: Literal["analysis", "project", "subset"] = "analysis"
+    correlation_view: Literal["matrix", "reference"] = "matrix"
+    correlation_reference: str | None = None
+    correlation_compared: str | None = None
+    correlation_absolute: bool = False
+    correlation_descending: bool = False
     correlation_variables: list[str] | None = None
     correlation_groups: list[str | None] | None = None
     correlation_pair: tuple[str, str] | None = None

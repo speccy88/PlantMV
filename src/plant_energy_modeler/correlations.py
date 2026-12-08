@@ -66,3 +66,15 @@ def pairwise_pearson(measurements: pd.DataFrame) -> PearsonMatrix:
     finite = measurements.replace([np.inf, -np.inf], np.nan)
     present = finite.notna().astype("int64")
     return PearsonMatrix(finite.corr(method="pearson", min_periods=2), present.T @ present)
+
+
+def reference_pearson(measurements: pd.DataFrame, reference: str) -> pd.DataFrame:
+    """Compute only the requested column of the Pearson matrix, including its diagonal."""
+    finite = measurements.replace([np.inf, -np.inf], np.nan)
+    paired = finite.loc[finite[reference].notna()]
+    counts = paired.count()
+    coefficients = []
+    for name in paired:
+        columns = [reference] if name == reference else [reference, name]
+        coefficients.append(paired[columns].corr(method="pearson", min_periods=2).iat[0, -1])
+    return pd.DataFrame({"r": coefficients, "n": counts}).rename_axis("variable")

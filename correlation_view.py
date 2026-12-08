@@ -21,6 +21,7 @@ from plant_energy_modeler.correlations import (
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.scatter import visible_pairs
 from plant_energy_modeler.timeseries import prepare_observed_series
+from reference_correlation_view import render_reference_correlations
 from scatter_view import render_pair_plot
 from time_range_view import select_period
 
@@ -59,7 +60,7 @@ def _filter_rows(
         ungrouped = "Observations sans groupe" if "Sans groupe" in names else "Sans groupe"
         saved = settings.correlation_groups
         chosen: Sequence[str | None] = st.multiselect(
-            "Groupes inclus dans la matrice",
+            "Groupes inclus",
             groups,
             default=groups if saved is None else [g for g in groups if g in saved],
             key=f"{prefix}_groups",
@@ -80,7 +81,7 @@ def _filter_rows(
         display.save(correlation_use_period=limit)
         if limit:
             clock = st.selectbox(
-                "Horodatage de la matrice",
+                "Horodatage",
                 clocks,
                 index=clocks.index(settings.clock) if settings.clock in clocks else 0,
                 key=f"{prefix}_clock",
@@ -193,59 +194,18 @@ def _heatmap(
         )
 
 
-def render_correlations(
-    frame: pd.DataFrame,
-    view: ObservationView,
-    display: AnalysisDisplayStore,
-    *,
-    project_frame: pd.DataFrame | None = None,
-) -> None:
-    st.subheader("Corrélations")
-    key = f"correlations_{display.identity}"
-    scopes = list(_SCOPES) if project_frame is not None else ["analysis", "subset"]
-    saved_scope = display.settings.correlation_scope
-    scope = st.radio(
-        "Variables de la matrice",
-        scopes,
-        format_func=_SCOPES.get,
-        index=scopes.index(saved_scope) if saved_scope in scopes else 0,
-        key=f"{key}_scope",
-        horizontal=True,
-    )
-    display.save(correlation_scope=scope)
-    source = project_frame if scope == "project" and project_frame is not None else frame
-    measurements = correlation_measurements(source)
-    numeric = measurements.columns.tolist()
-    variables = numeric
-    if scope == "project":
-        st.caption(
-            "Toutes les variables numériques de la feuille source active à l’étape affichée."
-        )
-    if scope == "subset":
-        saved = display.settings.correlation_variables
-        variables = st.multiselect(
-            "Variables à corréler",
-            numeric,
-            default=numeric if saved is None else [v for v in saved if v in numeric],
-            key=f"{key}_variables",
-        )
-        display.save(correlation_variables=variables)
-    if not variables:
-        st.info("Choisissez au moins une variable numérique pour afficher la matrice.")
-        return
-    with st.expander("Groupes et période de la matrice"):
-        rows = _filter_rows(source, measurements[variables[0]], view, display)
-    if not len(rows):
-        st.info("Aucune observation après application des filtres, des groupes et de la période.")
-        return
-    matrix = _matrix(measurements[variables].iloc[rows])
+def _matrix_view(
+    measurements: pd.DataFrame, display: AnalysisDisplayStore, key: str
+) -> tuple[str, str, float]:
+    matrix = _matrix(measurements)
+    variables = measurements.columns.tolist()
     size = len(variables)
     pair_count = size * (size - 1) // 2
     pair_label = "paire distincte" if pair_count == 1 else "paires distinctes"
-    row_count = f"{len(rows):,}".replace(",", " ")
+    row_count = f"{len(measurements):,}".replace(",", " ")
     st.caption(
         f"{size} variable{'s' if size > 1 else ''} · {pair_count} {pair_label} hors diagonale · "
-        f"{row_count} observation{'s' if len(rows) > 1 else ''} après filtres. "
+        f"{row_count} observation{'s' if len(measurements) > 1 else ''} après filtres. "
         "Les valeurs absentes, infinies et les messages "
         "texte sont écartés pour chaque paire. Le gris indique un coefficient indéfini."
     )
@@ -280,14 +240,81 @@ def render_correlations(
     x_column, y_column = st.columns(2)
     x = x_column.selectbox("Variable X", variables, key=x_key, index=None)
     y = y_column.selectbox("Variable Y", variables, key=y_key, index=None)
+    display.save(correlation_pair=(x, y))
+    return x, y, matrix.coefficients.at[y, x]
+
+
+def render_correlations(
+    frame: pd.DataFrame,
+    view: ObservationView,
+    display: AnalysisDisplayStore,
+    *,
+    project_frame: pd.DataFrame | None = None,
+) -> None:
+    st.subheader("Corrélations")
+    key = f"correlations_{display.identity}"
+    modes = {"matrix": "Matrice", "reference": "Par variable de référence"}
+    mode = st.radio(
+        "Vue des corrélations",
+        list(modes),
+        format_func=modes.get,
+        index=list(modes).index(display.settings.correlation_view),
+        key=f"{key}_view",
+        horizontal=True,
+    )
+    display.save(correlation_view=mode)
+    scopes = list(_SCOPES) if project_frame is not None else ["analysis", "subset"]
+    saved_scope = display.settings.correlation_scope
+    scope = st.radio(
+        "Variables à comparer",
+        scopes,
+        format_func=_SCOPES.get,
+        index=scopes.index(saved_scope) if saved_scope in scopes else 0,
+        key=f"{key}_scope",
+        horizontal=True,
+    )
+    display.save(correlation_scope=scope)
+    source = project_frame if scope == "project" and project_frame is not None else frame
+    measurements = correlation_measurements(source)
+    numeric = measurements.columns.tolist()
+    variables = numeric
+    if scope == "project":
+        st.caption(
+            "Toutes les variables numériques de la feuille source active à l’étape affichée."
+        )
+    if scope == "subset":
+        saved = display.settings.correlation_variables
+        variables = st.multiselect(
+            "Variables à corréler",
+            numeric,
+            default=numeric if saved is None else [v for v in saved if v in numeric],
+            key=f"{key}_variables",
+        )
+        display.save(correlation_variables=variables)
+    if not variables:
+        st.info("Choisissez au moins une variable numérique pour calculer les corrélations.")
+        return
+    with st.expander("Groupes et période"):
+        rows = _filter_rows(source, measurements[variables[0]], view, display)
+    if not len(rows):
+        st.info("Aucune observation après application des filtres, des groupes et de la période.")
+        return
+    visible = measurements[variables].iloc[rows]
+    if mode == "reference":
+        st.caption(
+            f"{len(visible):,} observations après filtres. Chaque coefficient utilise "
+            "les mesures finies communes à la référence et à la variable comparée."
+        )
+        x, y, coefficient = render_reference_correlations(visible, display, key)
+    else:
+        x, y, coefficient = _matrix_view(visible, display, key)
     regression = st.checkbox(
         "Afficher la droite de régression",
         value=display.settings.correlation_regression,
         key=f"{key}_regression",
     )
-    display.save(correlation_pair=(x, y), correlation_regression=regression)
+    display.save(correlation_regression=regression)
     points = visible_pairs(measurements, rows, x, y)
-    coefficient = matrix.coefficients.at[y, x]
     score, count = st.columns(2)
     score.metric("r de Pearson", f"{coefficient:.4f}" if np.isfinite(coefficient) else "Indéfini")
     count.metric("Paires finies", str(len(points)))

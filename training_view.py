@@ -113,6 +113,7 @@ _FUNCTION_TOPICS = (
     "Groupes et filtres communs aux vues d’une analyse",
     "Nuage de points X/Y et diagramme de quartiles",
     "Matrice de corrélation de toutes les variables du projet",
+    "Corrélations par variable de référence",
     "Statistiques des variables",
     "Analyse en composantes principales",
     "Prétraitement et comparaison des données",

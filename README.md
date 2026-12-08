@@ -107,6 +107,8 @@ Dans **Fonctions de PlantMV**, quatre rubriques détaillent ces parcours sur des
 In a **Corrélations** sheet, choose **Toutes les variables du projet** to compare every numeric
 measurement in the active source worksheet, even if the analysis uses only a few variables.
 Select a matrix cell to see its scatter plot, Pearson coefficient and number of valid pairs.
+Choose **Par variable de référence** to rank correlations against one measurement. Click a bar
+to inspect its paired observations. [Guide illustré](docs/PROTOTYPE_WALKTHROUGH.md#corrélations-par-variable-de-référence)
 
 The sidebar’s **Espace de travail** control offers **Analyse multivariée** and **Analyse énergétique**.
 In **Analyse énergétique**, use **Données et préparation** to import

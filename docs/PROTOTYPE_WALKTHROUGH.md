@@ -170,12 +170,24 @@ Dans **Tableau des données**, la colonne **Groupe** identifie les membres de ch
 
 ## Matrice de corrélation de toutes les variables du projet
 
-1. Dans l’analyse ouverte, cliquez sur **Nouvelle feuille**, donnez-lui un nom et choisissez **Corrélations**. Sous **Variables de la matrice**, choisissez **Toutes les variables du projet** pour inclure chaque mesure numérique de la feuille source active. Cette portée est disponible même dans une analyse limitée à deux variables. Les deux autres choix affichent les mesures de l’analyse ou une sélection de celles-ci.
+1. Dans l’analyse ouverte, cliquez sur **Nouvelle feuille**, donnez-lui un nom et choisissez **Corrélations**. Sous **Variables à comparer**, choisissez **Toutes les variables du projet** pour inclure chaque mesure numérique de la feuille source active. Cette portée est disponible même dans une analyse limitée à deux variables. Les deux autres choix affichent les mesures de l’analyse ou une sélection de celles-ci.
 2. La couleur de chaque cellule représente le coefficient de Pearson. Le bleu correspond à une corrélation négative, le blanc à une valeur proche de zéro et le rouge à une corrélation positive. Le gris indique que le coefficient est indéfini, par exemple si une mesure est constante ou que la paire compte moins de deux observations valides. Pour consulter les valeurs exactes de toute la matrice, ouvrez **Tableaux des coefficients et des effectifs**.
 3. Cliquez sur une cellule pour afficher le nuage de points des deux variables, leur coefficient et leur nombre de mesures appariées. Vous pouvez aussi choisir **Variable X** et **Variable Y** directement. Par exemple, dans les données brutes du classeur BLRB, `FIC_LiqueurNoire` et `FIC_air1` ont une corrélation de **0,3613** sur **12 139 paires**. **Afficher la droite de régression** ajoute l’ajustement linéaire.
-4. Dans **Groupes et période de la matrice**, choisissez un groupe ou une plage de temps pour recalculer la matrice et le nuage sur les mêmes observations. La feuille conserve la portée, la paire et ces réglages. Un groupe créé depuis le nuage reste disponible dans les autres feuilles de l’analyse.
+4. Dans **Groupes et période**, choisissez un groupe ou une plage de temps pour recalculer la matrice et le nuage sur les mêmes observations. La feuille conserve la portée, la paire et ces réglages. Un groupe créé depuis le nuage reste disponible dans les autres feuilles de l’analyse.
 
 La matrice du classeur BLRB comprend **33 mesures** et **528 paires distinctes**. Les colonnes `STR`, `Excès d'air` et `AI_NOxChem` contiennent à la fois des nombres et des messages de qualité de l’historien. Le calcul utilise les mesures finies communes à chaque paire. L’horodatage `Time` sert à choisir la période et la catégorie `Equipe` sert aux comparaisons entre équipes.
+
+## Corrélations par variable de référence
+
+1. Ouvrez une feuille **Corrélations**, ou créez-en une avec **Nouvelle feuille → Corrélations**. Sous **Vue des corrélations**, choisissez **Par variable de référence**.
+2. Sous **Variables à comparer**, choisissez **Toutes les variables du projet** ou limitez la comparaison aux variables de l’analyse. Choisissez ensuite la **Variable de référence**, par exemple `FIC_vapeur`. Chaque barre représente le coefficient de Pearson entre cette référence et la variable indiquée sous la barre.
+3. Pour reproduire la vue EXPLORE, choisissez l’ordre **Croissant** et laissez **Valeur absolue |r|** décochée. Les barres sous zéro indiquent que les deux mesures tendent à varier en sens inverse. Au-dessus de zéro, elles tendent à varier dans le même sens. Une valeur proche de zéro indique un lien linéaire faible. Une référence qui varie est corrélée à elle-même avec **r = 1**.
+4. Pour trouver les liens les plus forts dans les deux sens, cochez **Valeur absolue |r|** et choisissez **Décroissant**. La hauteur représente alors la force du lien. La couleur et l’infobulle conservent le signe du coefficient.
+5. Cliquez sur une barre pour examiner le **Nuage de points de la paire**, avec la référence en X. Vous pouvez aussi choisir la **Variable comparée** dans la liste. Sous **Groupes et période**, vous pouvez restreindre les observations utilisées par le graphique et le nuage. Le **Tableau des corrélations avec la référence** indique l’effectif de chaque paire, y compris lorsque le coefficient est indéfini et que sa barre est absente.
+
+Pour vérifier le résultat avec le classeur de formation `Chaudiere-BLRB.xlsx`, ouvrez l’onglet `Data`, affichez les données brutes sur toute la période et choisissez `FIC_vapeur` comme référence. Avec toutes les variables du projet et sans filtre, `AIC_oxygene` donne **r = −0,9462** et `TI_Eco-gas In` donne **r = +0,9180**, chacun sur **20 302 paires**. Le tableau contient 33 variables et le graphique affiche les 32 coefficients définis.
+
+![Vue par variable de référence dans PlantMV, avec le classement signé des corrélations de FIC_vapeur sur des données de démonstration synthétiques.](images/correlations-reference.png)
 
 ## Statistiques des variables
 
@@ -197,7 +209,7 @@ Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par v
 | Générique | **Synthèse** conserve les commentaires d’analyse. La composition libre d’une feuille reste à développer. |
 | Variables, Variables d’analyse | Une feuille de type **Catalogue des variables** décrit les colonnes et les observations visibles. **Analyses → Variables de l’analyse** définit les colonnes retenues pour cette analyse. |
 | Variable, Variables multiples | Dans **Séries temporelles**, choisissez **Vue détaillée**, **Grille des variables** ou **Superposer les variables**. |
-| Corrélations | **Corrélations** affiche la matrice de Pearson et le nuage X/Y de la cellule choisie, avec une droite de régression facultative. |
+| Corrélations | **Corrélations** affiche la matrice de Pearson ou les coefficients classés par rapport à une variable de référence. Cliquez sur une cellule ou une barre pour ouvrir le nuage X/Y correspondant. |
 | Analyse de délai | Sous **Prétraitement → Autres transformations**, activez **Analyser les corrélations par décalage temporel** pour tracer la corrélation selon le retard entre deux mesures. L’opération **Décalage temporel** permet ensuite de créer une variable décalée du délai choisi. |
 | Diagramme de quartiles | **Diagramme de quartiles** compare les médianes, les quartiles, les moustaches et les valeurs atypiques par variable et par groupe. |
 | Distributions | Dans **Séries temporelles**, **Distribution** affiche l’histogramme et le **Nombre de classes** règle sa résolution. |
