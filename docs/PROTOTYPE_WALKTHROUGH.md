@@ -191,7 +191,7 @@ Quand la source précise un décalage horaire, PlantMV affiche les heures en UTC
 
 | Présentation | Utilisation |
 | --- | --- |
-| **Grille des variables** | Comparez les tendances sur la même période avec une échelle Y propre à chaque variable. La grille présente jusqu’à six graphiques par page, sur deux colonnes. Choisissez **Ordre de sélection** ou **Ordre alphabétique** sous **Tri de la grille**, puis cliquez sur **Ouvrir le détail** à côté du nom de la variable qui vous intéresse. |
+| **Grille des variables** | La grille automatique affiche une mesure par graphique. La grille personnalisée permet de choisir les graphiques visibles et de superposer plusieurs mesures dans chacun. La grille automatique présente jusqu’à six graphiques par page, sur deux colonnes. Choisissez **Ordre de sélection** ou **Ordre alphabétique** sous **Tri de la grille**, puis cliquez sur **Ouvrir le détail** à côté du nom de la variable qui vous intéresse. |
 | **Vue détaillée** | Examinez une mesure en grand. **Variable affichée** permet de passer à une autre mesure. Utilisez **Bornes Y** pour rapprocher la vue d’un plateau ou d’une pointe. **Revenir à la grille** restitue la comparaison. |
 | **Superposer les variables** | Affichez les mesures sur le graphique **Variables multiples**. Cliquez sur une variable dans la légende pour masquer ou réafficher sa série. Par exemple, un axe commun convient aux puissances mesurée et calculée d’une turbine, toutes deux en MW. |
 
@@ -201,12 +201,26 @@ Pour comparer les groupes, ouvrez **Distribution et statistiques**. En **Vue dé
 
 Le tableau **Statistiques de groupes** indique les effectifs, les extrêmes, la moyenne, la médiane, l’écart-type, l’écart médian absolu et la variance. Lorsqu’un groupe a été créé, la ligne **Ensemble des observations** permet de comparer chaque groupe visible à l’ensemble des mesures, y compris les observations **Sans groupe**. Les calculs portent sur les valeurs finies de la période après application des filtres.
 
+### Choisir les graphiques et les courbes d’une grille temporelle
+
+Pour examiner une boucle de vapeur, vous pouvez superposer le débit et la pression dans un graphique, puis suivre la température dans le graphique voisin. Les deux couvrent la même période. Les captures utilisent des mesures simulées.
+
+1. Ouvrez une feuille **Grille des variables** ou ajoutez cet élément dans **Composer la feuille → Séries temporelles et relations entre variables**. Sous **Organisation de la grille**, choisissez **Personnalisée**. Lors du premier passage, chaque variable déjà sélectionnée fournit un graphique de départ. Pour tracer des lignes, choisissez **Courbes** sous **Tracé**.
+2. Ouvrez **Configurer les graphiques de la grille**. Dans **Graphique à configurer**, choisissez le premier graphique. Saisissez son **Titre du graphique**, par exemple « Débit et pression », puis sélectionnez vos deux mesures dans **Courbes du graphique**. Chaque graphique peut aussi contenir une seule mesure.
+3. Sous **Échelle Y**, choisissez **Axe Y commun** pour comparer des mesures de même unité. Pour le débit et la pression, choisissez **Un axe Y par variable**. Dans cet exemple, le débit se lit à gauche de 15 à 35 t/h et la pression à droite de 4 à 7 bar. Sélectionnez d’abord le débit dans **Courbe à régler** et réglez son côté, ses bornes et sa couleur. Répétez pour la pression. Pour laisser PlantMV recalculer une seule limite de l’axe choisi, cliquez sur **Minimum automatique** ou **Maximum automatique**. L’autre borne conserve son réglage. Sous **Coloration des points**, choisissez **Par variable** pour que les points reprennent la couleur de leur courbe ou **Par groupe** pour retrouver les groupes de l’analyse.
+4. Pour garder une vue séparée de la température, choisissez son graphique de départ ou cliquez sur **Ajouter un graphique**. Intitulez-le « Température » et sélectionnez uniquement cette mesure. Dans **Graphiques visibles**, décochez « Température » pour examiner le débit et la pression seuls. Cochez-le de nouveau pour retrouver les deux graphiques avec leurs réglages. Sous **Graphiques par rangée**, choisissez **2** pour les comparer côte à côte ou **1** pour lire chaque axe en pleine largeur.
+
+![Sélection des graphiques visibles et des mesures dans la configuration de la grille temporelle.](images/grille-temporelle-reglages.png)
+
+![Deux graphiques temporels sur données simulées. Le premier superpose le débit et la pression avec une échelle propre à chaque mesure. Le second affiche la température.](images/grille-temporelle-courbes.png)
+
 ### Superposer cinq débits de la chaudière
 
 1. Ouvrez `Chaudiere-BLRB-Detection.xlsx`, feuille Excel `Data`. Dans **Nouvelle analyse**, donnez un nom à l’analyse, choisissez **Choisir les variables** et saisissez `FIC` dans **Rechercher par nom**. La recherche trouve `FIC_LiqueurNoire`, `FIC_vapeur`, `FIC_air1`, `FIC_air2` et `FIC_air3`. Cliquez sur **Ajouter les correspondances**, vérifiez les cinq noms dans la sélection, puis cliquez sur **Créer l’analyse**. La colonne de temps `Time` est conservée automatiquement.
 2. Cliquez sur **Nouvelle feuille**, nommez-la « Débits chaudière » et choisissez **Superposition de variables**. Après **Créer la feuille**, vérifiez les cinq **Variables à tracer** sous **Variables et horodatage**. Dans une analyse existante, cette même recherche permet aussi d’ajouter les courbes à une sélection en cours. L’ajout conserve les variables déjà tracées.
 3. Choisissez **Courbes**, puis **Un axe Y par variable** sous **Échelle Y**. Ouvrez **Réglages des axes Y**. Dans **Variable à régler**, choisissez `FIC_LiqueurNoire` et placez son **Côté** à **Gauche**. Répétez pour `FIC_vapeur` à **Droite**. **Y minimum** et **Y maximum** règlent les bornes de la variable choisie. Conservez également les trois débits d’air dans **Axes gradués visibles** pour voir leurs échelles. Chaque axe porte le nom, l’unité et la couleur de la variable. Masquer les graduations d’une variable laisse sa courbe visible.
-4. Dans les données brutes, le 1ᵉʳ juin 2015 à 0 h, le débit de liqueur noire est d’environ 1 017,1 l/min sur son axe de gauche et la production de vapeur d’environ 134,0 mT/h sur son axe de droite. Les trois débits d’air sont en m³/min. Utilisez l’axe associé à chaque courbe pour comparer les valeurs au même instant.
+4. Pour attribuer une couleur précise à l’une des cinq courbes, ouvrez **Couleurs des courbes**, choisissez la **Variable à recolorer** puis sa **Couleur de la courbe**. **Rétablir la couleur par défaut** rétablit la couleur de cette variable. Les marqueurs de groupe conservent le style enregistré dans l’analyse.
+5. Dans les données brutes, le 1ᵉʳ juin 2015 à 0 h, le débit de liqueur noire est d’environ 1 017,1 l/min sur son axe de gauche et la production de vapeur d’environ 134,0 mT/h sur son axe de droite. Les trois débits d’air sont en m³/min. Utilisez l’axe associé à chaque courbe pour comparer les valeurs au même instant.
 
 ## Nuage de points X/Y et diagramme de quartiles
 

@@ -40,8 +40,8 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
     ),
     "grid": SheetHelp(
         "Quelles mesures changent pendant la même période ?",
-        "Chaque variable a son propre graphique et sa propre échelle verticale, "
-        "et tous les graphiques couvrent la même période.",
+        "Comparez des mesures sur la même période. Personnalisez la grille pour choisir les "
+        "graphiques visibles, leurs courbes, leurs couleurs et leurs échelles verticales.",
         "Grille de graphiques temporels avec une variable par panneau.",
     ),
     "overlay": SheetHelp(

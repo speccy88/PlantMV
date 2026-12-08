@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+import colorsys
 import hashlib
+import json
 import unicodedata
 from datetime import datetime
 from itertools import batched
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import altair as alt
 import pandas as pd
@@ -24,9 +27,19 @@ from observation_view import (
 from plant_energy_modeler.distribution import measurement_distribution
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.timeseries import ObservedSeries, prepare_observed_series
-from series_axes import apply_overlay_axes, overlay_axis_controls, y_bounds
+from series_axes import (
+    Bounds,
+    OverlayAxes,
+    apply_overlay_axes,
+    axis_range,
+    overlay_axis_controls,
+    y_bounds,
+)
 from series_inspector import render_series_inspector
 from time_range_view import select_period
+
+if TYPE_CHECKING:
+    from plant_energy_modeler.series_grid import GridChart
 
 _GRID = "Grille des variables"
 _DETAIL = "Vue détaillée"
@@ -43,7 +56,45 @@ def _variable_color(position: int) -> str:
     if position < len(_SERIES_COLORS):
         return _SERIES_COLORS[position]
     hue = (position * 137.508) % 360
-    return f"hsl({hue:.2f}, 62%, 41%)"
+    rgb = colorsys.hls_to_rgb(hue / 360, 0.41, 0.62)
+    return "#" + "".join(f"{round(channel * 255):02x}" for channel in rgb)
+
+
+def _overlay_curve_colors(
+    variables: list[str], defaults: dict[str, str], key: str
+) -> dict[str, str]:
+    saved_key = f"series_overlay_curve_colors_saved_{key}"
+    overrides = st.session_state.get(saved_key, {})
+    with st.expander("Couleurs des courbes"):
+        variable = st.selectbox("Variable à recolorer", variables, key=f"overlay_recolor_{key}")
+        if variable is None:
+            return defaults | overrides
+        token = hashlib.sha256(variable.encode()).hexdigest()[:12]
+        picker = f"overlay_curve_color_{key}_{token}"
+        default = defaults[variable]
+
+        def save_color(*, reset: bool = False) -> None:
+            if reset:
+                st.session_state[picker] = default
+            colors = dict(st.session_state.get(saved_key, {}))
+            color = st.session_state[picker]
+            if color.lower() == default.lower():
+                colors.pop(variable, None)
+            else:
+                colors[variable] = color
+            st.session_state[saved_key] = colors
+
+        if picker not in st.session_state:
+            st.session_state[picker] = overrides.get(variable, default)
+        st.color_picker("Couleur de la courbe", key=picker, on_change=save_color)
+        st.button(
+            "Rétablir la couleur par défaut",
+            key=f"{picker}_reset",
+            disabled=variable not in overrides,
+            on_click=save_color,
+            kwargs={"reset": True},
+        )
+    return defaults | overrides
 
 
 def _time_options(frame: pd.DataFrame, preferred: str | None) -> tuple[list[str], int]:
@@ -61,24 +112,16 @@ def _time_options(frame: pd.DataFrame, preferred: str | None) -> tuple[list[str]
     return columns, columns.index(default)
 
 
-def _select_variables(
-    catalog: pd.DataFrame, key: str, analysis_variables: list[str] | None
-) -> list[str]:
+def _select_variables(catalog: pd.DataFrame, key: str, defaults: list[str]) -> list[str]:
     from variable_selector import select_from_catalog
 
-    available = catalog.index.tolist()
-    defaults = (
-        catalog.index[catalog["Observations"].gt(0)].tolist()[:1]
-        if analysis_variables is None
-        else [name for name in analysis_variables if name in available]
-    )
     saved_key = f"series_variables_saved_{key}"
     variables = select_from_catalog(
         catalog,
         key=f"series_picker_{key}",
         widget_key=f"series_variables_{key}",
         label="Variables à tracer",
-        defaults=st.session_state.get(saved_key, defaults),
+        defaults=defaults,
         select_all_key=f"series_all_{key}",
     )
     st.session_state[saved_key] = variables
@@ -111,6 +154,7 @@ def _add_measurements(
     line: bool,
     color: str,
     overlay_color: str | None = None,
+    curve_colored_points: bool = False,
 ) -> None:
     first_trace = len(figure.data)
     values = window[variable].where(rows.isin(view.visible))
@@ -157,6 +201,8 @@ def _add_measurements(
     traces = figure.data[first_trace:]
     for trace in traces:
         if trace.mode == "markers":
+            if curve_colored_points:
+                trace.marker.color = color
             trace.meta = trace.name
             trace.hovertemplate = "%{text}<extra>%{meta}</extra>"
         trace.update(showlegend=False, legendgroup=variable)
@@ -187,19 +233,9 @@ def _configure_time_plot(
     *,
     height: int,
 ) -> None:
-    minimum, maximum = bounds
-    y: dict[str, object] = {"title": y_label}
-    if minimum is not None or maximum is not None:
-        y["range"] = [minimum, maximum]
-        if minimum is None:
-            y["autorange"] = "min"
-        elif maximum is None:
-            y["autorange"] = "max"
-        else:
-            y["autorange"] = False
     figure.update_layout(
         xaxis=x,
-        yaxis=y,
+        yaxis={"title": y_label, **axis_range(bounds)},
         height=height,
         margin={"l": 46, "r": 22, "t": 58, "b": 50},
         legend={
@@ -244,7 +280,7 @@ def _detail_controls(variables: list[str], key: str, grid_key: str | None) -> st
     return variable
 
 
-def _grid_page(variables: list[str], key: str) -> list[str]:
+def _grid_page(variables: list[str], key: str, titles: dict[str, str] | None = None) -> list[str]:
     sort_key, page_key = f"series_grid_sort_{key}", f"series_grid_page_{key}"
     saved_sort, saved_page = f"series_grid_sort_saved_{key}", f"series_grid_page_saved_{key}"
     orders = ["Ordre de sélection", "Ordre alphabétique"]
@@ -260,7 +296,8 @@ def _grid_page(variables: list[str], key: str) -> list[str]:
     st.session_state[saved_sort] = order
 
     def alphabetical(variable: str) -> str:
-        decomposed = unicodedata.normalize("NFD", variable.casefold())
+        label = titles[variable] if titles is not None else variable
+        decomposed = unicodedata.normalize("NFD", label.casefold())
         return "".join(char for char in decomposed if not unicodedata.combining(char))
 
     ordered = sorted(variables, key=alphabetical) if order == orders[1] else variables
@@ -321,6 +358,49 @@ def _variable_plot(
             draw_selectable(figure, view, key=chart_key)
 
 
+def _overlay_figure(
+    window: pd.DataFrame,
+    rows: pd.Index,
+    variables: list[str],
+    units: dict[str, str],
+    x: dict[str, object],
+    view: ObservationView,
+    *,
+    line: bool,
+    colors: dict[str, str],
+    color_mode: str,
+    axes: OverlayAxes | None,
+    bounds: Bounds,
+    height: int,
+    curve_colored_points: bool = False,
+) -> go.Figure:
+    figure = go.Figure()
+    trace_variables = []
+    for variable in variables:
+        before = len(figure.data)
+        _add_measurements(
+            figure,
+            window,
+            rows,
+            variable,
+            _axis_label(variable, units),
+            view,
+            line=line,
+            color=colors[variable],
+            overlay_color=color_mode,
+            curve_colored_points=curve_colored_points,
+        )
+        trace_variables.extend([variable] * (len(figure.data) - before))
+    _configure_time_plot(figure, x, bounds, "Valeur", height=height)
+    if axes is not None:
+        apply_overlay_axes(figure, variables, units, colors, trace_variables, axes)
+    # Paint groups above the lines and unassigned markers of all variables.
+    group_names = {group.name for group in view.groups.groups}
+    if group_names:
+        figure.data = tuple(sorted(figure.data, key=lambda trace: trace.meta in group_names))
+    return figure
+
+
 def _overlay_plot(
     window: pd.DataFrame,
     rows: pd.Index,
@@ -363,35 +443,100 @@ def _overlay_plot(
             bounds = y_bounds(f"{key}_overlay")
         if bounds is None:
             return
-    figure = go.Figure()
     numeric = [
         name for name, dtype in window.dtypes.items() if pd.api.types.is_numeric_dtype(dtype)
     ]
     colors = {name: _variable_color(i) for i, name in enumerate(numeric)}
-    trace_variables = []
-    for variable in variables:
-        before = len(figure.data)
-        _add_measurements(
-            figure,
+    colors = _overlay_curve_colors(variables, colors, key)
+    with chart:
+        figure = _overlay_figure(
             window,
             rows,
-            variable,
-            _axis_label(variable, units),
+            variables,
+            units,
+            x,
             view,
             line=line,
-            color=colors[variable],
-            overlay_color=color_mode,
+            colors=colors,
+            color_mode=color_mode,
+            axes=axes,
+            bounds=bounds,
+            height=455,
         )
-        trace_variables.extend([variable] * (len(figure.data) - before))
-    with chart:
-        _configure_time_plot(figure, x, bounds, "Valeur", height=455)
-        if axes is not None:
-            apply_overlay_axes(figure, variables, units, colors, trace_variables, axes)
-        # Paint the saved groups above the lines and unassigned markers of every variable.
-        group_names = {group.name for group in view.groups.groups}
-        if group_names:
-            figure.data = tuple(sorted(figure.data, key=lambda trace: trace.meta in group_names))
         draw_selectable(figure, view, key=f"{key}_overlay")
+
+
+def render_custom_grid(
+    window: pd.DataFrame,
+    rows: pd.Index,
+    charts: list[GridChart],
+    units: dict[str, str],
+    x: dict[str, object],
+    view: ObservationView,
+    *,
+    key: str,
+    line: bool,
+    columns_per_row: int = 2,
+) -> None:
+    """Draw the visible named charts for this grid against the same source observations."""
+    by_id = {chart.id: chart for chart in charts if chart.visible}
+    if not by_id:
+        return
+    titles = {uid: chart.title for uid, chart in by_id.items()}
+    page = _grid_page(list(by_id), f"{key}_custom", titles) if len(by_id) > 1 else list(by_id)
+    available = set(window.select_dtypes(include="number").columns)
+    columns = min(columns_per_row, len(by_id))
+    for row in batched(page, columns):
+        panels = st.columns(columns) if columns > 1 else [st.container()]
+        for panel, uid in zip(panels, row, strict=False):
+            chart = by_id[uid]
+            with panel:
+                st.markdown(f"##### {chart.title}")
+                curves = [curve for curve in chart.curves if curve.variable in available]
+                missing = [
+                    curve.variable for curve in chart.curves if curve.variable not in available
+                ]
+                if missing:
+                    st.caption("Mesures indisponibles à cette étape · " + ", ".join(missing))
+                if not curves:
+                    continue
+                variables = [curve.variable for curve in curves]
+                if not window.loc[rows.isin(view.visible), variables].notna().to_numpy().any():
+                    st.info("Aucune mesure dans la période affichée.")
+                    continue
+                axes = None
+                bounds: Bounds = (chart.minimum, chart.maximum)
+                if not chart.shared_y:
+                    bounds = (None, None)
+                    axes = OverlayAxes(
+                        bounds={curve.variable: (curve.minimum, curve.maximum) for curve in curves},
+                        sides={curve.variable: curve.side for curve in curves},
+                        visible=[curve.variable for curve in curves if curve.axis_visible],
+                    )
+                figure = _overlay_figure(
+                    window,
+                    rows,
+                    variables,
+                    units,
+                    x,
+                    view,
+                    line=line,
+                    colors={curve.variable: curve.color for curve in curves},
+                    color_mode=chart.color_mode,
+                    axes=axes,
+                    bounds=bounds,
+                    height=350,
+                    curve_colored_points=chart.color_mode == "Par variable",
+                )
+                if chart.shared_y:
+                    # Keep the time zoom when changing curves, but let the new measures rescale Y.
+                    figure.update_yaxes(
+                        title_text=_axis_label(variables[0], units)
+                        if len(variables) == 1
+                        else "Valeur",
+                        uirevision=json.dumps(sorted(variables), ensure_ascii=False),
+                    )
+                draw_selectable(figure, view, key=f"{key}_custom_{chart.id}")
 
 
 @st.fragment
@@ -584,17 +729,48 @@ def render_time_series(
         return
     if series.invalid_timestamps:
         options.caption(f"{series.invalid_timestamps} lignes sans horodatage lisible.")
-    with options:
-        variables = _select_variables(catalog, key, analysis_variables)
+    available = catalog.index.tolist()
+    selected = st.session_state.get(f"series_variables_saved_{key}")
+    if selected is None:
+        selected = (
+            catalog.index[catalog["Observations"].gt(0)].tolist()[:1]
+            if analysis_variables is None
+            else [name for name in analysis_variables if name in catalog.index]
+        )
+    custom_charts = None
+    if layout == _GRID and display_store is not None:
+        from series_grid_editor import render_grid_editor
+
+        custom_charts = render_grid_editor(
+            display_store, key, available, selected, color_for_index=_variable_color
+        )
+    if custom_charts is None:
+        with options:
+            variables = _select_variables(catalog, key, selected)
+        if not variables:
+            st.info("Ouvrez Variables et horodatage pour choisir au moins une mesure.")
+    else:
+        variables = list(
+            dict.fromkeys(
+                curve.variable
+                for chart in custom_charts
+                for curve in chart.curves
+                if curve.variable in catalog.index
+            )
+        )
+        if not variables:
+            if custom_charts:
+                st.info("Aucune courbe des graphiques cochés n’est disponible à cette étape.")
+            else:
+                st.info("Ajoutez ou cochez un graphique pour l’afficher dans la grille.")
     if not variables:
-        st.info("Ouvrez Variables et horodatage pour choisir au moins une mesure.")
         render_series_inspector(group_project, view)
         return
 
     if layout == _DETAIL:
         grid_key = layout_key if panel_layout in {None, _GRID} else None
         chart_variables = [_detail_controls(variables, key, grid_key)]
-    elif layout == _GRID and len(variables) > 1:
+    elif layout == _GRID and custom_charts is None and len(variables) > 1:
         chart_variables = _grid_page(variables, key)
     else:
         chart_variables = variables
@@ -621,7 +797,20 @@ def render_time_series(
         charts.info("Aucune observation sur la période avec les filtres actuels.")
         return
     with charts:
-        if layout == _OVERLAY:
+        if custom_charts is not None:
+            assert display_store is not None
+            render_custom_grid(
+                window,
+                rows,
+                custom_charts,
+                units,
+                x,
+                view,
+                key=key,
+                line=line,
+                columns_per_row=display_store.settings.grid_columns,
+            )
+        elif layout == _OVERLAY:
             _overlay_plot(
                 window,
                 rows,

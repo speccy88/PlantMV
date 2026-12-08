@@ -94,6 +94,11 @@ Each instance has its own display settings, so two score plots can show the same
 measurement value. The sheets share the groups and display filters of their analysis.
 [Guide des feuilles](docs/PROTOTYPE_WALKTHROUGH.md#organiser-les-feuilles-de-travail-dune-analyse)
 
+In **Grille des variables**, choose **Organisation de la grille → Personnalisée** to select which charts
+are visible and which measurements appear together. Each chart can use one shared Y scale or a separate
+scale per curve, with its own color and axis limits.
+[Guide de la grille temporelle](docs/PROTOTYPE_WALKTHROUGH.md#choisir-les-graphiques-et-les-courbes-dune-grille-temporelle)
+
 For example, a group selected in a time chart can also be compared in a box plot or PCA scores.
 When selected observations already belong to a group, **Sélection et groupes** lets you move
 them to the target group or keep their existing memberships and add the target group.

@@ -13,7 +13,7 @@ import streamlit as st
 COMMON = "Axe Y commun"
 INDEPENDENT = "Un axe Y par variable"
 _SIDES = ("Automatique", "Gauche", "Droite")
-_MAX_VISIBLE = 5
+MAX_VISIBLE_AXES = 5
 type Bounds = tuple[float | None, float | None]
 
 
@@ -22,6 +22,18 @@ class OverlayAxes:
     bounds: dict[str, Bounds]
     sides: dict[str, str]
     visible: list[str]
+
+
+def axis_range(bounds: Bounds) -> dict[str, object]:
+    """Keep each specified endpoint fixed when Plotly computes the other endpoint."""
+    low, high = bounds
+    if low is None and high is None:
+        return {}
+    if low is None:
+        return {"range": [None, high], "autorange": "min", "autorangeoptions": {"maxallowed": high}}
+    if high is None:
+        return {"range": [low, None], "autorange": "max", "autorangeoptions": {"minallowed": low}}
+    return {"range": [low, high], "autorange": False}
 
 
 def _saved_bounds(key: str) -> Bounds:
@@ -61,7 +73,9 @@ def overlay_axis_controls(
     sides: dict[str, str] = dict(st.session_state.get(sides_key, {}))
     previous = st.session_state.get(visible_saved)
     default = (
-        variables[:_MAX_VISIBLE] if previous is None else [v for v in previous if v in variables]
+        variables[:MAX_VISIBLE_AXES]
+        if previous is None
+        else [v for v in previous if v in variables]
     )
     if (
         visible_key not in st.session_state
@@ -78,7 +92,7 @@ def overlay_axis_controls(
         visible = st.multiselect(
             "Axes gradués visibles",
             variables,
-            max_selections=_MAX_VISIBLE,
+            max_selections=MAX_VISIBLE_AXES,
             key=visible_key,
             on_change=save_visible,
             help="Sur un petit écran, choisissez un ou deux axes. Chaque courbe garde son échelle.",
@@ -171,9 +185,6 @@ def apply_overlay_axes(
         }
         if reference != "y":
             axis["overlaying"] = "y"
-        low, high = settings.bounds[variable]
-        if low is not None or high is not None:
-            axis["range"] = [low, high]
-            axis["autorange"] = "min" if low is None else "max" if high is None else False
+        axis.update(axis_range(settings.bounds[variable]))
         figure.update_layout({f"yaxis{reference[1:]}": axis})
     figure.update_layout(margin={"l": 62 if left else 18, "r": 62 if right else 18})

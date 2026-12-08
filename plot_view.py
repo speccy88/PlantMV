@@ -168,6 +168,8 @@ def _definition(figure: go.Figure) -> tuple[dict[str, tuple[str, bool]], list[st
             else []
         )
         settings = [axis.get("range"), axis.get("autorange"), axis.get("type"), title, owners]
+        if axis.get("uirevision") is not None:
+            settings.append(axis["uirevision"])
         if axis.get("autorangeoptions"):
             settings.append(axis["autorangeoptions"])
         signature = json.dumps(settings, default=str, ensure_ascii=False)

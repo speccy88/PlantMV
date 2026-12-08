@@ -109,6 +109,7 @@ _FUNCTION_TOPICS = (
     "Créer plusieurs analyses à partir d’une source commune",
     "Organiser les feuilles de travail d’une analyse",
     "Séries temporelles",
+    "Choisir les graphiques et les courbes d’une grille temporelle",
     "Superposer cinq débits de la chaudière",
     "Groupes et filtres communs aux vues d’une analyse",
     "Nuage de points X/Y et diagramme de quartiles",

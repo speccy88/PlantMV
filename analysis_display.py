@@ -6,7 +6,7 @@ import hashlib
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import pandas as pd
 import streamlit as st
@@ -14,8 +14,9 @@ from pydantic import Field, field_validator
 
 from plant_energy_modeler.analysis_catalog import analysis_write_lock
 from plant_energy_modeler.config import StrictModel
-from plant_energy_modeler.errors import PlantEnergyModelerError
+from plant_energy_modeler.errors import ConfigurationError, PlantEnergyModelerError
 from plant_energy_modeler.preprocessing import PreparedObservations
+from plant_energy_modeler.series_grid import GridChart
 from plant_energy_modeler.timebase import display_timestamps
 from plant_energy_modeler.workbench import _atomic_write
 
@@ -108,9 +109,15 @@ class AnalysisDisplay(StrictModel):
     layout: str = "Grille des variables"
     detail_variable: str | None = None
     grid_layout: Literal["Grille des variables", "Vue détaillée"] = "Grille des variables"
+    grid_mode: Literal["Automatique", "Personnalisée"] = "Automatique"
+    grid_charts: list[GridChart] | None = None
+    grid_columns: Literal[1, 2] = 2
     grid_sort: str = "Ordre de sélection"
     grid_page: int = Field(default=1, ge=1)
     overlay_color: str = "Par variable"
+    overlay_curve_colors: dict[str, Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]] = Field(
+        default_factory=dict
+    )
     overlay_scale: Literal["Axe Y commun", "Un axe Y par variable"] = "Axe Y commun"
     overlay_visible_axes: list[str] | None = None
     overlay_sides: dict[str, Literal["Gauche", "Droite"]] = Field(default_factory=dict)
@@ -167,6 +174,11 @@ class AnalysisDisplayStore:
                 if self.file.exists()
                 else self.settings
             )
+            if "grid_charts" in changes and latest.grid_charts != self.settings.grid_charts:
+                raise ConfigurationError(
+                    "La grille a été modifiée dans une autre session. Rechargez la feuille "
+                    "pour reprendre la configuration enregistrée."
+                )
             state = AnalysisDisplay.model_validate({**latest.model_dump(), **changes})
             _atomic_write(self.file, state.model_dump_json(indent=2).encode())
             self.settings = state
@@ -229,6 +241,7 @@ class AnalysisDisplayStore:
             "grid_sort": f"series_grid_sort_saved_{stem}",
             "grid_page": f"series_grid_page_saved_{stem}",
             "overlay_color": f"series_overlay_color_saved_{stem}",
+            "overlay_curve_colors": f"series_overlay_curve_colors_saved_{stem}",
             "overlay_scale": f"series_overlay_scale_saved_{stem}",
             "overlay_visible_axes": f"series_overlay_axes_saved_{stem}",
             "overlay_sides": f"series_overlay_sides_saved_{stem}",

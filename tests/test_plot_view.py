@@ -89,3 +89,13 @@ def test_zoom_reopens_by_sheet_and_replaces_only_axis_changed_by_form(
     changed = open_chart("A", 30)
     assert changed.layout.xaxis.range == (1, 2) and changed.layout.yaxis.range == (0, 30)
     assert open_chart("A", 20).layout.yaxis.range == (0, 20)
+
+
+def test_changing_variables_invalidates_only_the_shared_y_viewport(viewport) -> None:
+    figure = go.Figure(go.Scatter(x=[0, 1], y=[3, 5]))
+    figure.update_yaxes(title_text="Valeur", uirevision='["Air", "Vapeur"]')
+    before, _ = viewport._definition(figure)
+    figure.update_yaxes(uirevision='["Air", "Pression"]')
+    after, _ = viewport._definition(figure)
+    assert before["xaxis"] == after["xaxis"]
+    assert before["yaxis"] != after["yaxis"]

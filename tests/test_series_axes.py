@@ -33,6 +33,9 @@ def test_colored_axes_bind_all_traces_and_preserve_source_observations(monkeypat
     assert axes[0].title.text == "Vapeur (t/h)"
     assert [axis.title.font.color for axis in axes] == list(colors.values())
     assert [axis.autorange for axis in axes] == ["max", False, "min", True, True, True]
+    # A partial range alone is discarded by the Plotly frontend on rerender.
+    assert axes[0].autorangeoptions.minallowed == 100
+    assert axes[2].autorangeoptions.maxallowed == 210
     assert axes[1].range == (0.85, 1.15)
     assert not axes[5].showticklabels and all(axis.showticklabels for axis in axes[:5])
     assert fig.layout.xaxis.range == (0, 10)
@@ -68,6 +71,14 @@ def test_changing_scales_and_reopening_preserves_axes_and_selected_rows(tmp_path
     widget(app.multiselect, "Variables à tracer").set_value(names).run()
     app.radio(key="series_layout").set_value("Superposer les variables (axe Y commun)").run()
     assert "yaxis2" not in spec(app)["layout"]
+    widget(app.selectbox, "Variable à recolorer").set_value("Oxygène").run()
+    original_color = widget(app.color_picker, "Couleur de la courbe").value
+    widget(app.color_picker, "Couleur de la courbe").set_value("#6054bc").run()
+    app.radio(key="series_mark").set_value("Courbes").run()
+    traces = [t for t in spec(app)["data"] if t["legendgroup"] == "Oxygène"]
+    assert {t["line"]["color"] for t in traces if t["mode"] == "lines"} == {"#6054bc"}
+    assert {t["marker"]["color"] for t in traces if t["mode"] == "markers"} == {"#6054bc"}
+    app.radio(key="series_mark").set_value("Points").run()
     widget(app.radio, "Échelle Y").set_value("Un axe Y par variable").run()
     widget(app.selectbox, "Variable à régler").set_value("Oxygène").run()
     widget(app.number_input, "Y minimum").set_value(0.01).run()
@@ -94,6 +105,11 @@ def test_changing_scales_and_reopening_preserves_axes_and_selected_rows(tmp_path
     assert widget(reopened.multiselect, "Axes gradués visibles").value == ["Oxygène", "Pression"]
     assert spec(reopened)["layout"]["yaxis2"]["range"] == [0.01, 0.18]
     assert spec(reopened)["layout"]["yaxis2"]["side"] == "left"
+    assert spec(reopened)["layout"]["yaxis2"]["color"] == "#6054bc"
+    widget(reopened.selectbox, "Variable à recolorer").set_value("Oxygène").run()
+    assert widget(reopened.color_picker, "Couleur de la courbe").value == "#6054bc"
+    widget(reopened.button, "Rétablir la couleur par défaut").click().run()
+    assert spec(reopened)["layout"]["yaxis2"]["color"].lower() == original_color.lower()
 
 
 def test_two_time_sheets_share_row_selection_and_reopen_independent_displays(tmp_path, monkeypatch):
