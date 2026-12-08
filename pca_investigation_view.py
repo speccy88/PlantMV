@@ -250,9 +250,12 @@ def render_inspector(
     view: ObservationView,
     limits: pd.Series,
     calibration: pd.Index,
+    *,
+    show_heading: bool = True,
 ) -> None:
     """Read the shared source-row selection, including unprojectable observations."""
-    st.markdown("#### Inspecteur d’observations")
+    if show_heading:
+        st.markdown("#### Inspecteur d’observations")
     active = view.visible[view.visible.isin(view.selection)]
     rows = active if len(active) else view.visible
     if rows.empty:
@@ -371,8 +374,11 @@ def render_reconstruction(
     xlabel: str,
     view: ObservationView,
     validation_rows: pd.Index,
+    *,
+    show_heading: bool = True,
 ) -> None:
-    st.markdown("#### Reconstruction des mesures")
+    if show_heading:
+        st.markdown("#### Reconstruction des mesures")
     variable = st.selectbox("Variable à reconstruire", model.variables, key=f"recon_var_{view.key}")
     method = st.radio(
         "Méthode de reconstruction",

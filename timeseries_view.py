@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.colors import qualitative
 
-from analysis_display import AnalysisDisplayStore
+from analysis_display import AnalysisDisplayStore, series_clock_key
 from observation_view import (
     ObservationView,
     add_observation_points,
@@ -213,26 +213,34 @@ def _configure_time_plot(
     )
 
 
-def _open_detail(key: str, variable: str) -> None:
+def _open_detail(key: str, variable: str, layout_key: str) -> None:
     st.session_state[f"series_detail_{key}"] = variable
     st.session_state[f"series_detail_saved_{key}"] = variable
-    st.session_state["series_layout"] = _DETAIL
+    st.session_state[layout_key] = _DETAIL
 
 
-def _return_to_grid() -> None:
-    st.session_state["series_layout"] = _GRID
+def _return_to_grid(layout_key: str) -> None:
+    st.session_state[layout_key] = _GRID
 
 
-def _detail_controls(variables: list[str], key: str) -> str:
+def _detail_controls(variables: list[str], key: str, grid_key: str | None) -> str:
     detail_key = f"series_detail_{key}"
     saved_key = f"series_detail_saved_{key}"
     if st.session_state.get(detail_key) not in variables:
         saved = st.session_state.get(saved_key)
         st.session_state[detail_key] = saved if saved in variables else variables[0]
-    field, back = st.columns([2.5, 1], vertical_alignment="bottom")
-    variable = field.selectbox("Variable affichée", variables, key=detail_key)
+    if grid_key is None:
+        variable = st.selectbox("Variable affichée", variables, key=detail_key)
+    else:
+        field, back = st.columns([2.5, 1], vertical_alignment="bottom")
+        variable = field.selectbox("Variable affichée", variables, key=detail_key)
+        back.button(
+            "Revenir à la grille",
+            key=f"series_return_{key}",
+            on_click=_return_to_grid,
+            args=(grid_key,),
+        )
     st.session_state[saved_key] = variable
-    back.button("Revenir à la grille", key=f"series_return_{key}", on_click=_return_to_grid)
     return variable
 
 
@@ -284,6 +292,7 @@ def _variable_plot(
     key: str,
     line: bool,
     detail: bool,
+    layout_key: str,
 ) -> None:
     identifier = hashlib.sha256(variable.encode()).hexdigest()[:12]
     chart_key = f"{key}_{identifier}"
@@ -294,7 +303,7 @@ def _variable_plot(
             "Ouvrir le détail",
             key=f"series_open_{chart_key}",
             on_click=_open_detail,
-            args=(key, variable),
+            args=(key, variable, layout_key),
             help=f"Afficher {variable} en vue détaillée.",
         )
     chart = st.container()
@@ -322,8 +331,10 @@ def _overlay_plot(
     *,
     key: str,
     line: bool,
+    show_title: bool = True,
 ) -> None:
-    st.markdown("#### Variables multiples")
+    if show_title:
+        st.markdown("#### Variables multiples")
     color_mode = "Par variable"
     if view.groups.groups:
         color_key, saved = f"series_overlay_color_{key}", f"series_overlay_color_saved_{key}"
@@ -508,25 +519,36 @@ def render_time_series(
     group_project: Path | None = None,
     analysis_variables: list[str] | None = None,
     display_store: AnalysisDisplayStore | None = None,
+    panel_layout: str | None = None,
 ) -> None:
-    st.subheader("Séries temporelles")
+    if panel_layout is None:
+        st.subheader("Séries temporelles")
     if not len(frame.columns):
         st.info("Choisissez une feuille contenant un horodatage et des mesures.")
         return
-    mode, style = st.columns([2.5, 1])
-    previous_layout = st.session_state.get("series_layout")
-    if previous_layout not in _LAYOUTS:
-        st.session_state["series_layout"] = _OVERLAY if previous_layout == "Axe Y commun" else _GRID
-    layout = mode.radio(
-        "Présentation",
-        _LAYOUTS,
-        horizontal=True,
-        key="series_layout",
-        format_func=lambda choice: "Superposer les variables" if choice == _OVERLAY else choice,
-    )
-    line = (
-        style.radio("Tracé", ["Points", "Courbes"], horizontal=True, key="series_mark") == "Courbes"
-    )
+    if panel_layout is None:
+        layout_key = "series_layout"
+        mark_key = "series_mark"
+        mode, style = st.columns([2.5, 1])
+        previous_layout = st.session_state.get(layout_key)
+        if previous_layout not in _LAYOUTS:
+            st.session_state[layout_key] = _OVERLAY if previous_layout == "Axe Y commun" else _GRID
+        layout = mode.radio(
+            "Présentation",
+            _LAYOUTS,
+            horizontal=True,
+            key=layout_key,
+            format_func=lambda choice: "Superposer les variables" if choice == _OVERLAY else choice,
+        )
+    else:
+        assert display_store is not None
+        layout_key = f"series_layout_{display_store.identity}"
+        mark_key = f"series_mark_{display_store.identity}"
+        layout = panel_layout
+        if panel_layout == _GRID and st.session_state.get(layout_key) == _DETAIL:
+            layout = _DETAIL
+        style = st.container()
+    line = style.radio("Tracé", ["Points", "Courbes"], horizontal=True, key=mark_key) == "Courbes"
 
     options = st.expander("Variables et horodatage")
     columns, default = _time_options(frame, preferred_time)
@@ -538,8 +560,8 @@ def render_time_series(
     if clock is None:
         st.info("Choisissez une colonne dans Variables et horodatage.")
         return
-    key = hashlib.sha256(f"{series_key}/{clock}".encode()).hexdigest()[:12]
-    cache_key = (key, data_key)
+    key = series_clock_key(series_key, clock)
+    cache_key = (data_key, clock, tuple(frame.columns))
     try:
         cached = st.session_state.get("observed_series")
         if cached is None or cached[0] != cache_key:
@@ -570,7 +592,8 @@ def render_time_series(
         return
 
     if layout == _DETAIL:
-        chart_variables = [_detail_controls(variables, key)]
+        grid_key = layout_key if panel_layout in {None, _GRID} else None
+        chart_variables = [_detail_controls(variables, key, grid_key)]
     elif layout == _GRID and len(variables) > 1:
         chart_variables = _grid_page(variables, key)
     else:
@@ -599,7 +622,17 @@ def render_time_series(
         return
     with charts:
         if layout == _OVERLAY:
-            _overlay_plot(window, rows, variables, units, x, view, key=key, line=line)
+            _overlay_plot(
+                window,
+                rows,
+                variables,
+                units,
+                x,
+                view,
+                key=key,
+                line=line,
+                show_title=panel_layout is None,
+            )
         else:
             for row in batched(chart_variables, 2):
                 panels = (
@@ -617,7 +650,10 @@ def render_time_series(
                             key=key,
                             line=line,
                             detail=layout == _DETAIL,
+                            layout_key=layout_key,
                         )
+        if panel_layout is not None:
+            return
         _render_distribution(
             window.loc[visible],
             rows[visible],

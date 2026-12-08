@@ -17,6 +17,7 @@ from plant_energy_modeler.errors import ConfigurationError, PersistenceError
 from plant_energy_modeler.workbench import _atomic_write
 
 type SheetKind = Literal[
+    "custom",
     "variables",
     "data",
     "detail",
@@ -35,6 +36,7 @@ type SheetKind = Literal[
 ]
 type SheetId = Annotated[str, Field(pattern=r"^(main|[0-9a-f]{32})$")]
 SHEET_LABELS: dict[SheetKind, str] = {
+    "custom": "Composition libre",
     "variables": "Catalogue des variables",
     "data": "Tableau des données",
     "detail": "Série temporelle détaillée",

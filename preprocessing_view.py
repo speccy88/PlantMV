@@ -387,7 +387,7 @@ def _lag_diagnostic(frame: pd.DataFrame, rows: pd.Index, key: str) -> None:
     st.dataframe(curve, hide_index=True, width="stretch")
 
 
-def _correlation_chart(frame: pd.DataFrame, columns: list[str]) -> None:
+def _correlation_chart(frame: pd.DataFrame, columns: list[str], *, key: str) -> None:
     matrix = pairwise_pearson(frame[columns])
     data = (
         matrix.coefficients.rename_axis(index="ligne", columns="colonne")
@@ -415,14 +415,21 @@ def _correlation_chart(frame: pd.DataFrame, columns: list[str]) -> None:
             ],
         )
     )
-    st.altair_chart(chart.properties(height=max(200, 22 * len(columns))), width="stretch")
+    st.altair_chart(chart.properties(height=max(200, 22 * len(columns))), width="stretch", key=key)
 
 
 def render_summary(
-    root: Path, raw: pd.DataFrame, prepared: PreparedObservations, view: ObservationView
+    root: Path,
+    raw: pd.DataFrame,
+    prepared: PreparedObservations,
+    view: ObservationView,
+    *,
+    presentation_id: str | None = None,
 ) -> None:
-    st.subheader("Synthèse de l’analyse")
-    with st.form(f"exploration_notes_{view.key}"):
+    if presentation_id is None:
+        st.subheader("Synthèse de l’analyse")
+    key = presentation_id or view.key
+    with st.form(f"exploration_notes_{key}"):
         notes = st.text_area("Commentaires", value=view.groups.notes)
         if st.form_submit_button("Enregistrer les commentaires"):
             try:
@@ -436,7 +443,7 @@ def render_summary(
     prepared_measures = correlation_measurements(prepared.frame)
     numeric = prepared_measures.columns.tolist()
     columns = st.multiselect(
-        "Variables de la matrice", numeric, default=numeric[:6], key=f"corr_vars_{view.key}"
+        "Variables de la matrice", numeric, default=numeric[:6], key=f"corr_vars_{key}"
     )
     if len(columns) < 2:
         st.info("Sélectionnez au moins deux variables pour comparer les corrélations.")
@@ -447,7 +454,7 @@ def render_summary(
             f"{len(raw):,} lignes source. Pour comparer avec un rognage, choisissez "
             "l’étape correspondante dans « Données à afficher »."
         )
-        _correlation_chart(prepared_measures, columns)
+        _correlation_chart(prepared_measures, columns, key=f"summary_raw_{key}")
         return
     left, right = st.columns(2)
     with left:
@@ -458,7 +465,7 @@ def render_summary(
         if len(original) != len(columns):
             st.caption("Les variables calculées figurent dans la matrice de l’étape choisie.")
         if len(original) >= 2:
-            _correlation_chart(raw_measures, original)
+            _correlation_chart(raw_measures, original, key=f"summary_raw_{key}")
         else:
             st.info("La sélection contient moins de deux variables présentes dans la source brute.")
     with right:
@@ -467,4 +474,6 @@ def render_summary(
             f"{len(prepared.rows):,} lignes à l’issue de l’étape {len(prepared.audit)}. "
             "Les deux matrices couvrent les observations avant les filtres d’affichage."
         )
-        _correlation_chart(prepared_measures.iloc[prepared.rows], columns)
+        _correlation_chart(
+            prepared_measures.iloc[prepared.rows], columns, key=f"summary_stage_{key}"
+        )

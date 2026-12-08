@@ -51,6 +51,20 @@ class ObservationView:
     revision: int
     hidden: frozenset[str | None] = frozenset()
 
+    selection_scope: str | None = None
+    svg_points: bool = False
+    model_scope: str | None = None
+
+    @property
+    def model_key(self) -> str:
+        """Identify shared fitted-model settings independently of the active chart."""
+        return self.selection_key if self.model_scope is None else self.model_scope
+
+    @property
+    def selection_key(self) -> str:
+        """All charts of the analysis publish to the same source-row selection."""
+        return self.key if self.selection_scope is None else self.selection_scope
+
     @cached_property
     def memberships(self) -> dict[int, list[str]]:
         names: dict[int, list[str]] = defaultdict(list)
@@ -563,6 +577,10 @@ def add_observation_points(
 ) -> None:
     """Draw points indexed by zero-based source row and retain that identity in selection events."""
 
+    # Browsers have a limited number of simultaneous WebGL contexts. Long sheets
+    # keep all linked points selectable when Plotly redraws them after a selection.
+    if view.svg_points:
+        trace_type = go.Scatter
     samples = view.rows_by_group(points.index)
     info = points["info"]
     shared = {
@@ -653,10 +671,12 @@ def add_observation_points(
         )
 
 
-def draw_selectable(figure: go.Figure, view: ObservationView, *, key: str) -> None:
+def draw_selectable(
+    figure: go.Figure, view: ObservationView, *, key: str, panel_chart_key: str | None = None
+) -> None:
     chart_key = scoped_chart_key(f"observation_chart_{view.key}_{key}")
     fingerprint = hashlib.sha256(figure.to_json().encode()).digest()
-    origin_key = f"observation_chart_origin_{view.key}"
+    origin_key = f"observation_chart_origin_{view.selection_key}"
     origin = st.session_state.get(origin_key)
     # Streamlit includes the figure in the widget identity. Preserve the specification
     # of the initiating chart so Plotly keeps the user's outline, zoom and active tool.
@@ -695,7 +715,9 @@ def draw_selectable(figure: go.Figure, view: ObservationView, *, key: str) -> No
                 rows.add(int(positions[index][0]))
         selected_rows = rows.intersection(view.visible)
         if selected_rows:
-            set_observation_selection(view.key, tuple(sorted(selected_rows)), origin=rendered)
+            set_observation_selection(
+                view.selection_key, tuple(sorted(selected_rows)), origin=rendered
+            )
 
     figure.update_layout(
         template="plotly_white",
@@ -710,7 +732,7 @@ def draw_selectable(figure: go.Figure, view: ObservationView, *, key: str) -> No
             **figure.layout.legend.to_plotly_json(),
         },
     )
-    with remember_plot_view(figure, key):
+    with remember_plot_view(figure, key, panel_chart_key=panel_chart_key):
         st.plotly_chart(
             figure,
             key=chart_key,

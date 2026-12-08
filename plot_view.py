@@ -24,6 +24,7 @@ from streamlit.components.v2.types import ComponentRenderer
 from streamlit.elements.lib.layout_utils import Width
 from streamlit.runtime import Runtime
 
+from analysis_display import series_clock_key
 from plant_energy_modeler.analysis_catalog import analysis_write_lock
 from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import PersistenceError
@@ -77,9 +78,10 @@ class ChartViewport(StrictModel):
     numeric_bounds: dict[str, NumericBounds] = Field(default_factory=dict)
 
 
-def bind_plot_view(workspace: Path, presentation_identity: str) -> None:
+def bind_plot_view(workspace: Path, presentation_identity: str, *, panel: bool = False) -> None:
     """Associate subsequent selectable figures with the current sheet and data source."""
     st.session_state[_SCOPE] = (str(workspace), presentation_identity)
+    st.session_state["_plantmv_panel_viewport"] = panel
 
 
 def scoped_chart_key(key: str) -> str:
@@ -324,7 +326,11 @@ def _numeric_axis_controls(
 
 @contextmanager
 def remember_plot_view(
-    figure: go.Figure, key: str, *, numeric_axes: tuple[str, str] | None = None
+    figure: go.Figure,
+    key: str,
+    *,
+    numeric_axes: tuple[str, str] | None = None,
+    panel_chart_key: str | None = None,
 ) -> Iterator[None]:
     report = _REPORT_VIEW.get()
     if report is not None:
@@ -335,7 +341,17 @@ def remember_plot_view(
         return
     workspace, identity = scope
     host = hashlib.sha256(f"{identity}/{key}".encode()).hexdigest()
-    path = Path(workspace) / "exploration" / "zoom" / f"{host}.json"
+    directory = Path(workspace) / "exploration" / "zoom"
+    if st.session_state.get("_plantmv_panel_viewport"):
+        # The widget uses the instance ID, but a copied viewport must still refer to the same chart.
+        chart = (panel_chart_key or key).replace(identity, "{panel}")
+        clock = st.session_state.get(f"series_clock_{identity}")
+        if isinstance(clock, str):
+            chart = chart.replace(series_clock_key(identity, clock), f"clock/{clock}/")
+        filename = hashlib.sha256(chart.encode()).hexdigest()
+        path = directory / identity / f"{filename}.json"
+    else:
+        path = directory / f"{host}.json"
     state = _load(path)
     if numeric_axes is not None:
         _numeric_axis_controls(figure, path, host, state, numeric_axes)

@@ -54,12 +54,17 @@ def _figures(projection: DiagnosticProjection, rows: pd.Index, limits: pd.Series
 
 
 def render_attach_figures(
-    key: str, data_key: PcaDataKey, page: str, report: DiagnosticReportView
+    key: str,
+    data_key: PcaDataKey,
+    page: str,
+    report: DiagnosticReportView,
+    *,
+    panel_key: str | None = None,
 ) -> None:
     if st.button(
         "Joindre les graphiques et tableaux à une investigation",
         help="Le rapport conservera aussi les points visibles hors de la sélection.",
-        key=f"diag_attach_{key}",
+        key=f"diag_attach_{panel_key or key}",
     ):
         model = st.session_state[f"advanced_model_{key}"][1]
         protocol = st.session_state[f"diag_protocol_{key}"]
@@ -69,12 +74,17 @@ def render_attach_figures(
             [f.to_json() for f in report.figures],
             [table.to_csv(index=show_index) for table, show_index in report.tables],
         )
-        st.session_state[f"open_report_{key}"] = True
-        st.rerun()
+        if panel_key is None:
+            st.session_state[f"open_report_{key}"] = True
+            st.rerun()
+        else:
+            st.success("Cette vue est prête à être jointe dans le panneau Rapport d’investigation.")
 
 
 def render_investigation_library(root: Path, key: str) -> None:
-    panel = st.expander("Investigations enregistrées", on_change="rerun")
+    panel = st.expander(
+        "Investigations enregistrées", key=f"pca_archives_open_{key}", on_change="rerun"
+    )
     if not panel.open:
         return
     with panel:
@@ -109,12 +119,14 @@ def render_investigation_library(root: Path, key: str) -> None:
                     archive.read("rapport.html"),
                     "investigation.html",
                     "text/html",
+                    key=f"pca_report_html_{key}",
                 )
                 right.download_button(
                     "Télécharger les résultats et le modèle (ZIP)",
                     path.read_bytes(),
                     "investigation.zip",
                     "application/zip",
+                    key=f"pca_report_zip_{key}",
                 )
         except (OSError, KeyError, BadZipFile, ValueError) as exc:
             st.error(f"Lecture des résultats impossible ({exc}).")
@@ -149,7 +161,7 @@ def render_investigation_record(
         f"{len(rows)} observations à consigner · "
         f"{rows.isin(projection.scores.index).sum()} évaluables"
     )
-    staged = st.session_state.get(f"report_charts_{view.key}")
+    staged = st.session_state.get(f"report_charts_{view.model_key}")
     attach = False
     if staged and staged[0] == (data_key, model, protocol):
         attach = st.checkbox(
@@ -158,7 +170,7 @@ def render_investigation_record(
             value=True,
             key=f"include_plots_{view.key}",
         )
-    event = st.session_state.get(f"diag_selected_episode_{view.key}", {})
+    event = st.session_state.get(f"diag_selected_episode_{view.model_key}", {})
     same_event = (
         set(rows) == set(event.get("rows", []))
         and event.get("limits") == protocol.limits.tolist()

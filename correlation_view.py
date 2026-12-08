@@ -222,7 +222,9 @@ def _matrix_view(
         )
         display.save(correlation_enlarged=enlarged)
     _heatmap(matrix, variables, f"{key}_matrix", x_key, y_key, enlarged=enlarged)
-    with st.expander("Tableaux des coefficients et des effectifs", on_change="rerun") as tables:
+    with st.expander(
+        "Tableaux des coefficients et des effectifs", key=f"{key}_details", on_change="rerun"
+    ) as tables:
         if tables.open:
             counts = st.radio(
                 "Valeurs du tableau",
@@ -248,19 +250,21 @@ def render_correlations(
     display: AnalysisDisplayStore,
     *,
     project_frame: pd.DataFrame | None = None,
+    mode: str | None = None,
 ) -> None:
-    st.subheader("Corrélations")
     key = f"correlations_{display.identity}"
     modes = {"matrix": "Matrice", "reference": "Par variable de référence"}
-    mode = st.radio(
-        "Vue des corrélations",
-        list(modes),
-        format_func=modes.get,
-        index=list(modes).index(display.settings.correlation_view),
-        key=f"{key}_view",
-        horizontal=True,
-    )
-    display.save(correlation_view=mode)
+    if mode is None:
+        st.subheader("Corrélations")
+        mode = st.radio(
+            "Vue des corrélations",
+            list(modes),
+            format_func=modes.get,
+            index=list(modes).index(display.settings.correlation_view),
+            key=f"{key}_view",
+            horizontal=True,
+        )
+        display.save(correlation_view=mode)
     scopes = list(_SCOPES) if project_frame is not None else ["analysis", "subset"]
     saved_scope = display.settings.correlation_scope
     scope = st.radio(

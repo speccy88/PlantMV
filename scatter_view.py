@@ -16,9 +16,14 @@ from plant_energy_modeler.scatter import fit_scatter_regression, visible_pairs
 
 
 def render_scatter(
-    frame: pd.DataFrame, view: ObservationView, display: AnalysisDisplayStore
+    frame: pd.DataFrame,
+    view: ObservationView,
+    display: AnalysisDisplayStore,
+    *,
+    show_title: bool = True,
 ) -> None:
-    st.subheader("Nuage de points X/Y")
+    if show_title:
+        st.subheader("Nuage de points X/Y")
     numeric = frame.select_dtypes(
         include="number", exclude=["timedelta", "complex"]
     ).columns.tolist()

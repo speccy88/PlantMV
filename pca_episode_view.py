@@ -160,7 +160,7 @@ def _heatmap(
         if cells:
             selected = tuple(sorted({int(c[0]) for c in cells}))
             st.session_state[saved_key] = tuple(dict.fromkeys(str(c[1]) for c in cells))
-            set_observation_selection(view.key, selected)
+            set_observation_selection(view.selection_key, selected)
 
     with remember_plot_view(fig, chart_key):
         st.plotly_chart(
@@ -383,9 +383,11 @@ def render_episode_diagnostics(
     label: str,
     view: ObservationView,
     limits: Mapping[str, float] | pd.Series,
+    *,
+    panel: str | None = None,
 ) -> None:
     key = f"diag_episode_{view.key}"
-    panel = st.radio(
+    panel = panel or st.radio(
         "Analyse des observations ordonnées",
         ["Épisodes de dépassement", "Carte des contributions", "Dérives et corrélations mobiles"],
         key=f"{key}_panel",
@@ -414,14 +416,14 @@ def render_episode_diagnostics(
             min_value=1e-8,
             value=max(1e-8, 3 * cadence) if cadence is not None else None,
             format="%.8g",
-            key=f"{key}_gap_{st.session_state.get('diag_dates_' + view.key)}",
+            key=f"{key}_gap_{st.session_state.get('diag_dates_' + view.model_key)}",
             help="La valeur initiale est trois fois la cadence médiane des intervalles positifs.",
         )
     axis = axis[axis.index.isin(view.visible)]
     valid = pd.Series(axis.index.isin(projection.indicators.index), index=axis.index)
     segments = observation_segments(axis, valid, campaign, gap)
     if panel == "Dérives et corrélations mobiles":
-        _drift(model, projection, ref, axis, label, segments, key, view.key)
+        _drift(model, projection, ref, axis, label, segments, key, view.selection_key)
         return
     left, right = st.columns(2)
     min_run = int(
@@ -510,8 +512,8 @@ def render_episode_diagnostics(
         if campaign is not None:
             details["Colonne de campagne"] = str(batch)
             details["Campagne"] = str(campaign.loc[rows[0]])
-        set_observation_selection(view.key, tuple(rows))
-        st.session_state[f"diag_selected_episode_{view.key}"] = {
+        set_observation_selection(view.selection_key, tuple(rows))
+        st.session_state[f"diag_selected_episode_{view.model_key}"] = {
             "rows": rows,
             "details": details,
             "limits": [float(base["T²"]), float(base["SPE"])],

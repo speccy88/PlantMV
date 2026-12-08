@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import get_args
 
@@ -38,7 +38,7 @@ from plant_energy_modeler.exercise_pca import (
     component_validation,
     fit_exercise_pca,
 )
-from plant_energy_modeler.pca_geometry import projection_plane
+from plant_energy_modeler.pca_geometry import ProjectionPlane, projection_plane
 from plant_energy_modeler.pca_library import DiagnosticPage, PcaDataKey, PcaDisplay, SavedPCA
 from plant_energy_modeler.pca_thresholds import PcaProtocol, assessment_protocol
 from plant_energy_modeler.timebase import display_timestamps
@@ -135,76 +135,85 @@ def _point_plot(
     draw_selectable(figure, view, key=key)
 
 
-def _projections(
+@dataclass(frozen=True)
+class ProjectionSettings:
+    axes: tuple[str, str]
+    titles: tuple[str, str]
+    ellipse: tuple[np.ndarray, np.ndarray]
+    plane: ProjectionPlane
+    threshold: float
+
+
+def projection_settings(
     model: ExploratoryPCA,
     projection: DiagnosticProjection,
     reference_rows: pd.Index,
-    validation: pd.DataFrame,
     view: ObservationView,
-    frame: pd.DataFrame,
-    time: pd.Series,
     display: AnalysisDisplayStore | None,
-    validation_rows: pd.Index | None = None,
-) -> DeltaGenerator:
+    *,
+    show_quality_tables: bool = False,
+) -> ProjectionSettings:
     scores = projection.scores
     names = scores.columns.tolist()
-    if len(names) > 1:
-        axis_key = display.series_key if display else view.key
-        x_key, y_key = f"diag_axis1_{axis_key}", f"diag_axis2_{axis_key}"
-        stored_axes = display.settings.diagnostic_axes if display else None
-        desired_x, desired_y = stored_axes or ("CP1", "CP2")
-        rank_key, edited_key = f"diag_rank_{axis_key}", f"diag_axes_edited_{axis_key}"
-        rank_changed = st.session_state.get(rank_key) != len(names)
-        st.session_state[rank_key] = len(names)
+    axis_key = display.series_key if display else view.key
+    x_key, y_key = f"diag_axis1_{axis_key}", f"diag_axis2_{axis_key}"
+    stored_axes = display.settings.diagnostic_axes if display else None
+    desired_x, desired_y = stored_axes or ("CP1", "CP2")
+    rank_key, edited_key = f"diag_rank_{axis_key}", f"diag_axes_edited_{axis_key}"
+    rank_changed = st.session_state.get(rank_key) != len(names)
+    st.session_state[rank_key] = len(names)
 
-        def axes_changed() -> None:
-            st.session_state[edited_key] = True
+    def axes_changed() -> None:
+        st.session_state[edited_key] = True
 
-        if rank_changed or st.session_state.get(x_key) not in names:
-            st.session_state[x_key] = desired_x if desired_x in names else names[0]
-        a, b = st.columns(2)
-        first = a.selectbox(
-            "Composante horizontale", names, index=None, key=x_key, on_change=axes_changed
+    if rank_changed or st.session_state.get(x_key) not in names:
+        st.session_state[x_key] = desired_x if desired_x in names else names[0]
+    a, b = st.columns(2)
+    first = a.selectbox(
+        "Composante horizontale", names, index=None, key=x_key, on_change=axes_changed
+    )
+    vertical = [n for n in names if n != first]
+    if rank_changed or st.session_state.get(y_key) not in vertical:
+        st.session_state[y_key] = desired_y if desired_y in vertical else vertical[0]
+    second = b.selectbox(
+        "Composante verticale", vertical, index=None, key=y_key, on_change=axes_changed
+    )
+    edited = st.session_state.pop(edited_key, False)
+    if display and (edited or stored_axes is None):
+        display.save(diagnostic_axes=(first, second))
+    indices = [names.index(first), names.index(second)]
+    variances = np.array(model.eigenvalues)[indices]
+    percentages = 100 * variances / sum(model.eigenvalues)
+    annotations = component_display_names(model, display)
+    xtitle, ytitle = (
+        f"{annotations.get(name, name)} ({pct:.1f} %)"
+        for name, pct in zip((first, second), percentages, strict=True)
+    )
+    reference = scores.loc[scores.index.isin(reference_rows), [first, second]].to_numpy()
+    radius = np.sqrt(np.quantile((reference**2 / variances).sum(axis=1), 0.95))
+    angles = np.linspace(0, 2 * np.pi, 161)
+    ellipse = (
+        radius * np.sqrt(variances[0]) * np.cos(angles),
+        radius * np.sqrt(variances[1]) * np.sin(angles),
+    )
+    plane = projection_plane(model, projection, reference_rows, (first, second))
+    with st.expander("Qualité de représentation dans le plan"):
+        threshold = st.slider(
+            "Cos² minimal affiché",
+            0.0,
+            1.0,
+            display.settings.pca_plane_quality if display else 0.0,
+            step=0.05,
+            key=f"pca_plane_threshold_{axis_key}",
         )
-        vertical = [n for n in names if n != first]
-        if rank_changed or st.session_state.get(y_key) not in vertical:
-            st.session_state[y_key] = desired_y if desired_y in vertical else vertical[0]
-        second = b.selectbox(
-            "Composante verticale", vertical, index=None, key=y_key, on_change=axes_changed
+        if display and display.settings.pca_plane_quality != threshold:
+            display.save(pca_plane_quality=threshold)
+        st.caption(
+            "Le cos² exprime la fraction de la distance au centre (observation) ou de la "
+            "variance (variable) représentée par ces axes. Un point mal représenté peut "
+            "sembler proche d’un autre dans ce plan. Le filtre agit sur les projections."
         )
-        edited = st.session_state.pop(edited_key, False)
-        if display and (edited or stored_axes is None):
-            display.save(diagnostic_axes=(first, second))
-        indices = [names.index(first), names.index(second)]
-        variances = np.array(model.eigenvalues)[indices]
-        percentages = 100 * variances / sum(model.eigenvalues)
-        annotations = component_display_names(model, display)
-        xtitle, ytitle = (
-            f"{annotations.get(name, name)} ({pct:.1f} %)"
-            for name, pct in zip((first, second), percentages, strict=True)
-        )
-        reference = scores.loc[scores.index.isin(reference_rows), [first, second]].to_numpy()
-        radius = np.sqrt(np.quantile((reference**2 / variances).sum(axis=1), 0.95))
-        angles = np.linspace(0, 2 * np.pi, 161)
-        ellipse = (
-            radius * np.sqrt(variances[0]) * np.cos(angles),
-            radius * np.sqrt(variances[1]) * np.sin(angles),
-        )
-        plane = projection_plane(model, projection, reference_rows, (first, second))
-        with st.expander("Qualité de représentation dans le plan"):
-            threshold = st.slider(
-                "Cos² minimal affiché",
-                0.0,
-                1.0,
-                0.0,
-                step=0.05,
-                key=f"pca_plane_threshold_{axis_key}",
-            )
-            st.caption(
-                "Le cos² exprime la fraction de la distance au centre (observation) ou de la "
-                "variance (variable) représentée par ces axes. Un point mal représenté peut "
-                "sembler proche d’un autre dans ce plan. Le filtre agit sur les projections."
-            )
+        if show_quality_tables:
             diagnostic_table(
                 plane.variable_contributions.add_prefix("Contribution (%) · ")
                 .assign(**{"Cos² dans le plan": plane.variable_quality})
@@ -220,54 +229,47 @@ def _projections(
             st.caption(
                 "Seules les observations d’apprentissage contribuent à la construction des axes."
             )
-        keep = plane.observation_quality.ge(threshold) | (
-            (threshold == 0) & plane.observation_quality.isna()
+    return ProjectionSettings((first, second), (xtitle, ytitle), ellipse, plane, threshold)
+
+
+def render_scores(
+    projection: DiagnosticProjection,
+    settings: ProjectionSettings,
+    frame: pd.DataFrame,
+    time: pd.Series,
+    view: ObservationView,
+    color_column: str | None,
+) -> None:
+    scores = projection.scores
+    first, second = settings.axes
+    xtitle, ytitle = settings.titles
+    plane, threshold, ellipse = settings.plane, settings.threshold, settings.ellipse
+    keep = plane.observation_quality.ge(threshold) | (
+        (threshold == 0) & plane.observation_quality.isna()
+    )
+    heat = (
+        pd.to_numeric(frame[color_column].iloc[scores.index], errors="coerce").set_axis(
+            scores.index
         )
-        left, right = st.columns(2)
-        with left:
-            st.markdown("#### Projection des observations")
-            color_column = score_color_variable(frame, display, key="diagnostic_pca")
-            heat = (
-                pd.to_numeric(frame[color_column].iloc[scores.index], errors="coerce").set_axis(
-                    scores.index
-                )
-                if color_column is not None
-                else None
-            )
-            _point_plot(
-                scores.loc[keep, first],
-                scores.loc[keep, second],
-                view,
-                f"advanced_scores_{first}_{second}",
-                xtitle,
-                ytitle,
-                ellipse=ellipse,
-                hover_time=time,
-                heat=heat,
-                heat_title=score_color_title(frame, color_column)
-                if color_column is not None
-                else "",
-            )
-            st.caption("L’ellipse couvre environ 95 % des observations de référence sur ces axes.")
-            group_editor = st.container()
-        with right:
-            st.markdown("#### Projection des variables")
-            variable_projection(
-                model, plane, (first, second), (xtitle, ytitle), threshold, view.key
-            )
-        if st.checkbox("Afficher le biplot", key=f"pca_biplot_enabled_{axis_key}"):
-            st.markdown("#### Biplot des observations et des variables")
-            render_biplot(model, projection, plane, (first, second), threshold, view, frame)
-    else:
-        st.caption("Retenez deux composantes pour afficher les projections sur un plan.")
-        diagnostic_table(
-            pd.DataFrame(
-                {"Variable": model.variables, "Coefficient CP1": np.asarray(model.loadings)[:, 0]}
-            ),
-            hide_index=True,
-        )
-        group_editor = st.container()
-    st.markdown("#### Variance expliquée et validation par composante")
+        if color_column is not None
+        else None
+    )
+    _point_plot(
+        scores.loc[keep, first],
+        scores.loc[keep, second],
+        view,
+        f"advanced_scores_{first}_{second}",
+        xtitle,
+        ytitle,
+        ellipse=ellipse,
+        hover_time=time,
+        heat=heat,
+        heat_title=score_color_title(frame, color_column) if color_column is not None else "",
+    )
+    st.caption("L’ellipse couvre environ 95 % des observations de référence sur ces axes.")
+
+
+def render_variance(validation: pd.DataFrame, key: str) -> None:
     chart = go.Figure()
     for name in ("R²", "Q²"):
         chart.add_bar(x=validation["Composantes"], y=validation[name], name=name)
@@ -278,7 +280,7 @@ def _projections(
         yaxis_title="Coefficient cumulé",
         margin={"t": 20, "b": 25},
     )
-    display_plotly(chart, key=f"advanced_validation_{view.key}", width="stretch")
+    display_plotly(chart, key=f"advanced_validation_{key}", width="stretch")
     st.caption(
         "R² mesure la variance expliquée dans la référence. Q² mesure la prédiction d’une "
         "variable masquée à partir des autres sur des blocs de lignes tenus à l’écart. "
@@ -286,42 +288,108 @@ def _projections(
         "moyenne d’apprentissage prédit mieux. Une valeur absente indique un calcul indéterminé."
     )
 
+
+PCA_TABLE_LABELS = {
+    "pca_eigenvalues": "Valeurs propres et variance expliquée",
+    "pca_covariance": "Covariances des mesures centrées-réduites de référence",
+    "pca_eigenvectors": "Vecteurs propres retenus",
+    "pca_standardized": "Mesures centrées-réduites",
+    "pca_score_table": "Tableau des scores",
+}
+
+
+def render_calculation_tables(
+    model: ExploratoryPCA,
+    projection: DiagnosticProjection,
+    reference_rows: pd.Index,
+    view: ObservationView,
+    *,
+    kind: str | None = None,
+) -> None:
+    scores = projection.scores
+    st.caption(
+        "Le centrage et la réduction utilisent la moyenne et l’écart-type "
+        "d’échantillon (n − 1) de la référence."
+    )
+    selected = PCA_TABLE_LABELS.keys() if kind is None else (kind,)
+    for key in selected:
+        if kind is None:
+            heading = "Scores" if key == "pca_score_table" else PCA_TABLE_LABELS[key]
+            st.markdown(f"##### {heading}")
+        if key == "pca_eigenvalues":
+            values = pd.Series(
+                model.eigenvalues,
+                index=[f"CP{i + 1}" for i in range(len(model.eigenvalues))],
+                name="Valeur propre",
+            )
+            table = pd.concat(
+                [values, (100 * values / values.sum()).rename("Variance (%)")], axis=1
+            )
+        elif key == "pca_covariance":
+            table = projection.standardized.loc[reference_rows].cov()
+        elif key == "pca_eigenvectors":
+            table = pd.DataFrame(model.loadings, index=model.variables, columns=scores.columns)
+        elif key in {"pca_standardized", "pca_score_table"}:
+            displayed = scores.index[scores.index.isin(view.visible)]
+            data = projection.standardized if key == "pca_standardized" else scores
+            table = data.loc[displayed].set_axis(displayed + 1).rename_axis("Observation")
+        else:
+            raise ValueError(f"Tableau ACP inconnu ({key}).")
+        diagnostic_table(table, width="stretch")
+
+
+def _projections(
+    model: ExploratoryPCA,
+    projection: DiagnosticProjection,
+    reference_rows: pd.Index,
+    validation: pd.DataFrame,
+    view: ObservationView,
+    frame: pd.DataFrame,
+    time: pd.Series,
+    display: AnalysisDisplayStore | None,
+    validation_rows: pd.Index | None = None,
+) -> DeltaGenerator:
+    scores = projection.scores
+    if scores.shape[1] > 1:
+        settings = projection_settings(
+            model, projection, reference_rows, view, display, show_quality_tables=True
+        )
+        left, right = st.columns(2)
+        with left:
+            st.markdown("#### Projection des observations")
+            color_column = score_color_variable(frame, display, key="diagnostic_pca")
+            render_scores(projection, settings, frame, time, view, color_column)
+            group_editor = st.container()
+        with right:
+            st.markdown("#### Projection des variables")
+            variable_projection(
+                model, settings.plane, settings.axes, settings.titles, settings.threshold, view.key
+            )
+        if st.checkbox(
+            "Afficher le biplot",
+            key=f"pca_biplot_enabled_{display.series_key if display else view.key}",
+        ):
+            st.markdown("#### Biplot des observations et des variables")
+            render_biplot(
+                model, projection, settings.plane, settings.axes, settings.threshold, view, frame
+            )
+    else:
+        st.caption("Retenez deux composantes pour afficher les projections sur un plan.")
+        diagnostic_table(
+            pd.DataFrame(
+                {"Variable": model.variables, "Coefficient CP1": np.asarray(model.loadings)[:, 0]}
+            ),
+            hide_index=True,
+        )
+        group_editor = st.container()
+    st.markdown("#### Variance expliquée et validation par composante")
+    render_variance(validation, view.key)
     if st.checkbox("Examiner une composante", key=f"pca_summary_enabled_{view.key}"):
         render_component_summary(model, projection, reference_rows, time, view, display)
     if st.checkbox("Examiner la validation du modèle", key=f"pca_validation_enabled_{view.key}"):
         render_validation(model, projection, reference_rows, validation_rows, frame, time, view.key)
     if st.checkbox("Afficher les tableaux du calcul ACP", key=f"diag_tables_{view.key}"):
-        st.caption(
-            "Le centrage et la réduction utilisent la moyenne et l’écart-type "
-            "d’échantillon (n − 1) de la référence."
-        )
-        reference_data = projection.standardized.loc[reference_rows]
-        values = pd.Series(
-            model.eigenvalues,
-            index=[f"CP{i + 1}" for i in range(len(model.eigenvalues))],
-            name="Valeur propre",
-        )
-        st.markdown("##### Valeurs propres et variance expliquée")
-        diagnostic_table(
-            pd.concat([values, (100 * values / values.sum()).rename("Variance (%)")], axis=1)
-        )
-        st.markdown("##### Covariances des mesures centrées-réduites de référence")
-        diagnostic_table(reference_data.cov(), width="stretch")
-        st.markdown("##### Vecteurs propres retenus")
-        diagnostic_table(
-            pd.DataFrame(model.loadings, index=model.variables, columns=scores.columns),
-            width="stretch",
-        )
-        displayed = projection.scores.index[projection.scores.index.isin(view.visible)]
-        for label, table in [
-            ("Mesures centrées-réduites", projection.standardized),
-            ("Scores", scores),
-        ]:
-            st.markdown(f"##### {label}")
-            diagnostic_table(
-                table.loc[displayed].set_axis(displayed + 1).rename_axis("Observation"),
-                width="stretch",
-            )
+        render_calculation_tables(model, projection, reference_rows, view)
     return group_editor
 
 
@@ -460,7 +528,25 @@ def render_advanced_pca(
         render_attach_figures(view.key, data_key, page, report_view)
 
 
-def _diagnostics(
+@dataclass(frozen=True)
+class SheetPCA:
+    model_key: str
+    workspace: Path
+    data_key: PcaDataKey
+    source_label: str
+    model: ExploratoryPCA
+    projection: DiagnosticProjection
+    reference: pd.Index
+    validation: pd.DataFrame
+    protocol: PcaProtocol
+    scope: str
+    origins: dict[str, pd.Index]
+    frame: pd.DataFrame
+    time: pd.Series
+    time_label: str
+
+
+def prepare_sheet_pca(
     root: Path,
     frame: pd.DataFrame,
     included: pd.Index,
@@ -469,13 +555,21 @@ def _diagnostics(
     data_key: PcaDataKey,
     display: AnalysisDisplayStore | None,
     source_label: str = "",
-) -> tuple[DeltaGenerator, bool] | None:
+    model_key: str | None = None,
+) -> SheetPCA | None:
+    if model_key is not None:
+        view = replace(
+            view, key=model_key, selection_scope=view.selection_key, model_scope=model_key
+        )
     series = frame.set_axis(pd.RangeIndex(len(frame)))
     numeric = _numeric_candidates(series)
     if len(numeric) < 2:
         st.info("La source doit contenir au moins deux variables numériques qui varient.")
         return
-    preferred = st.session_state.pop(f"diag_origin_variables_{view.key}", None) or []
+    stored_variables = display.settings.pca_variables if model_key is not None and display else None
+    preferred = (
+        st.session_state.pop(f"diag_origin_variables_{view.key}", None) or stored_variables or []
+    )
     preferred = [v for v in preferred if v in numeric]
     default = preferred if len(preferred) >= 2 else numeric
     origins = {
@@ -549,6 +643,15 @@ def _diagnostics(
         origin_label = f"Référence sauvegardée · {previous.name}"
         origins[origin_label] = pd.Index(previous.reference_rows)
         origin_index = list(origins).index(origin_label)
+    elif (
+        model_key is not None and (cached := st.session_state.get(cache_key)) and cached[0] == stamp
+    ):
+        _, fitted, _, _, fitted_rows, fitted_scope = cached
+        default = fitted.variables
+        default_count = len(fitted.loadings[0])
+        if fitted_scope not in origins:
+            origins[fitted_scope] = fitted_rows
+        origin_index = list(origins).index(fitted_scope)
     restored = previous.protocol if previous_stamp == stamp and previous else None
     choices = dict(origins)
     calibration_default = TRAINING
@@ -642,6 +745,8 @@ def _diagnostics(
         saved = (stamp, model, projection, validation, ref, scope)
         st.session_state[cache_key] = saved
         st.session_state[protocol_key] = protocol
+        if train and model_key is not None and display:
+            display.save(pca_variables=variables)
         if st.session_state.get(rank_hint) == stamp:
             st.rerun()
     protocol = st.session_state[protocol_key]
@@ -675,6 +780,47 @@ def _diagnostics(
                 len(projection.indicators.index.intersection(protocol.calibration_rows)),
             )
             st.success("Modèle disponible dans Surveillance, sous Modèle de l’analyse.")
+    try:
+        axis, label = _time_axis(series, f"diag_dates_{view.key}")
+    except PlantEnergyModelerError as exc:
+        st.error(str(exc))
+        return
+    return SheetPCA(
+        view.model_key,
+        root,
+        data_key,
+        source_label,
+        model,
+        projection,
+        ref,
+        validation,
+        protocol,
+        scope,
+        origins,
+        series,
+        axis,
+        label,
+    )
+
+
+def _diagnostics(
+    root: Path,
+    frame: pd.DataFrame,
+    included: pd.Index,
+    view: ObservationView,
+    *,
+    data_key: PcaDataKey,
+    display: AnalysisDisplayStore | None,
+    source_label: str = "",
+) -> tuple[DeltaGenerator, bool] | None:
+    context = prepare_sheet_pca(
+        root, frame, included, view, data_key=data_key, display=display, source_label=source_label
+    )
+    if context is None:
+        return None
+    view = replace(
+        view, visible=view.visible.intersection(context.protocol.analysis_rows, sort=False)
+    )
     from pca_navigation_view import render_diagnostic_navigation
 
     render_diagnostic_navigation(view)
@@ -684,25 +830,35 @@ def _diagnostics(
         horizontal=True,
         key=f"diag_page_{view.key}",
     )
-    try:
-        axis, label = _time_axis(series, f"diag_dates_{view.key}")
-    except PlantEnergyModelerError as exc:
-        st.error(str(exc))
-        return
     if page == "Projections et validation":
         editor = _projections(
-            model,
-            projection,
-            ref,
-            validation,
+            context.model,
+            context.projection,
+            context.reference,
+            context.validation,
             view,
-            series,
-            axis,
+            context.frame,
+            context.time,
             display,
-            pd.Index(protocol.validation_rows),
+            pd.Index(context.protocol.validation_rows),
         )
-        return editor, projection.scores.shape[1] >= 2
+        return editor, context.projection.scores.shape[1] >= 2
     editor = st.container()
+    render_diagnostic_page(page, context, view)
+    return editor, False
+
+
+def render_diagnostic_page(
+    page: str,
+    context: SheetPCA,
+    view: ObservationView,
+    *,
+    show_heading: bool = True,
+    section: str | None = None,
+) -> None:
+    model, projection, ref = context.model, context.projection, context.reference
+    series, axis, label = context.frame, context.time, context.time_label
+    protocol = context.protocol
     if page == "Indicateurs T² et SPE":
         from pca_threshold_view import render_indicators
 
@@ -721,12 +877,20 @@ def _diagnostics(
             view,
             protocol.limits,
             pd.Index(protocol.calibration_rows),
+            show_heading=show_heading,
         )
     elif page == "Reconstruction des mesures":
         from pca_investigation_view import render_reconstruction
 
         render_reconstruction(
-            model, projection, series, axis, label, view, pd.Index(protocol.validation_rows)
+            model,
+            projection,
+            series,
+            axis,
+            label,
+            view,
+            pd.Index(protocol.validation_rows),
+            show_heading=show_heading,
         )
     elif page == "Groupes et régimes":
         from pca_regimes_view import render_regimes
@@ -739,27 +903,27 @@ def _diagnostics(
             axis,
             view,
             limits=protocol.limits,
-            origins=origins,
+            origins=context.origins,
+            mode=section,
             validation_rows=pd.Index(protocol.validation_rows),
         )
     elif page == "Épisodes et dérives":
         from pca_episode_view import render_episode_diagnostics
 
         render_episode_diagnostics(
-            model, projection, series, ref, axis, label, view, protocol.limits
+            model, projection, series, ref, axis, label, view, protocol.limits, panel=section
         )
     elif page == "Rapport d’investigation":
         render_investigation_record(
-            root,
-            data_key,
-            source_label,
+            context.workspace,
+            context.data_key,
+            context.source_label,
             model,
             projection,
             series,
             axis,
             ref,
-            scope,
+            context.scope,
             protocol,
             view,
         )
-    return editor, False

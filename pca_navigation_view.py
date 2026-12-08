@@ -14,6 +14,7 @@ from plant_energy_modeler.analysis_sheets import (
     open_sheet,
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
+from plant_energy_modeler.sheet_layout import find_panel_sheet, load_layout
 
 _GOALS = {
     "Repérer un comportement inhabituel": ("Indicateurs T² et SPE", None, None),
@@ -95,10 +96,9 @@ def render_inspector_link(
     ):
         return
     try:
-        sheets = list_sheets(workspace)
-        dest = next((s for s in sheets if s.kind == "diagnostics"), None)
+        dest = find_panel_sheet(workspace, "pca_inspector", "diagnostics")
         if dest is None:
-            names = {s.name.casefold() for s in sheets}
+            names = {s.name.casefold() for s in list_sheets(workspace)}
             name = base = SHEET_LABELS["diagnostics"]
             suffix = 2
             while name.casefold() in names:
@@ -123,7 +123,8 @@ def render_inspector_link(
     except (OSError, ValueError, PlantEnergyModelerError) as exc:
         st.error(str(exc))
         return
-    if variables:
-        st.session_state[f"diag_origin_variables_{view.key}"] = variables
-    st.session_state[f"open_inspector_{view.key}"] = True
+    if load_layout(workspace, dest.id) is None:
+        if variables:
+            st.session_state[f"diag_origin_variables_{view.key}"] = variables
+        st.session_state[f"open_inspector_{view.key}"] = True
     st.rerun()

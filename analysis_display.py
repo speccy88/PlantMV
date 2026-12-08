@@ -87,10 +87,18 @@ class AnalysisDisplay(StrictModel):
     intermediate_anchor: str | None = None
     intermediate_label: str | None = None
     stage_notice: str | None = None
+    indicator_normalized: bool = False
     pca_variables: list[str] | None = None
     pca_color_mode: Literal["Par groupe", "Par valeur de variable"] | None = None
     pca_color: str | None = None
     diagnostic_axes: tuple[str, str] | None = None
+    pca_plane_quality: float = Field(default=0.0, ge=0.0, le=1.0)
+    pca_correlation_circle: bool = False
+    pca_biplot_scale: Literal[
+        "Symétrique", "Distances des observations", "Relations entre les variables"
+    ] = "Symétrique"
+    pca_biplot_variables: list[str] | None = None
+    pca_biplot_arrows: int = Field(default=8, ge=1)
     component_names: dict[str, dict[str, str]] = Field(default_factory=dict)
     clock: str | None = None
     time_variables: list[str] | None = None
@@ -99,6 +107,7 @@ class AnalysisDisplay(StrictModel):
     mark: str = "Points"
     layout: str = "Grille des variables"
     detail_variable: str | None = None
+    grid_layout: Literal["Grille des variables", "Vue détaillée"] = "Grille des variables"
     grid_sort: str = "Ordre de sélection"
     grid_page: int = Field(default=1, ge=1)
     overlay_color: str = "Par variable"
@@ -113,6 +122,14 @@ class AnalysisDisplay(StrictModel):
     @classmethod
     def migrate_panels(cls, value: object) -> object:
         return "Grille des variables" if value == "Panneaux séparés" else value
+
+
+def panel_display_identity(sheet_identity: str, block_id: str) -> str:
+    return hashlib.sha256(f"{sheet_identity}/{block_id}".encode()).hexdigest()
+
+
+def series_clock_key(series_key: str, clock: str) -> str:
+    return hashlib.sha256(f"{series_key}/{clock}".encode()).hexdigest()[:12]
 
 
 class AnalysisDisplayStore:
@@ -154,23 +171,60 @@ class AnalysisDisplayStore:
             _atomic_write(self.file, state.model_dump_json(indent=2).encode())
             self.settings = state
 
-    def series_settings(self, *, restore: bool) -> None:
+    def copy_panel_settings(self, original_id: str, new_id: str) -> None:
+        """Snapshot the original panel display while leaving both copies independently editable."""
+        directory = self.file.parent
+        original = panel_display_identity(self.identity, original_id)
+        new = panel_display_identity(self.identity, new_id)
+        with analysis_write_lock(directory):
+            source = directory / f"display-{original}.json"
+            exists = source.is_file()
+            settings = (
+                AnalysisDisplay.model_validate_json(source.read_bytes())
+                if exists
+                else self.settings.model_copy(deep=True)
+            )
+            if settings.clock:
+                old_stem = series_clock_key(original if exists else self.series_key, settings.clock)
+                new_stem = series_clock_key(new, settings.clock)
+                settings.y_limits = {
+                    key.replace(old_stem, new_stem, 1): value
+                    for key, value in settings.y_limits.items()
+                }
+            _atomic_write(
+                directory / f"display-{new}.json", settings.model_dump_json(indent=2).encode()
+            )
+        source_zoom = directory / "zoom" / original
+        if source_zoom.is_dir():
+            with analysis_write_lock(source_zoom):
+                for viewport in source_zoom.glob("*.json"):
+                    if viewport.is_file():
+                        _atomic_write(
+                            directory / "zoom" / new / viewport.name, viewport.read_bytes()
+                        )
+
+    def series_settings(self, *, restore: bool, panel: bool = False) -> None:
+        layout_field = "grid_layout" if panel else "layout"
+        mark_key = f"series_mark_{self.identity}" if panel else "series_mark"
+        layout_key = f"series_layout_{self.identity}" if panel else "series_layout"
         clock_key = f"series_clock_{self.series_key}"
         clock = st.session_state.get(clock_key, self.settings.clock)
         if not clock:
             if restore:
-                for field, widget in (("mark", "series_mark"), ("layout", "series_layout")):
+                for field, widget in (("mark", mark_key), (layout_field, layout_key)):
                     if widget not in st.session_state:
                         st.session_state[widget] = getattr(self.settings, field)
             return
-        stem = hashlib.sha256(f"{self.series_key}/{clock}".encode()).hexdigest()[:12]
+        stem = series_clock_key(self.series_key, clock)
+        # Panel settings share a clock-specific storage key across copies; widget keys remain local.
+        saved_stem = series_clock_key("clock", clock) if panel else stem
         keys = {
             "clock": clock_key,
             "time_variables": f"series_variables_saved_{stem}",
             "start": f"series_start_{stem}",
             "end": f"series_end_{stem}",
-            "mark": "series_mark",
-            "layout": "series_layout",
+            "mark": mark_key,
+            layout_field: layout_key,
             "detail_variable": f"series_detail_saved_{stem}",
             "grid_sort": f"series_grid_sort_saved_{stem}",
             "grid_page": f"series_grid_page_saved_{stem}",
@@ -185,12 +239,13 @@ class AnalysisDisplayStore:
                 if value is not None and widget not in st.session_state:
                     st.session_state[widget] = value
             for key, value in self.settings.y_limits.items():
+                widget = key.replace(saved_stem, stem, 1)
                 if (
-                    key.startswith(("y_min_", "y_max_"))
-                    and key not in st.session_state
-                    and stem in key
+                    widget.startswith(("y_min_", "y_max_"))
+                    and widget not in st.session_state
+                    and stem in widget
                 ):
-                    st.session_state[key] = value
+                    st.session_state[widget] = value
         else:
             changes = {
                 field: st.session_state[widget]
@@ -198,7 +253,7 @@ class AnalysisDisplayStore:
                 if widget in st.session_state
             }
             limits = {
-                key: st.session_state[key]
+                key.replace(stem, saved_stem, 1): st.session_state[key]
                 for key in st.session_state
                 if key.startswith(("y_min_", "y_max_")) and stem in key
             }

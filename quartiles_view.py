@@ -194,7 +194,9 @@ def _plot_variable(
             height=385,
             showlegend=False,
         )
-        draw_selectable(figure, view, key=f"quartiles_{chart_key}")
+        draw_selectable(
+            figure, view, key=f"quartiles_{chart_key}", panel_chart_key=f"quartiles/{variable}"
+        )
     else:
         st.info("Aucune valeur finie dans les groupes retenus pour cette variable.")
     empty_groups = [str(r["Groupe"]) for r in records if r["Effectif fini"] == 0]
@@ -214,8 +216,10 @@ def render_quartiles(
     display: AnalysisDisplayStore,
     *,
     project_frame: pd.DataFrame | None = None,
+    show_title: bool = True,
 ) -> None:
-    st.subheader("Diagrammes de quartiles")
+    if show_title:
+        st.subheader("Diagrammes de quartiles")
     choices = frame.select_dtypes(include="number").columns.tolist()
     if not choices:
         st.info("Cette analyse ne contient aucune variable numérique.")

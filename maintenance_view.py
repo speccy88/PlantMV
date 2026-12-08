@@ -461,8 +461,11 @@ def _show(result: MaintenanceResult, settings: MaintenanceSettings, key: str) ->
     )
 
 
-def render_maintenance(frame: pd.DataFrame, rows: pd.Index, *, key: str) -> None:
-    st.subheader("Référence de fonctionnement sain")
+def render_maintenance(
+    frame: pd.DataFrame, rows: pd.Index, *, key: str, show_title: bool = True
+) -> None:
+    if show_title:
+        st.subheader("Référence de fonctionnement sain")
     st.write(
         "Estimez les indicateurs attendus à partir des conditions de fonctionnement, puis examinez "
         "les écarts persistants sur une période ultérieure."

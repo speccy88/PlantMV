@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
+from analysis_display import AnalysisDisplayStore
 from observation_view import (
     ObservationView,
     add_observation_points,
@@ -122,7 +123,9 @@ def extend_sample_origins(
         origins.update(samples)
 
 
-def _change_limits(protocol: PcaProtocol, calibration: pd.DataFrame, key: str) -> None:
+def _change_limits(
+    protocol: PcaProtocol, calibration: pd.DataFrame, key: str, model_key: str
+) -> None:
     custom, manual = "Percentile personnalisé", "Seuil numérique manuel"
     options = [*PERCENTILES, custom, manual]
     current = (
@@ -171,7 +174,7 @@ def _change_limits(protocol: PcaProtocol, calibration: pd.DataFrame, key: str) -
     if st.button("Appliquer les seuils", key=f"diag_apply_limits_{key}"):
         if choice != manual:
             limits = empirical_limits(calibration, percentile)
-        st.session_state[f"diag_protocol_{key}"] = protocol.model_copy(
+        st.session_state[f"diag_protocol_{model_key}"] = protocol.model_copy(
             update={
                 "method": "manual" if choice == manual else "quantile",
                 "percentile": percentile,
@@ -269,7 +272,7 @@ def _combined(
         "Sélectionner les observations de cette région",
         disabled=not selected,
         on_click=set_observation_selection,
-        args=(view.key, selected),
+        args=(view.selection_key, selected),
         key=f"diag_select_region_{view.key}",
         help="Utilisez ensuite Sélection et groupes.",
     )
@@ -338,6 +341,70 @@ def _combined(
     draw_selectable(fig, view, key="diag_combined")
 
 
+def _indicator_chart(
+    name: str,
+    values: pd.Series,
+    limit: float,
+    time: pd.Series,
+    xlabel: str,
+    view: ObservationView,
+    normalized: bool,
+) -> None:
+    from advanced_pca_view import _point_plot
+
+    _point_plot(
+        time,
+        values / limit if normalized else values,
+        view,
+        f"diag_{name}",
+        xlabel,
+        f"{name} / seuil" if normalized else name,
+        limit=1.0 if normalized else limit,
+    )
+    visible = values.loc[values.index.isin(view.visible)].dropna()
+    if not visible.empty:
+        row = int(visible.idxmax())
+        st.button(
+            f"Sélectionner le maximum de {name}",
+            key=f"max_{view.key}_{name}",
+            on_click=set_observation_selection,
+            args=(view.selection_key, (row,)),
+        )
+        st.caption(
+            f"Maximum visible {visible.loc[row]:.4g} · observation {row + 1} · "
+            f"{xlabel} {time.loc[row]}"
+        )
+
+
+def render_single_indicator(
+    name: str,
+    protocol: PcaProtocol,
+    projection: DiagnosticProjection,
+    time: pd.Series,
+    xlabel: str,
+    view: ObservationView,
+    display: AnalysisDisplayStore,
+) -> None:
+    limit = protocol.limits[name]
+    st.caption(f"Seuil de {name} · {limit:.5g} · Calibration · {protocol.calibration_scope}")
+    with st.expander("Seuils de comparaison du modèle ACP"):
+        calibration = projection.indicators.reindex(protocol.calibration_rows)
+        _change_limits(protocol, calibration, view.key, view.model_key)
+    can_normalize = limit > 0
+    normalized = st.toggle(
+        "Diviser par le seuil",
+        value=can_normalize and display.settings.indicator_normalized,
+        disabled=not can_normalize,
+        help="Une valeur de 1 correspond au seuil de comparaison.",
+        key=f"diag_normalized_{view.key}_{can_normalize}",
+    )
+    if can_normalize:
+        display.save(indicator_normalized=normalized)
+    else:
+        st.caption("Le seuil est nul. Les valeurs sont affichées sur leur échelle d’origine.")
+    _indicator_chart(name, projection.indicators[name], limit, time, xlabel, view, normalized)
+
+
 def render_indicators(
     protocol: PcaProtocol,
     projection: DiagnosticProjection,
@@ -346,8 +413,6 @@ def render_indicators(
     view: ObservationView,
     frame: pd.DataFrame,
 ) -> None:
-    from advanced_pca_view import _point_plot
-
     key = view.key
     data = projection.indicators
     calibration = data.reindex(protocol.calibration_rows)
@@ -369,7 +434,7 @@ def render_indicators(
             "variance du score correspondant. Le SPE est le carré de la distance "
             "orthogonale à l’espace de reconstruction."
         )
-    _change_limits(protocol, calibration, key)
+    _change_limits(protocol, calibration, key, view.model_key)
     unavailable = calibration.isna().any(axis=1).sum()
     method = (
         f"Percentile empirique {protocol.percentile:g} % avec interpolation linéaire"
@@ -424,29 +489,9 @@ def render_indicators(
     ):
         with panel:
             st.markdown(f"#### {title}")
-            limit = protocol.limits[name]
-            _point_plot(
-                time,
-                data[name] / limit if normalized else data[name],
-                view,
-                f"diag_{name}",
-                xlabel,
-                f"{name} / seuil" if normalized else name,
-                limit=1.0 if normalized else limit,
+            _indicator_chart(
+                name, data[name], protocol.limits[name], time, xlabel, view, normalized
             )
-            visible = data.loc[data.index.isin(view.visible), name]
-            if not visible.empty:
-                row = int(visible.idxmax())
-                st.button(
-                    f"Sélectionner le maximum de {name}",
-                    key=f"max_{key}_{name}",
-                    on_click=set_observation_selection,
-                    args=(key, (row,)),
-                )
-                st.caption(
-                    f"Maximum visible {visible.loc[row]:.4g} · observation {row + 1} · "
-                    f"{xlabel} {time.loc[row]}"
-                )
     _combined(data, protocol, time, xlabel, view, normalized)
 
 

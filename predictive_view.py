@@ -508,8 +508,10 @@ def render_predictive(
     presentation_id: str | None = None,
     measured_source: pd.DataFrame | None = None,
     steps: list[PreprocessingStep] | None = None,
+    section: str | None = None,
 ) -> None:
-    st.subheader("Modélisation prédictive")
+    if section is None:
+        st.subheader("Modélisation prédictive")
     key = presentation_id or view.key
     options = {
         "Toutes les observations": included,
@@ -527,32 +529,45 @@ def render_predictive(
         (repr(data_key) + choice).encode() + rows.to_numpy(dtype=np.int64).tobytes()
     ).hexdigest()
     dates = time_columns(frame, None)
-    tabular, chronological = st.tabs(["Estimation tabulaire", "Prévision chronologique"])
-    with tabular:
+    if section == "predictive":
         _estimate(frame, data, included, dates, view, key, root, signature, measured_source, steps)
-    with chronological:
-        information = st.radio(
-            "Informations utilisées",
-            [
-                "Historique de la cible",
-                "Historiques de la cible et du procédé",
-                "Historiques multicanaux avec Granite TTM",
-            ],
-            key=f"forecast_inputs_{key}",
-            horizontal=True,
-        )
-        if information == "Historique de la cible":
-            from forecast_view import render_forecast
+    elif section == "forecast":
+        _forecast_options(frame, rows, dates, signature, key, root)
+    else:
+        tabular, chronological = st.tabs(["Estimation tabulaire", "Prévision chronologique"])
+        with tabular:
+            _estimate(
+                frame, data, included, dates, view, key, root, signature, measured_source, steps
+            )
+        with chronological:
+            _forecast_options(frame, rows, dates, signature, key, root)
 
-            render_forecast(frame, rows, dates, signature, key, root=root)
-        elif information == "Historiques multicanaux avec Granite TTM":
-            from multichannel_forecast_view import render_multichannel
 
-            render_multichannel(frame, rows, dates, signature, key)
-        else:
-            from process_forecast_view import render_process_forecast
+def _forecast_options(
+    frame: pd.DataFrame, rows: pd.Index, dates: list[str], signature: str, key: str, root: Path
+) -> None:
+    information = st.radio(
+        "Informations utilisées",
+        [
+            "Historique de la cible",
+            "Historiques de la cible et du procédé",
+            "Historiques multicanaux avec Granite TTM",
+        ],
+        key=f"forecast_inputs_{key}",
+        horizontal=True,
+    )
+    if information == "Historique de la cible":
+        from forecast_view import render_forecast
 
-            render_process_forecast(frame, rows, dates, signature, key)
+        render_forecast(frame, rows, dates, signature, key, root=root)
+    elif information == "Historiques multicanaux avec Granite TTM":
+        from multichannel_forecast_view import render_multichannel
+
+        render_multichannel(frame, rows, dates, signature, key)
+    else:
+        from process_forecast_view import render_process_forecast
+
+        render_process_forecast(frame, rows, dates, signature, key)
 
 
 def _compare_results(results: dict[str, PredictiveResult], key: str) -> None:

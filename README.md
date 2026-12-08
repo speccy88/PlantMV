@@ -87,9 +87,13 @@ one analysis can track steam production and another can examine SO₂ emissions 
 workbook. In **Analyse multivariée**, open **Analyses du projet → Nouvelle analyse** to choose all variables or a subset.
 Select an analysis card in **Analyses du projet** to return to its variables, groups and filters. The current card is marked **Active**.
 
-Within the analysis, choose **Feuilles** under **Espace de l’analyse**. Choose **Nouvelle feuille** to save a time chart,
-scatter plot, box plot, correlation matrix, statistics table or PCA view. Reopen it under **Feuille active**.
-The sheets share their analysis groups and display filters. Each sheet keeps its view, scales and selected preparation stage.
+Within the analysis, choose **Espace de l’analyse → Feuilles**. Open **Composer la feuille** to select the
+charts, tables and analyses to display on the active sheet. Use **Ordre et disposition** to reorder or
+duplicate an item, or place two items side by side. Use **Dans cette feuille** in the sidebar to jump to an item.
+Each instance has its own display settings, so two score plots can show the same observations by group and by
+measurement value. The sheets share the groups and display filters of their analysis.
+[Guide des feuilles](docs/PROTOTYPE_WALKTHROUGH.md#organiser-les-feuilles-de-travail-dune-analyse)
+
 For example, a group selected in a time chart can also be compared in a box plot or PCA scores.
 When selected observations already belong to a group, **Sélection et groupes** lets you move
 them to the target group or keep their existing memberships and add the target group.

@@ -55,16 +55,20 @@ def variable_projection(
     titles: tuple[str, str],
     threshold: float,
     key: str,
+    display: AnalysisDisplayStore | None = None,
 ) -> None:
     circle = (
         st.radio(
             "Coordonnées des variables",
             ["Vecteurs propres", "Cercle des corrélations"],
+            index=int(display.settings.pca_correlation_circle) if display else 0,
             horizontal=True,
             key=f"pca_vcoords_{key}",
         )
         == "Cercle des corrélations"
     )
+    if display and circle != display.settings.pca_correlation_circle:
+        display.save(pca_correlation_circle=circle)
     if circle:
         coordinates = plane.correlations
     else:
@@ -141,9 +145,16 @@ def render_biplot(
     threshold: float,
     view: ObservationView,
     frame: pd.DataFrame,
+    display: AnalysisDisplayStore | None = None,
 ) -> None:
     key = view.key
-    convention = st.selectbox("Échelle du biplot", list(_MODES), key=f"pca_scaling_{key}")
+    modes = list(_MODES)
+    convention = st.selectbox(
+        "Échelle du biplot",
+        modes,
+        index=modes.index(display.settings.pca_biplot_scale) if display else 0,
+        key=f"pca_scaling_{key}",
+    )
     alpha = _MODES[convention]
     st.caption(
         f"α = {alpha:g}. Le produit scalaire d’un point et d’une flèche donne la mesure "
@@ -153,19 +164,37 @@ def render_biplot(
     eligible = plane.variable_quality[plane.variable_quality.ge(threshold)].sort_values(
         ascending=False, kind="stable"
     )
+    saved_variables = display.settings.pca_biplot_variables if display else None
+    available = eligible.index.tolist()
     shown = st.multiselect(
         "Variables du biplot",
-        eligible.index.tolist(),
-        default=eligible.index.tolist(),
+        available,
+        default=available
+        if saved_variables is None
+        else [v for v in saved_variables if v in eligible],
         key=f"pca_vectors_{key}_{axes[0]}_{axes[1]}",
     )
     max_count = st.number_input(
         "Nombre maximal de flèches par qualité décroissante",
         min_value=1,
         max_value=len(model.variables),
-        value=min(len(model.variables), 8),
+        value=min(len(model.variables), display.settings.pca_biplot_arrows if display else 8),
         key=f"pca_arrows_{key}",
     )
+    if display:
+        # Keep an explicit choice when all currently eligible arrows were selected.
+        # The default of None includes new variables after a model or quality-filter change.
+        chosen = (
+            None
+            if saved_variables is None and shown == available
+            else [
+                *[v for v in saved_variables or () if v not in eligible],
+                *shown,
+            ]
+        )
+        display.save(
+            pca_biplot_variables=chosen, pca_biplot_scale=convention, pca_biplot_arrows=max_count
+        )
     scores, vectors = biplot_coordinates(model, projection.scores, axes, alpha)
     quality = plane.observation_quality.reindex(scores.index)
     keep = (quality.ge(threshold) | (quality.isna() & (threshold == 0))) & scores.index.isin(

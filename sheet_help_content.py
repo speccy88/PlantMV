@@ -14,6 +14,12 @@ class SheetHelp:
 
 
 SHEET_HELP: dict[SheetKind, SheetHelp] = {
+    "custom": SheetHelp(
+        "Quels graphiques et tableaux voulez-vous consulter ensemble ?",
+        "Cochez les éléments à afficher, choisissez leur ordre et placez deux éléments "
+        "côte à côte. Deux copies d’un graphique peuvent conserver des zooms différents.",
+        "Deux projections des mêmes observations, colorées par régime et par débit de vapeur.",
+    ),
     "variables": SheetHelp(
         "Quelles variables sont disponibles et lesquelles ont des données manquantes ?",
         "Le catalogue indique le type de chaque variable, le nombre de valeurs disponibles "
@@ -108,4 +114,104 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
         "dans les conditions de fonctionnement sain.",
         "Suivi de signaux du procédé avec leurs limites de surveillance.",
     ),
+}
+
+
+PANEL_SECTIONS: dict[str, tuple[str, ...]] = {
+    "Données et statistiques": (
+        "variables",
+        "data",
+        "statistics",
+        "group_statistics",
+        "distribution",
+        "quartiles",
+        "summary",
+    ),
+    "Séries temporelles et relations entre variables": (
+        "detail",
+        "grid",
+        "overlay",
+        "scatter",
+        "correlations",
+        "reference_correlations",
+    ),
+    "Projections et validation ACP": (
+        "pca_scores",
+        "pca_loadings",
+        "pca_biplot",
+        "pca_variance",
+        "pca_component",
+        "pca_validation",
+    ),
+    "Diagnostics ACP": (
+        "pca_t2",
+        "pca_spe",
+        "pca_indicators",
+        "pca_contributions",
+        "pca_inspector",
+        "pca_reconstruction",
+        "pca_regimes",
+        "pca_matched",
+        "pca_clusters",
+        "pca_performance",
+        "pca_model_comparison",
+        "pca_episodes",
+        "pca_contribution_map",
+        "pca_drift",
+        "pca_report",
+    ),
+    "Tableaux ACP": (
+        "pca_eigenvalues",
+        "pca_covariance",
+        "pca_eigenvectors",
+        "pca_standardized",
+        "pca_score_table",
+    ),
+    "Prédiction et surveillance": (
+        "predictive",
+        "forecast",
+        "monitoring",
+        "monitoring_run",
+        "maintenance",
+    ),
+}
+
+PANEL_HELP: dict[str, str] = {
+    **{kind: description.contents for kind, description in SHEET_HELP.items()},
+    "detail": "Suivez une mesure dans le temps pour dater un pic ou un changement de niveau.",
+    "distribution": "Comptez les observations dans chaque classe de valeurs d’une mesure.",
+    "correlations": "Comparez les coefficients de Pearson entre toutes les paires de variables.",
+    "reference_correlations": "Classez les variables selon leur corrélation avec une référence.",
+    "pca_scores": "Situez chaque observation sur deux composantes. Sélectionnez des points "
+    "pour retrouver les mêmes observations dans les graphiques des variables.",
+    "pca_loadings": "Comparez les coefficients des variables sur deux composantes principales.",
+    "pca_biplot": "Affichez les observations et les directions des variables sur un même plan.",
+    "pca_variance": "Examinez la part de variance expliquée quand on ajoute des composantes.",
+    "pca_component": "Repérez les variables qui déterminent une composante et examinez ses scores.",
+    "pca_validation": "Vérifiez le rang du modèle et la qualité de la reconstruction.",
+    "pca_t2": "Repérez les observations éloignées de la référence dans les composantes retenues.",
+    "pca_spe": "Repérez les observations dont les mesures sont mal reconstruites par le modèle.",
+    "pca_indicators": "Comparez le T² et le SPE sur les mêmes observations avec leurs seuils.",
+    "pca_contributions": "Identifiez les mesures qui contribuent au T² ou au SPE d’une sélection.",
+    "pca_inspector": "Examinez les mesures, les scores et les écarts d’une observation.",
+    "pca_reconstruction": "Comparez les mesures observées aux valeurs reconstruites par le modèle.",
+    "pca_regimes": "Comparez les niveaux et la dispersion des mesures de deux groupes.",
+    "pca_matched": "Recherchez des observations historiques proches d’une condition donnée.",
+    "pca_clusters": "Identifiez des classes d’observations à partir de leurs scores.",
+    "pca_performance": "Comparez les profils aux valeurs hautes et basses d’un indicateur.",
+    "pca_model_comparison": "Comparez les modèles sur des données de validation indépendantes.",
+    "pca_episodes": "Regroupez les dépassements des seuils T² ou SPE en épisodes dans le temps.",
+    "pca_contribution_map": "Suivez les contributions de chaque variable sur une carte temporelle.",
+    "pca_drift": "Examinez les changements de niveau et de corrélation sur des fenêtres mobiles.",
+    "pca_report": "Rassemblez les figures, tableaux et notes d’une investigation.",
+    "pca_eigenvalues": "Lisez la valeur propre et le pourcentage de variance de chaque composante.",
+    "pca_covariance": "Consultez les covariances des variables standardisées sur la référence.",
+    "pca_eigenvectors": "Lisez les coefficients des variables pour chaque composante retenue.",
+    "pca_standardized": "Consultez les mesures après centrage et réduction sur la référence.",
+    "pca_score_table": "Retrouvez les coordonnées de chaque observation sur les composantes.",
+    "predictive": "Estimez une variable à partir des autres mesures et évaluez les prédictions.",
+    "forecast": "Utilisez les mesures passées pour prévoir les valeurs futures d’une série.",
+    "monitoring": "Choisissez les signaux, limites et règles d’alarme d’une vue de surveillance.",
+    "monitoring_run": "Affichez les signaux et alarmes d’une vue de surveillance enregistrée.",
+    "maintenance": "Comparez un indicateur à sa valeur attendue en fonctionnement sain.",
 }

@@ -15,12 +15,12 @@ from plant_energy_modeler.analysis_sheets import (
     open_sheet,
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
+from plant_energy_modeler.sheet_layout import find_panel_sheet
 from sheet_help_view import render_sheet_help
 
 
 def render_group_grid_link(workspace: Path, *, key: str) -> None:
-    sheets = list_sheets(workspace)
-    grid = next((sheet for sheet in sheets if sheet.kind == "grid"), None)
+    grid = find_panel_sheet(workspace, "grid", "grid")
     label = (
         f"Ouvrir la grille « {grid.name} »"
         if grid
@@ -36,7 +36,7 @@ def render_group_grid_link(workspace: Path, *, key: str) -> None:
         if grid:
             open_sheet(workspace, grid.id)
         else:
-            names = {sheet.name.casefold() for sheet in sheets}
+            names = {sheet.name.casefold() for sheet in list_sheets(workspace)}
             name = base = SHEET_LABELS["grid"]
             number = 2
             while name.casefold() in names:

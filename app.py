@@ -1431,6 +1431,7 @@ def _multivariate_workspace() -> None:
         visible_preparation,
     )
     from analysis_view import render_analysis_picker
+    from composed_sheet_view import PANEL_CATALOG, legacy_panel_kinds, render_composed_sheet
     from plant_energy_modeler.analysis_catalog import (
         analysis_observation_key,
         configure_analysis,
@@ -1446,6 +1447,7 @@ def _multivariate_workspace() -> None:
         select_stage,
         stage_options,
     )
+    from sheet_composer import render_sheet_composer
     from sheet_view import render_sheet_picker
     from sqlite_view import render_sqlite_import, sqlite_live_loader
 
@@ -1588,8 +1590,7 @@ def _multivariate_workspace() -> None:
         if section == "Feuilles":
             series_navigation.caption(
                 "L’analyse regroupe les variables, les groupes et le prétraitement. Chaque feuille "
-                "en présente une vue, par exemple une série temporelle ou une ACP, et conserve "
-                "ses réglages."
+                "conserve sa composition, la disposition des graphiques et leurs réglages."
             )
             with sheet_navigation:
                 work_sheet = render_sheet_picker(
@@ -1683,37 +1684,6 @@ def _multivariate_workspace() -> None:
                 render_preprocessing(workspace, full_frame, editor_preparation, step_view)
             return
 
-        analysis = initial_mode
-        if work_sheet.is_primary:
-            modes = [
-                "ACP",
-                "Séries temporelles",
-                "Statistiques des variables",
-                "Corrélations",
-                "Nuage de points X/Y",
-                "Diagramme de quartiles",
-                "Synthèse",
-                "Diagnostics ACP",
-                "Modélisation prédictive",
-                "Surveillance",
-            ]
-            with sheet_navigation.expander("Configurer la feuille principale"):
-                analysis = st.radio(
-                    "Vue de la feuille principale",
-                    modes,
-                    index=None
-                    if st.session_state.get(display.widget("analysis_kind")) in modes
-                    else _index(modes, display.settings.mode),
-                    horizontal=True,
-                    key=display.widget("analysis_kind"),
-                    help="Ce réglage concerne uniquement la feuille principale de cette analyse.",
-                )
-            display.save(mode=analysis)
-        sheet_type = analysis if work_sheet.is_primary else SHEET_LABELS[work_sheet.kind]
-        source_info.caption(
-            f"{project_context}  ›  Feuille « {work_sheet.name} » · {sheet_type}  \n"
-            f"Source {source_label} · Groupes de cette analyse : {len(groups.groups)}"
-        )
         options = stage_options(groups.steps)
         with stage_panel:
             stage, step_count = select_stage(
@@ -1742,15 +1712,68 @@ def _multivariate_workspace() -> None:
             else selected_preparation
         )
         frame, included = active_preparation.frame, active_preparation.rows
+        analysis = (
+            st.session_state.get(display.widget("analysis_kind")) or display.settings.mode
+            if work_sheet.is_primary
+            else initial_mode
+        )
+        with sheet_navigation:
+            layout = render_sheet_composer(
+                workspace,
+                work_sheet,
+                source_key,
+                sheet_display=display,
+                catalog=PANEL_CATALOG,
+                variables=frame.select_dtypes(include="number").columns.tolist(),
+                groups=[group.name for group in groups.groups],
+                default_kinds=legacy_panel_kinds(work_sheet.kind, analysis, display),
+            )
+        if layout is None and work_sheet.is_primary:
+            modes = [
+                "ACP",
+                "Séries temporelles",
+                "Statistiques des variables",
+                "Corrélations",
+                "Nuage de points X/Y",
+                "Diagramme de quartiles",
+                "Synthèse",
+                "Diagnostics ACP",
+                "Modélisation prédictive",
+                "Surveillance",
+            ]
+            with sheet_navigation.expander("Affichage classique de la feuille principale"):
+                analysis = st.radio(
+                    "Vue de la feuille principale",
+                    modes,
+                    index=None
+                    if st.session_state.get(display.widget("analysis_kind")) in modes
+                    else _index(modes, display.settings.mode),
+                    horizontal=True,
+                    key=display.widget("analysis_kind"),
+                    help="Ce réglage concerne uniquement la feuille principale de cette analyse.",
+                )
+            display.save(mode=analysis)
+        sheet_type = analysis if work_sheet.is_primary else SHEET_LABELS[work_sheet.kind]
+        if layout is not None:
+            sheet_type = "Composition libre"
+        source_info.caption(
+            f"{project_context}  ›  Feuille « {work_sheet.name} » · {sheet_type}  \n"
+            f"Source {source_label} · Groupes de cette analyse : {len(groups.groups)}"
+        )
         with stage_panel:
             view = observation_controls(source_key, frame, groups, included, root=workspace)
             explain_stage(stage, options, step_count, selected_preparation, len(view.visible))
-            if analysis in {"ACP", "Diagnostics ACP"}:
+            if layout is None and analysis in {"ACP", "Diagnostics ACP"}:
                 st.caption(
                     "L’ACP retient les observations complètes et finies pour ses variables. "
                     "Masquer une cellule peut réduire le nombre de scores sans retirer sa ligne."
                 )
-        if view.selection and analysis != "Diagnostics ACP":
+        has_inspector = (
+            any(b.enabled and b.kind == "pca_inspector" for b in layout.blocks)
+            if layout is not None
+            else analysis == "Diagnostics ACP"
+        )
+        if view.selection and not has_inspector:
             from pca_navigation_view import render_inspector_link
 
             with stage_panel:
@@ -1760,13 +1783,81 @@ def _multivariate_workspace() -> None:
                     if score_variables is None:
                         score_variables = frame.select_dtypes(include="number").columns[:5].tolist()
                 render_inspector_link(workspace, display, variable_key, view, score_variables)
-        if analysis != "Tableau des données":
+        if layout is None and analysis != "Tableau des données":
             preview = st.expander("Aperçu de la feuille", on_change="rerun")
             if preview.open:
                 preview.dataframe(frame.iloc[view.visible[:20]], width="stretch", hide_index=True)
     except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
         st.error(str(exc))
         return
+    if (
+        layout is not None
+        or analysis in {"Séries temporelles", "Synthèse", "Diagnostics ACP", "ACP"}
+    ) and sheet is not None:
+        dictionary = st.session_state.get("analysis_variable_dictionary")
+        if dictionary is None or dictionary[0] != cache_key or len(dictionary) != 3:
+            try:
+                metadata = read_xlsx_variables(source, sheet, full_frame.columns)
+                dictionary = (
+                    cache_key,
+                    {item.column: item.unit for item in metadata if item.unit},
+                    {item.column: item.description for item in metadata if item.description},
+                )
+                st.session_state["analysis_variable_dictionary"] = dictionary
+            except PlantEnergyModelerError as exc:
+                dictionary = None
+                st.warning(f"Lecture du dictionnaire de variables impossible ({exc})")
+        if dictionary is not None:
+            frame.attrs["plantmv_units"] = dictionary[1]
+            frame.attrs["plantmv_descriptions"] = dictionary[2]
+    retrospective = any(
+        (isinstance(op, TimeShift) and op.minutes < 0)
+        or (isinstance(op, FillMissing) and op.method == "linear")
+        for op in active_steps
+    )
+
+    def monitoring_reader() -> Callable[[], pd.DataFrame] | None:
+        reader = None if retrospective else sqlite_live_loader(root, source)
+        if reader is not None:
+            st.caption(
+                "La relecture utilise les observations retenues après les filtres communs. "
+                "L’actualisation SQLite rejoue les opérations actives de l’étape choisie "
+                "sur les mesures de la fenêtre courante."
+            )
+        if reader is not None and active_steps:
+            reader = live_preparation_reader(reader, full_frame, active_steps)
+        if reader is not None and active.columns is not None:
+            read_all = reader
+            selected_columns = frame.columns.tolist()
+
+            def reader() -> pd.DataFrame:
+                return read_all().loc[:, selected_columns]
+
+        return reader
+
+    if layout is not None:
+        visible_kinds = {b.kind for row in layout.rows() for b in row}
+        reader = monitoring_reader() if visible_kinds & {"monitoring", "monitoring_run"} else None
+        with series_content:
+            render_composed_sheet(
+                layout,
+                workspace,
+                display,
+                view,
+                active_preparation,
+                project_frame=project_frame,
+                raw_frame=raw_frame,
+                data_key=data_key,
+                steps=active_steps,
+                source_label=source_label,
+                preferred_time=saved_source.timestamp_column if saved_source else None,
+                live_loader=reader,
+            )
+        if visible_kinds:
+            with stage_panel:
+                render_observation_groups(workspace, view)
+        return
+
     if analysis in {"Catalogue des variables", "Tableau des données"}:
         from plant_energy_modeler.variable_catalog import variable_catalog
 
@@ -1827,26 +1918,6 @@ def _multivariate_workspace() -> None:
         with series_content:
             render_quartiles(frame, view, display, project_frame=project_frame)
         return
-    if (
-        analysis in {"Séries temporelles", "Synthèse", "Diagnostics ACP", "ACP"}
-        and sheet is not None
-    ):
-        dictionary = st.session_state.get("analysis_variable_dictionary")
-        if dictionary is None or dictionary[0] != cache_key or len(dictionary) != 3:
-            try:
-                metadata = read_xlsx_variables(source, sheet, full_frame.columns)
-                dictionary = (
-                    cache_key,
-                    {item.column: item.unit for item in metadata if item.unit},
-                    {item.column: item.description for item in metadata if item.description},
-                )
-                st.session_state["analysis_variable_dictionary"] = dictionary
-            except PlantEnergyModelerError as exc:
-                dictionary = None
-                st.warning(f"Lecture du dictionnaire de variables impossible ({exc})")
-        if dictionary is not None:
-            frame.attrs["plantmv_units"] = dictionary[1]
-            frame.attrs["plantmv_descriptions"] = dictionary[2]
     if analysis == "Diagnostics ACP":
         from advanced_pca_view import render_advanced_pca
 
@@ -1860,11 +1931,6 @@ def _multivariate_workspace() -> None:
             source_label=source_label,
         )
         return
-    retrospective = any(
-        (isinstance(op, TimeShift) and op.minutes < 0)
-        or (isinstance(op, FillMissing) and op.method == "linear")
-        for op in active_steps
-    )
     if retrospective and analysis in {"Modélisation prédictive", "Surveillance"}:
         st.warning(
             "Une étape utilise des mesures ultérieures. Les résultats de cette branche "
@@ -1889,22 +1955,7 @@ def _multivariate_workspace() -> None:
     if analysis == "Surveillance":
         from monitoring_view import render_monitoring
 
-        reader = None if retrospective else sqlite_live_loader(root, source)
-        if reader is not None:
-            st.caption(
-                "La relecture utilise les observations retenues après les filtres communs. "
-                "L’actualisation SQLite rejoue les opérations actives de l’étape choisie "
-                "sur les mesures de la fenêtre courante."
-            )
-        if reader is not None and active_steps:
-            reader = live_preparation_reader(reader, full_frame, active_steps)
-        if reader is not None and active.columns is not None:
-            read_all = reader
-            selected_columns = frame.columns.tolist()
-
-            def reader() -> pd.DataFrame:
-                return read_all().loc[:, selected_columns]
-
+        reader = monitoring_reader()
         render_monitoring(
             workspace,
             frame,
@@ -2460,10 +2511,40 @@ def _tutorial_workspace() -> None:
         )
 
     def start_exercise(source: Path | None, mode: str) -> None:
-        from plant_energy_modeler.analysis_sheets import MAIN_SHEET_ID, open_sheet
+        from plant_energy_modeler.analysis_sheets import (
+            MAIN_SHEET_ID,
+            create_sheet,
+            list_sheets,
+            open_sheet,
+        )
+        from plant_energy_modeler.sheet_layout import load_layout
 
         analysis = set_active_analysis(root, legacy_analysis(root).id)
-        open_sheet(analysis.workspace_root(root), MAIN_SHEET_ID)
+        workspace = analysis.workspace_root(root)
+        if load_layout(workspace, MAIN_SHEET_ID) is None:
+            open_sheet(workspace, MAIN_SHEET_ID)
+        else:
+            # Starting an exercise must preserve a previously composed workshop sheet.
+            kind = {
+                "Séries temporelles": "grid",
+                "Diagnostics ACP": "diagnostics",
+                "Modélisation prédictive": "predictive",
+                "Surveillance": "monitoring",
+            }[mode]
+            sheets = list_sheets(workspace)
+            dest = next(
+                (s for s in sheets if s.kind == kind and load_layout(workspace, s.id) is None), None
+            )
+            if dest:
+                open_sheet(workspace, dest.id)
+            else:
+                names = {s.name.casefold() for s in sheets}
+                name = base = f"Atelier · {mode}"
+                suffix = 2
+                while name.casefold() in names:
+                    name = f"{base} ({suffix})"
+                    suffix += 1
+                create_sheet(workspace, name, kind)
         st.session_state["analysis_kind"] = mode
         st.session_state["open_sqlite_import"] = source is None and mode == "Surveillance"
         st.session_state["_tutorial_view"] = "atelier"

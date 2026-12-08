@@ -3,13 +3,12 @@
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Sequence
 
 import pandas as pd
 import streamlit as st
 
-from analysis_display import AnalysisDisplayStore, time_columns
+from analysis_display import AnalysisDisplayStore, series_clock_key, time_columns
 from observation_view import ObservationView
 from plant_energy_modeler.timeseries import prepare_observed_series
 from plant_energy_modeler.variable_statistics import STATISTIC_COLUMNS, variable_statistics
@@ -56,21 +55,14 @@ def _show_table(table: pd.DataFrame, display: AnalysisDisplayStore) -> None:
     )
 
 
-def render_variable_statistics(
-    frame: pd.DataFrame, view: ObservationView, display: AnalysisDisplayStore
-) -> None:
-    st.subheader("Statistiques des variables")
-    by_group = (
-        st.radio(
-            "Calcul des statistiques",
-            ["Toutes les variables", "Par groupe"],
-            index=int(display.settings.statistics_by_group),
-            key=f"statistics_grouping_{display.identity}",
-            horizontal=True,
-        )
-        == "Par groupe"
-    )
-    display.save(statistics_by_group=by_group)
+def statistic_rows(
+    frame: pd.DataFrame,
+    view: ObservationView,
+    display: AnalysisDisplayStore,
+    *,
+    period_label: str = "des statistiques",
+) -> pd.Index | None:
+    """Select visible rows, optionally intersected with this item's time window."""
     rows = view.visible
     settings = display.settings
     clocks = time_columns(frame, settings.clock)
@@ -86,24 +78,51 @@ def render_variable_statistics(
         if limit != previous_period or settings.statistics_use_period is not None:
             display.save(statistics_use_period=limit)
         if limit:
-            with st.expander("Période des statistiques", expanded=True):
+            with st.expander(f"Période {period_label}", expanded=True):
                 clock = st.selectbox(
-                    "Horodatage des statistiques",
+                    f"Horodatage {period_label}",
                     clocks,
                     key=f"statistics_clock_{display.identity}",
                     index=clocks.index(settings.clock) if settings.clock in clocks else 0,
                 )
-                stem = hashlib.sha256(f"{display.series_key}/{clock}".encode()).hexdigest()[:12]
+                stem = series_clock_key(display.series_key, clock)
                 if clock == settings.clock and previous_period:
                     st.session_state.setdefault(f"series_start_{stem}", settings.start)
                     st.session_state.setdefault(f"series_end_{stem}", settings.end)
                 series = prepare_observed_series(frame, clock)
                 period = select_period(series, stem, variable=None, view=view)
             if period is None:
-                return
+                return None
             display.save(clock=clock, start=period[0], end=period[1])
             _, dated_rows = series.between(*period)
             rows = rows.intersection(dated_rows, sort=False)
+    return rows
+
+
+def render_variable_statistics(
+    frame: pd.DataFrame,
+    view: ObservationView,
+    display: AnalysisDisplayStore,
+    *,
+    by_group: bool | None = None,
+) -> None:
+    if by_group is None:
+        st.subheader("Statistiques des variables")
+        by_group = (
+            st.radio(
+                "Calcul des statistiques",
+                ["Toutes les variables", "Par groupe"],
+                index=int(display.settings.statistics_by_group),
+                key=f"statistics_grouping_{display.identity}",
+                horizontal=True,
+            )
+            == "Par groupe"
+        )
+    display.save(statistics_by_group=by_group)
+    rows = statistic_rows(frame, view, display)
+    if rows is None:
+        return
+    settings = display.settings
     if not len(rows):
         st.info("Aucune observation dans la période avec les filtres actifs.")
         return

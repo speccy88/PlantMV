@@ -660,22 +660,26 @@ def render_monitoring(
     live_loader: Callable[[], pd.DataFrame] | None = None,
     source_rows: pd.Index | None = None,
     selected_rows: Collection[int] = (),
+    mode: str | None = None,
 ) -> None:
-    st.subheader("Surveillance de procédé")
+    standalone = mode is None
+    if standalone:
+        st.subheader("Surveillance de procédé")
     key = f"monitor_{source_key}"
     source = frame.reset_index(drop=True)
     visible = source if source_rows is None else source.iloc[source_rows]
     try:
-        mode = st.radio(
-            "Espace de surveillance",
-            ["Concevoir une vue", "Démarrer une vue", "Référence de fonctionnement sain"],
-            horizontal=True,
-            key=f"{key}_workspace",
-        )
+        if mode is None:
+            mode = st.radio(
+                "Espace de surveillance",
+                ["Concevoir une vue", "Démarrer une vue", "Référence de fonctionnement sain"],
+                horizontal=True,
+                key=f"{key}_workspace",
+            )
         if mode == "Référence de fonctionnement sain":
             from maintenance_view import render_maintenance
 
-            render_maintenance(source, visible.index, key=key)
+            render_maintenance(source, visible.index, key=key, show_title=standalone)
             return
         views = {v.name: v for v in saved_monitoring(root)}
         if mode == "Concevoir une vue":

@@ -289,7 +289,7 @@ def _matched(
     st.button(
         "Sélectionner les voisins historiques",
         on_click=set_observation_selection,
-        args=(view.key, tuple(pairs["Voisin historique"].unique())),
+        args=(view.selection_key, tuple(pairs["Voisin historique"].unique())),
         key=key + "select",
     )
 
@@ -394,7 +394,7 @@ def _clusters(
     st.button(
         "Sélectionner la classe pour créer un groupe",
         on_click=set_observation_selection,
-        args=(view.key, tuple(labels.index[labels.eq(name)])),
+        args=(view.selection_key, tuple(labels.index[labels.eq(name)])),
         key=key + "choose",
     )
     st.caption("Dans « Sélection et groupes », donnez un nom au groupe puis enregistrez-le.")
@@ -493,7 +493,7 @@ def _performance(
         )
         for c in names
     }
-    _profiles(frame, a, b, ref, profile_vars, key, view.key, roles)
+    _profiles(frame, a, b, ref, profile_vars, key, view.selection_key, roles)
     st.caption(
         "La comparaison décrit les conditions historiques associées à la performance. "
         "Pour tenir compte du régime, sélectionnez A ou B puis ouvrez "
@@ -688,6 +688,7 @@ def render_regimes(
     limits: Mapping[str, float] | pd.Series | None = None,
     origins: dict[str, pd.Index] | None = None,
     validation_rows: pd.Index | None = None,
+    mode: str | None = None,
 ) -> None:
     options = {"Référence du modèle": ref}
     if origins:
@@ -717,7 +718,7 @@ def render_regimes(
         .notna()
         .any()
     ]
-    mode = st.selectbox(
+    mode = mode or st.selectbox(
         "Analyse des conditions d’exploitation",
         [
             "Profils de deux ensembles",
@@ -744,7 +745,13 @@ def render_regimes(
                 key=f"regimes_variables_{view.key}",
             )
             _profiles(
-                frame, options[a], options[b], ref, variables, view.key + "::profils", view.key
+                frame,
+                options[a],
+                options[b],
+                ref,
+                variables,
+                view.key + "::profils",
+                view.selection_key,
             )
         elif mode == "Conditions historiques comparables":
             _matched(frame, options, numeric, time, view)
