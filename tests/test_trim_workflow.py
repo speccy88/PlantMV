@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """End-to-end identity of trim rules, projected source rows and training illustrations."""
 
 import base64
@@ -99,7 +100,17 @@ def _stage(app, name, reason=None):
         _by_caption(app, "Étape de préparation à analyser", reason)
 
 
+def _prepare(app, family="Rognage"):
+    _set(app, "radio", "Espace de l’analyse", "Prétraitement")
+    _set(app, "radio", "Rubrique de prétraitement", family)
+
+
+def _back(app):
+    _click(app, "Revenir à la feuille")
+
+
 def _rule(app, reason):
+    _prepare(app)
     _by_caption(app, "Rognage à modifier", reason)
 
 
@@ -150,10 +161,12 @@ def test_frozen_group_and_lasso_trims_preserve_source_and_stage_identities(tmp_p
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = _open()
     all_rows = set(rows.tolist())
+    _prepare(app)
     _set(app, "selectbox", "Opération", "Rognage par groupe")
     _set(app, "multiselect", "Groupes à rogner", ["Maintenance"])
     _widget(app.text_input, "Motif du rognage").set_value("Arrêt du four")
     _click(app, "Ajouter le rognage")
+    _back(app)
     assert set(_points(app)) == all_rows - {1, 3, 5}
 
     # The group subsequently grows in the raw data. The existing rule must not grow with it.
@@ -167,23 +180,29 @@ def test_frozen_group_and_lasso_trims_preserve_source_and_stage_identities(tmp_p
     assert set(_points(app)) == all_rows - {1, 3, 5}
 
     _lasso(app, [6])
+    _prepare(app)
     _set(app, "selectbox", "Opération", "Rognage de la sélection")
     _set(app, "radio", "Traitement des observations", "Masquer les cellules de certaines variables")
     _set(app, "multiselect", "Variables à masquer", ["Pression"])
     _widget(app.text_input, "Motif du rognage").set_value("Sonde en dérive")
     _click(app, "Ajouter le rognage")
+    _back(app)
     prefix_rows = all_rows - {1, 3, 5, 6}
     assert set(_points(app)) == prefix_rows
     _lasso(app, [9])
+    _prepare(app)
     _set(app, "radio", "Traitement des observations", "Retirer les lignes entières")
     _widget(app.text_input, "Motif du rognage").set_value("Arrêt ultérieur")
     _click(app, "Ajouter le rognage")
+    _back(app)
     assert set(_points(app)) == prefix_rows - {9}
+    _prepare(app, "Autres transformations")
     _set(app, "selectbox", "Opération", "Variable calculée")
     _widget(app.text_input, "Nom de la variable calculée").set_value("Ratio ultérieur")
     _widget(app.selectbox, "Numérateur").set_value("Pression")
     _widget(app.selectbox, "Dénominateur").set_value("Air")
     _click(app, "Ajouter la variable calculée")
+    _back(app)
 
     # Four operations but only three trims precede this boundary.
     _stage(app, "Étape intermédiaire", "Sonde en dérive")
@@ -213,10 +232,15 @@ def test_frozen_group_and_lasso_trims_preserve_source_and_stage_identities(tmp_p
     _stage(app, "Préparées")
     _rule(app, "Arrêt du four")
     _click(app, "Désactiver le rognage")
+    _back(app)
     assert set(_points(app)) == all_rows - {1, 6, 9}
+    _rule(app, "Arrêt du four")
     _click(app, "Réactiver le rognage")
+    _back(app)
     assert set(_points(app)) == prefix_rows - {9}
+    _rule(app, "Arrêt du four")
     _click(app, "Supprimer ce rognage")
+    _back(app)
     assert set(_points(app)) == all_rows - {1, 6, 9}
     _set(app, "selectbox", "Feuille active", diagnostics.id)
     assert set(_points(app)) == all_rows - {1, 6}
@@ -233,6 +257,7 @@ def test_frozen_group_and_lasso_trims_preserve_source_and_stage_identities(tmp_p
     _set(reopened, "selectbox", "Feuille active", pca.id)
     _rule(reopened, "Sonde en dérive")
     _click(reopened, "Désactiver le rognage")
+    _back(reopened)
     _set(reopened, "selectbox", "Feuille active", diagnostics.id)
     assert _widget(reopened.radio, "Données à afficher").value == "Étape intermédiaire"
     assert set(_points(reopened)) == all_rows - {1}
@@ -240,6 +265,7 @@ def test_frozen_group_and_lasso_trims_preserve_source_and_stage_identities(tmp_p
     _set(reopened, "selectbox", "Feuille active", pca.id)
     _rule(reopened, "Sonde en dérive")
     _click(reopened, "Supprimer ce rognage")
+    _back(reopened)
     _set(reopened, "selectbox", "Feuille active", data.id)
     assert _widget(reopened.radio, "Données à afficher").value == "Brutes"
     assert any("supprimée" in notice.value and "brutes" in notice.value for notice in reopened.info)
@@ -247,30 +273,53 @@ def test_frozen_group_and_lasso_trims_preserve_source_and_stage_identities(tmp_p
     assert source.read_bytes() == original_source
 
 
-def test_trim_illustrations_are_rendered_by_both_tutorial_entries(tmp_path, monkeypatch):
+def test_preparation_illustrations_are_rendered_in_their_tutorial_entries(tmp_path, monkeypatch):
     monkeypatch.setenv("PLANTMV_PROJECTS_DIR", str(tmp_path))
     monkeypatch.delenv("PLANTMV_PROJECT_PATH", raising=False)
     app = AppTest.from_file(str(_ROOT / "app.py"), default_timeout=40)
     app.query_params["vue"] = "tutoriel"
     app.run()
-    expected = {
+    trim_images = {
         "rognage-selection.png",
         "rognage-groupe.png",
         "rognage-regles.png",
         "rognage-etape-acp.png",
     }
-    for track, chooser, topic, filename in [
+    for track, chooser, topic, filename, expected in [
         (
             "Formation EXPLORE dans PlantMV",
             "course_case",
             "Prétraitement de la chaudière",
             "EXERCICES_FORMATION.md",
+            trim_images | {"lissage-ewma.png"},
         ),
         (
             "Fonctions de PlantMV",
             "tutorial_function",
             "Prétraitement et comparaison des données",
             "PROTOTYPE_WALKTHROUGH.md",
+            trim_images,
+        ),
+        (
+            "Fonctions de PlantMV",
+            "tutorial_function",
+            "Lisser une mesure et comparer l’aperçu",
+            "PROTOTYPE_WALKTHROUGH.md",
+            {"lissage-ewma.png"},
+        ),
+        (
+            "Fonctions de PlantMV",
+            "tutorial_function",
+            "Organiser les feuilles de travail d’une analyse",
+            "PROTOTYPE_WALKTHROUGH.md",
+            {"pretraitement-navigation.png"},
+        ),
+        (
+            "Fonctions de PlantMV",
+            "tutorial_function",
+            "Groupes et filtres communs aux vues d’une analyse",
+            "PROTOTYPE_WALKTHROUGH.md",
+            {"filtres-analyse.png"},
         ),
     ]:
         app.radio(key="tutorial_track").set_value(track).run()

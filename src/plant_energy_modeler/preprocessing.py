@@ -63,10 +63,23 @@ class ExponentialSmooth(StrictModel):
     alpha: float = Field(default=0.01, gt=0, le=1)
 
 
+class RollingSmooth(StrictModel):
+    kind: Literal["rolling"] = "rolling"
+    variable: str
+    time_column: str
+    method: Literal["mean", "median"]
+    window: int = Field(default=5, ge=1)
+
+    @property
+    def label(self) -> str:
+        return "Moyenne mobile" if self.method == "mean" else "Médiane mobile"
+
+
 type PreprocessingStep = Annotated[
     SelectionTrim
     | FixedLimits
     | ExponentialSmooth
+    | RollingSmooth
     | CalculatedMeasurement
     | FillMissing
     | TimeShift,
@@ -111,6 +124,19 @@ def _smooth_window(values: pd.Series, window: int, alpha: float) -> pd.Series:
         lambda segment: segment.rolling(window, min_periods=1).apply(weighted, raw=True)
     )
     return smoothed.where(values.notna())
+
+
+def _rolling_window(values: pd.Series, step: RollingSmooth) -> NDArray[np.float64]:
+    """Use a trailing window within each uninterrupted run of finite, time-ordered measures."""
+
+    finite = values.where(np.isfinite(values)).reset_index(drop=True)
+    # Each missing measure starts a new group. As group IDs increase chronologically,
+    # the grouped rolling result is already in the same order as the input.
+    windows = finite.groupby(finite.isna().cumsum(), sort=False).rolling(
+        window=step.window, min_periods=1
+    )
+    result = windows.mean() if step.method == "mean" else windows.median()
+    return np.asarray(result, dtype=np.float64)
 
 
 def _apply_trim(
@@ -195,12 +221,17 @@ def prepare_exploration(
             ordered = rows[dated][times[dated].argsort(kind="stable")]
             values = data[step.variable].astype(float)
             values.iloc[keep & times.isna()] = np.nan
-            values.iloc[ordered] = _smooth_window(
-                values.iloc[ordered], step.window, step.alpha
-            ).to_numpy()
+            if isinstance(step, ExponentialSmooth):
+                values.iloc[ordered] = _smooth_window(
+                    values.iloc[ordered], step.window, step.alpha
+                ).to_numpy()
+                operation = f"Lissage EWMA · {step.variable}"
+                detail = f"Fenêtre de {step.window} observations, poids {step.alpha:g}"
+            else:
+                values.iloc[ordered] = _rolling_window(values.iloc[ordered], step)
+                operation = f"{step.label} · {step.variable}"
+                detail = f"Fenêtre de {step.window} observations sur {step.time_column}"
             data[step.variable] = values
-            operation = f"Lissage EWMA · {step.variable}"
-            detail = f"Fenêtre de {step.window} observations, poids {step.alpha:g}"
         after = int(keep.sum())
         audit.append(
             {

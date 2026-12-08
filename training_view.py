@@ -116,6 +116,7 @@ _FUNCTION_TOPICS = (
     "Statistiques des variables",
     "Analyse en composantes principales",
     "Prétraitement et comparaison des données",
+    "Lisser une mesure et comparer l’aperçu",
     "Artefacts à conserver",
 )
 

@@ -1,4 +1,5 @@
-"""Navigate the displayed series and control shared observation group visibility."""
+# ruff: noqa: RUF001
+"""Inspect and control the observation groups displayed on the series charts."""
 
 from __future__ import annotations
 
@@ -20,57 +21,9 @@ _SYMBOLS = {
 }
 
 
-def _chart_navigation(series_key: str) -> None:
-    clock = st.session_state.get(f"series_clock_{series_key}")
-    if not clock:
-        return
-    stem = sha256(f"{series_key}/{clock}".encode()).hexdigest()[:12]
-    variables = st.session_state.get(f"series_variables_saved_{stem}", [])
-    if not variables:
-        return
-    options = [("grid", "Grille des variables"), *(("detail", name) for name in variables)]
-    if len(variables) > 1:
-        options.append(("overlay", "Superposition"))
-    mode = st.session_state.get("series_layout", "Grille des variables")
-    active = st.session_state.get(f"series_detail_saved_{stem}", variables[0])
-    if mode == "Vue détaillée" and active in variables:
-        current = ("detail", active)
-    elif mode.startswith("Superposer") and len(variables) > 1:
-        current = ("overlay", "Superposition")
-    else:
-        current = options[0]
-    key = f"series_sheet_navigation_{stem}"
-    if st.session_state.get(key) != current:
-        st.session_state[key] = current
-
-    def select_sheet() -> None:
-        kind, name = st.session_state[key]
-        if kind == "detail":
-            st.session_state[f"series_detail_{stem}"] = name
-            st.session_state[f"series_detail_saved_{stem}"] = name
-        layouts = {
-            "grid": "Grille des variables",
-            "detail": "Vue détaillée",
-            "overlay": "Superposer les variables (axe Y commun)",
-        }
-        st.session_state["series_layout"] = layouts[kind]
-
-    st.selectbox(
-        "Graphique affiché",
-        options,
-        index=None,
-        key=key,
-        format_func=lambda item: item[1],
-        on_change=select_sheet,
-    )
-
-
-def render_series_inspector(
-    group_project: Path | None, view: ObservationView, *, series_key: str | None = None
-) -> None:
+def render_series_inspector(group_project: Path | None, view: ObservationView) -> None:
     if group_project is None:
         return
-    _chart_navigation(series_key if series_key is not None else view.key)
     st.markdown("##### Groupes")
     selector = f"observation_hidden_{view.key}"
     hidden = set(st.session_state.get(selector, []))
@@ -102,6 +55,6 @@ def render_series_inspector(
             key=key,
             on_change=change_visibility,
             args=(name, key),
-            help="Afficher les observations de ce groupe.",
+            help="Afficher ou masquer ce groupe dans les filtres d’affichage de l’analyse.",
         )
     render_observation_groups(group_project, view)

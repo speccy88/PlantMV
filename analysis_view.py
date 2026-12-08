@@ -221,7 +221,6 @@ def render_analysis_picker(
     if st.session_state.pop(f"{key}_created", False):
         for suffix in ("_name", "_search", f"_new_{source_key}_mode", f"_new_{source_key}_columns"):
             st.session_state.pop(key + suffix, None)
-    st.subheader("Analyses")
     st.html(_CARD_STYLE)
     with st.container(key="project_analysis_cards"):
         _catalog(root, records, active, source, sheet, measures, clocks, key, on_switch_source)

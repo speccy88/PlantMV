@@ -1,6 +1,5 @@
-"""Check synchronized plot navigation and visibility controls for real observation groups."""
+"""The series inspector shares group visibility with the analysis display filters."""
 
-import hashlib
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -14,7 +13,6 @@ def test_inspector_visibility_writes_the_common_filter(tmp_path: Path, monkeypat
 
     def example() -> None:
         import os
-        from hashlib import sha256
         from pathlib import Path
 
         import pandas as pd
@@ -33,19 +31,10 @@ def test_inspector_visibility_writes_the_common_filter(tmp_path: Path, monkeypat
             groups=[ObservationGroup(name="Production", color="#125456", rows=[1, 2])]
         )
         view = observation_controls(key, frame, groups, frame.index, root=root)
-        st.session_state.setdefault("series_clock_" + key, "Time")
-        stem = sha256((key + "/Time").encode()).hexdigest()[:12]
-        st.session_state.setdefault("series_variables_saved_" + stem, ["v", "Pression"])
-        st.radio(
-            "Présentation",
-            ["Grille des variables", "Vue détaillée", "Superposer les variables (axe Y commun)"],
-            key="series_layout",
-        )
         render_series_inspector(root, view)
         st.write("Lignes visibles", view.visible.tolist())
 
     key = "a" * 64
-    stem = hashlib.sha256((key + "/Time").encode()).hexdigest()[:12]
     app = AppTest.from_function(example).run()
     assert not app.exception
 
@@ -57,10 +46,4 @@ def test_inspector_visibility_writes_the_common_filter(tmp_path: Path, monkeypat
     assert app.multiselect(key="observation_hidden_" + key).value == ["Production"]
     app.multiselect(key="observation_hidden_" + key).set_value([]).run()
     assert group().value
-    app.selectbox(key="series_sheet_navigation_" + stem).set_value(("detail", "Pression")).run()
-    assert app.radio(key="series_layout").value == "Vue détaillée"
-    assert app.session_state["series_detail_saved_" + stem] == "Pression"
-    app.selectbox(key="series_sheet_navigation_" + stem).set_value(
-        ("grid", "Grille des variables")
-    ).run()
-    assert app.radio(key="series_layout").value == "Grille des variables"
+    assert not any(item.label == "Graphique affiché" for item in app.selectbox)

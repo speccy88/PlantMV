@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """Controls and point rendering shared by the exploratory charts."""
 
 from __future__ import annotations
@@ -205,6 +206,36 @@ def render_observation_groups(
         render_group_grid_link(root, key=view.key)
 
 
+def _current_selection(key: str, stored: DisplayFilters) -> frozenset[int]:
+    rows = st.session_state.setdefault(_selection_key(key), tuple(stored.selection))
+    return frozenset(rows)
+
+
+def _persist_selection(root: Path | None, key: str, selected: frozenset[int]) -> None:
+    if st.session_state.pop(f"observation_pending_selection_{key}", False) and root is not None:
+        update_display_filters(
+            root,
+            key,
+            lambda current: current.model_copy(
+                update={
+                    "selection": sorted(selected),
+                    "only_selected": bool(selected) and current.only_selected,
+                }
+            ),
+        )
+
+
+def preparation_observations(
+    root: Path, key: str, groups: ObservationGroups, included: pd.Index
+) -> ObservationView:
+    """Use the shared selection and all retained rows when editing the preparation."""
+    selected = _current_selection(key, load_display_filters(root, key))
+    _persist_selection(root, key, selected)
+    return ObservationView(
+        key, groups, selected, included, st.session_state.get(f"observation_revision_{key}", 0)
+    )
+
+
 def observation_controls(
     key: str,
     frame: pd.DataFrame,
@@ -214,9 +245,7 @@ def observation_controls(
     root: Path | None = None,
 ) -> ObservationView:
     stored = load_display_filters(root, key) if root is not None else DisplayFilters()
-    selected = frozenset(st.session_state.get(_selection_key(key), stored.selection))
-    if _selection_key(key) not in st.session_state:
-        st.session_state[_selection_key(key)] = tuple(stored.selection)
+    selected = _current_selection(key, stored)
     pending_key = f"observation_pending_selection_{key}"
     if st.session_state.get(pending_key) and not selected:
         st.session_state[f"observation_filter_selection_{key}"] = False
@@ -258,8 +287,32 @@ def observation_controls(
                 ),
             )
 
+    def reset_filters() -> None:
+        if root is not None:
+            update_display_filters(
+                root,
+                key,
+                lambda current: current.model_copy(
+                    update={"hidden": [], "ranges": {}, "only_selected": False}
+                ),
+            )
+        st.session_state[f"observation_hidden_{key}"] = []
+        st.session_state[f"observation_filters_{key}"] = []
+        st.session_state[f"observation_filter_selection_{key}"] = False
+        for state_key in list(st.session_state):
+            if state_key.startswith((f"filter_min_{key}_", f"filter_max_{key}_")):
+                st.session_state.pop(state_key)
+
     mask = np.isin(np.arange(len(frame)), included)
-    with st.expander("Filtres communs aux graphiques"):
+    criteria = []
+    with st.expander("Filtres d’affichage de l’analyse"):
+        st.caption(
+            "Les feuilles de cette analyse partagent ces critères. Chaque observation affichée "
+            "doit les respecter tous après l’étape de préparation choisie. Les statistiques des "
+            "variables utilisent les observations visibles. Dans l’ACP simple, les filtres "
+            "masquent des points et conservent les axes calculés. Pour exclure des lignes ou "
+            "des cellules du calcul, ouvrez Prétraitement et choisissez Rognage."
+        )
         names = [group.name for group in groups.groups]
         hidden = st.multiselect(
             "Groupes masqués",
@@ -271,8 +324,12 @@ def observation_controls(
             key=f"observation_hidden_{key}",
             on_change=save_control,
             args=("hidden", f"observation_hidden_{key}"),
+            help="Masque ces groupes sur les feuilles de l’analyse.",
         )
         if hidden:
+            criteria.append(
+                "Groupes masqués · " + ", ".join(name or "Sans groupe" for name in hidden)
+            )
             hidden_rows = {
                 row for group in groups.groups if group.name in hidden for row in group.rows
             }
@@ -280,17 +337,17 @@ def observation_controls(
             if None in hidden:
                 grouped = {row for group in groups.groups for row in group.rows}
                 mask &= np.isin(np.arange(len(frame)), list(grouped))
-        if (
-            st.checkbox(
-                "Afficher uniquement la sélection",
-                disabled=not selected,
-                value=stored.only_selected and bool(selected),
-                key=f"observation_filter_selection_{key}",
-                on_change=save_control,
-                args=("only_selected", f"observation_filter_selection_{key}"),
-            )
-            and selected
-        ):
+        only_selected = st.checkbox(
+            "Afficher uniquement la sélection",
+            disabled=not selected,
+            value=stored.only_selected and bool(selected),
+            key=f"observation_filter_selection_{key}",
+            on_change=save_control,
+            args=("only_selected", f"observation_filter_selection_{key}"),
+            help="Affiche les points sélectionnés qui respectent les autres critères.",
+        )
+        if only_selected and selected:
+            criteria.append("Sélection active uniquement")
             mask &= np.isin(np.arange(len(frame)), list(selected))
         columns = st.multiselect(
             "Variables à filtrer par valeur",
@@ -298,6 +355,8 @@ def observation_controls(
             default=[name for name in stored.ranges if name in numeric],
             key=f"observation_filters_{key}",
             on_change=save_columns,
+            help="Les bornes sont incluses. Avec une borne active, une valeur manquante "
+            "pour cette variable écarte la ligne de l’affichage.",
         )
         for column in columns:
             left, right = st.columns(2)
@@ -317,13 +376,44 @@ def observation_controls(
                 args=(column,),
             )
             if lower is not None and upper is not None and lower > upper:
-                st.error(f"Vérifiez les bornes de {column}. Le minimum dépasse le maximum.")
-                continue
+                st.error(
+                    f"Le minimum de {column} dépasse le maximum. "
+                    "Les dernières bornes valides restent appliquées."
+                )
+                lower, upper = stored.ranges.get(column, (None, None))
             values = frame[column]
             if lower is not None:
                 mask &= values.ge(lower).to_numpy(dtype=bool, na_value=False)
             if upper is not None:
                 mask &= values.le(upper).to_numpy(dtype=bool, na_value=False)
+            if lower is not None and upper is not None:
+                criteria.append(f"{lower:g} ≤ {column} ≤ {upper:g}")
+            elif lower is not None:
+                criteria.append(f"{column} ≥ {lower:g}")
+            elif upper is not None:
+                criteria.append(f"{column} ≤ {upper:g}")
+        visible_count = int(mask.sum())
+        label = "observation visible" if visible_count == 1 else "observations visibles"
+        st.text(f"{visible_count} {label} sur {len(included)} à cette étape")
+        st.text(" · ".join(criteria) if criteria else "Aucun critère d’affichage actif.")
+        unavailable = [
+            name
+            for name, bounds in stored.ranges.items()
+            if name not in numeric and any(limit is not None for limit in bounds)
+        ]
+        if unavailable:
+            st.caption(
+                "Filtres suspendus sur cette feuille car ces variables sont absentes à l’étape "
+                "choisie ou de la sélection de variables · " + ", ".join(unavailable)
+            )
+        st.button(
+            "Réinitialiser les filtres",
+            key=f"observation_reset_filters_{key}",
+            on_click=reset_filters,
+            disabled=not (hidden or only_selected or columns or stored.ranges),
+            help="Rétablit l’affichage de tous les groupes et efface les bornes de cette analyse. "
+            "Les points sélectionnés et les étapes de prétraitement sont conservés.",
+        )
         selected_by_button = st.button(
             "Sélectionner les observations visibles",
             key=f"observation_select_visible_{key}",
@@ -335,17 +425,7 @@ def observation_controls(
             rows = tuple(np.flatnonzero(mask).tolist())
             set_observation_selection(key, rows)
             selected = frozenset(rows)
-    if st.session_state.pop(pending_key, False) and root is not None:
-        update_display_filters(
-            root,
-            key,
-            lambda current: current.model_copy(
-                update={
-                    "selection": sorted(selected),
-                    "only_selected": bool(selected) and current.only_selected,
-                }
-            ),
-        )
+    _persist_selection(root, key, selected)
     if selected_by_button:
         st.rerun()
     return ObservationView(

@@ -1438,11 +1438,10 @@ def _multivariate_workspace() -> None:
         get_active_analysis,
         legacy_analysis,
     )
-    from plant_energy_modeler.analysis_sheets import SHEET_LABELS
+    from plant_energy_modeler.analysis_sheets import SHEET_LABELS, get_active_sheet
     from plot_view import bind_plot_view
     from preparation_stage_view import (
-        INTERMEDIATE,
-        LAST_TRIM,
+        PREPARED,
         explain_stage,
         prepared_prefix,
         select_stage,
@@ -1454,6 +1453,7 @@ def _multivariate_workspace() -> None:
     root = _project_root()
     st.title("Analyse multivariée")
     source_info = st.empty()
+    project_source = st.container()
     series_navigation = st.container()
     sheet_navigation = st.container()
     stage_panel = st.container()
@@ -1462,9 +1462,9 @@ def _multivariate_workspace() -> None:
     recipe = discover_project(root).preparation_recipe
     has_source = bool(list_source_snapshots(root)) or recipe is not None
     import_area = (
-        st.expander("Changer la source du projet")
+        project_source.expander("Changer la source du projet")
         if has_source and not opening_historian
-        else st.container()
+        else project_source
     )
     with import_area:
         if not opening_historian:
@@ -1571,10 +1571,33 @@ def _multivariate_workspace() -> None:
             if active.columns is not None
             else source_key
         )
-        with sheet_navigation:
-            work_sheet = render_sheet_picker(
-                workspace, key=_column_widget_key("sheets", str(workspace))
+        with series_navigation.expander("Analyses du projet"):
+            render_analysis_picker(
+                root, source, sheet, full_frame, workbook_key, on_switch_source=restore_sheet
             )
+        section_key = _column_widget_key("analysis_section", str(workspace))
+        section = series_navigation.radio(
+            "Espace de l’analyse",
+            ["Feuilles", "Prétraitement"],
+            key=section_key,
+            horizontal=True,
+            help=(
+                "Les feuilles affichent les résultats. Le prétraitement permet de modifier "
+                "les opérations partagées par les feuilles de cette analyse."
+            ),
+        )
+        if section == "Feuilles":
+            series_navigation.caption(
+                "L’analyse regroupe les variables, les groupes et le prétraitement. Chaque feuille "
+                "en présente une vue, par exemple une série temporelle ou une ACP, et conserve "
+                "ses réglages."
+            )
+            with sheet_navigation:
+                work_sheet = render_sheet_picker(
+                    workspace, key=_column_widget_key("sheets", str(workspace))
+                )
+        else:
+            work_sheet = get_active_sheet(workspace)
         presentation_id = work_sheet.presentation_identity(variable_key)
         bind_plot_view(workspace, presentation_id)
         sheet_layouts = {
@@ -1601,21 +1624,6 @@ def _multivariate_workspace() -> None:
                 statistics_by_group=work_sheet.kind == "group_statistics",
             ),
         )
-        focused_view = not work_sheet.is_primary or st.session_state.get(
-            display.widget("analysis_kind"), display.settings.mode
-        ) in {"Séries temporelles", "Statistiques des variables"}
-        navigation = (
-            series_navigation.expander("Analyses du projet") if focused_view else series_navigation
-        )
-        with navigation:
-            render_analysis_picker(
-                root, source, sheet, full_frame, workbook_key, on_switch_source=restore_sheet
-            )
-        if focused_view:
-            details = [active.name, source.name]
-            if sheet is not None:
-                details.append(sheet)
-            source_info.caption(" · ".join(details))
         clocks = (
             time_columns(full_frame, saved_source.timestamp_column if saved_source else None)
             if active.columns is not None
@@ -1624,43 +1632,96 @@ def _multivariate_workspace() -> None:
         raw_frame = active.select_columns(full_frame, time_columns=clocks)
         if clocks:
             raw_frame = raw_frame.loc[:, list(dict.fromkeys([*clocks, *raw_frame.columns]))]
-        modes = [
-            "ACP",
-            "Séries temporelles",
-            "Statistiques des variables",
-            "Corrélations",
-            "Nuage de points X/Y",
-            "Diagramme de quartiles",
-            "Synthèse",
-            "Diagnostics ACP",
-            "Modélisation prédictive",
-            "Surveillance",
-        ]
-        if work_sheet.is_primary:
-            mode_selector = series_navigation if focused_view else navigation
-            analysis = mode_selector.radio(
-                "Type d’analyse",
-                modes,
-                index=None
-                if st.session_state.get(display.widget("analysis_kind")) in modes
-                else _index(modes, display.settings.mode),
-                horizontal=True,
-                key=display.widget("analysis_kind"),
-            )
-            display.save(mode=analysis)
-        else:
-            analysis = initial_mode
-        data_settings = (
-            st.expander("Données, filtres et prétraitement") if focused_view else st.container()
-        )
         groups = load_observation_groups(workspace, source_key)
+        pending_stage_key = f"prepared_next_{source_key}"
+        stage_identity = work_sheet.presentation_identity(source_key)
+        project_context = f"Projet « {root.name} »  ›  Analyse « {active.name} »"
+        source_label = source.name if sheet is None else f"{source.name} · onglet {sheet}"
+        if section == "Prétraitement":
+            from observation_view import preparation_observations
+
+            source_info.caption(f"{project_context}  ›  Prétraitement · Source {source_label}")
+            with series_content:
+                heading, action = st.columns([3, 1], vertical_alignment="center")
+                heading.subheader("Prétraitement")
+                action.button(
+                    "Revenir à la feuille",
+                    key=f"return_to_sheets_{stage_identity}",
+                    on_click=lambda: st.session_state.update({section_key: "Feuilles"}),
+                    width="stretch",
+                    help=f"Ouvrir la feuille « {work_sheet.name} ».",
+                )
+                st.caption(
+                    "Les opérations de cette analyse s’appliquent dans l’ordre enregistré. "
+                    "Chaque feuille choisit jusqu’à quelle étape les utiliser."
+                )
+                if st.session_state.pop(pending_stage_key, False):
+                    display.save(stage=PREPARED, stage_notice=None)
+                    # The sheet remounts its radio from this persisted preference on return.
+                    st.session_state.pop(f"exploration_stage_{stage_identity}", None)
+                    st.success(
+                        f"Opération ajoutée. La feuille « {work_sheet.name} » "
+                        "utilisera les données préparées à votre retour."
+                    )
+                try:
+                    full_preparation = prepared_prefix(
+                        full_frame, source_key, groups.steps, full=True
+                    )
+                except (PlantEnergyModelerError, ValueError, KeyError) as exc:
+                    st.warning(
+                        f"Impossible de calculer la préparation complète ({exc}). "
+                        "L’aperçu utilise les données brutes. Vérifiez les opérations enregistrées."
+                    )
+                    full_preparation = prepared_prefix(full_frame, source_key, [], full=False)
+                editor_preparation = (
+                    visible_preparation(full_preparation, full_frame.columns, raw_frame.columns)
+                    if active.columns is not None
+                    else full_preparation
+                )
+                step_view = preparation_observations(
+                    workspace, source_key, groups, editor_preparation.rows
+                )
+                render_preprocessing(workspace, full_frame, editor_preparation, step_view)
+            return
+
+        analysis = initial_mode
+        if work_sheet.is_primary:
+            modes = [
+                "ACP",
+                "Séries temporelles",
+                "Statistiques des variables",
+                "Corrélations",
+                "Nuage de points X/Y",
+                "Diagramme de quartiles",
+                "Synthèse",
+                "Diagnostics ACP",
+                "Modélisation prédictive",
+                "Surveillance",
+            ]
+            with sheet_navigation.expander("Configurer la feuille principale"):
+                analysis = st.radio(
+                    "Vue de la feuille principale",
+                    modes,
+                    index=None
+                    if st.session_state.get(display.widget("analysis_kind")) in modes
+                    else _index(modes, display.settings.mode),
+                    horizontal=True,
+                    key=display.widget("analysis_kind"),
+                    help="Ce réglage concerne uniquement la feuille principale de cette analyse.",
+                )
+            display.save(mode=analysis)
+        sheet_type = analysis if work_sheet.is_primary else SHEET_LABELS[work_sheet.kind]
+        source_info.caption(
+            f"{project_context}  ›  Feuille « {work_sheet.name} » · {sheet_type}  \n"
+            f"Source {source_label}"
+        )
         options = stage_options(groups.steps)
         with stage_panel:
             stage, step_count = select_stage(
                 options,
                 display,
-                work_sheet.presentation_identity(source_key),
-                added_step=st.session_state.pop(f"prepared_next_{source_key}", False),
+                stage_identity,
+                added_step=st.session_state.pop(pending_stage_key, False),
             )
         selected_steps = groups.steps[:step_count]
         active_steps = [s for s in selected_steps if not isinstance(s, TrimRule) or s.active]
@@ -1682,43 +1743,18 @@ def _multivariate_workspace() -> None:
             else selected_preparation
         )
         frame, included = active_preparation.frame, active_preparation.rows
-        with data_settings:
-            preview = st.expander("Aperçu de la feuille")
-            view = observation_controls(source_key, frame, groups, included, root=workspace)
-            preview.dataframe(frame.iloc[view.visible[:20]], width="stretch", hide_index=True)
         with stage_panel:
+            view = observation_controls(source_key, frame, groups, included, root=workspace)
             explain_stage(stage, options, step_count, selected_preparation, len(view.visible))
             if analysis in {"ACP", "Diagnostics ACP"}:
                 st.caption(
                     "L’ACP retient les observations complètes et finies pour ses variables. "
-                    "Masquer une cellule peut donc réduire le nombre de scores sans retirer sa "
-                    "ligne. Les filtres communs limitent les points affichés."
+                    "Masquer une cellule peut réduire le nombre de scores sans retirer sa ligne."
                 )
-        with data_settings:
-            if stage in {INTERMEDIATE, LAST_TRIM}:
-                st.caption(
-                    "L’ajout d’une opération se fait à la fin de la préparation complète. "
-                    "Les ajouts ouvrent ensuite les données préparées de cette feuille."
-                )
-            try:
-                full_preparation = (
-                    selected_preparation
-                    if step_count == len(groups.steps)
-                    else prepared_prefix(full_frame, source_key, groups.steps, full=True)
-                )
-            except (PlantEnergyModelerError, ValueError, KeyError) as exc:
-                st.warning(
-                    f"Impossible de calculer la préparation complète ({exc}). "
-                    "La feuille utilise toujours l’étape choisie. "
-                    "Vérifiez les opérations suivantes dans les étapes de prétraitement."
-                )
-                full_preparation = selected_preparation
-            editor_preparation = (
-                visible_preparation(full_preparation, full_frame.columns, raw_frame.columns)
-                if active.columns is not None
-                else full_preparation
-            )
-            render_preprocessing(workspace, full_frame, editor_preparation, view)
+        if analysis != "Tableau des données":
+            preview = st.expander("Aperçu de la feuille", on_change="rerun")
+            if preview.open:
+                preview.dataframe(frame.iloc[view.visible[:20]], width="stretch", hide_index=True)
     except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
         st.error(str(exc))
         return

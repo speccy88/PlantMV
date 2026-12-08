@@ -25,10 +25,12 @@ from plant_energy_modeler.preprocessing import (
     FixedLimits,
     PreparedObservations,
     PreprocessingStep,
+    RollingSmooth,
     SelectionTrim,
     prepare_exploration,
 )
 from plant_energy_modeler.workbench import update_observation_groups
+from smoothing_view import smoothing_controls
 
 
 def _clock_input(frame: pd.DataFrame, *, key: str | None = None) -> str:
@@ -129,18 +131,22 @@ def _selected_trims(
     ]
 
 
-def _step_form(prepared: PreparedObservations, view: ObservationView) -> list[PreprocessingStep]:
-    operations = [
-        "Rognage de la sélection",
-        "Rognage par groupe",
-        "Bornes fixes",
-        "Lissage EWMA",
-        "Variable calculée",
-        "Remplacement de valeurs manquantes",
-        "Décalage temporel",
-    ]
-    operation = st.selectbox("Opération", operations, key=f"prep_kind_{view.key}")
-    if operation in operations[:2]:
+def _step_form(
+    prepared: PreparedObservations, view: ObservationView, section: str
+) -> list[PreprocessingStep]:
+    if section == "Lissage":
+        smoothing = smoothing_controls(prepared, f"smoothing_{view.key}")
+        return [smoothing] if smoothing is not None else []
+    if section == "Rognage":
+        operations = ["Rognage de la sélection", "Rognage par groupe", "Bornes fixes"]
+    else:
+        operations = [
+            "Variable calculée",
+            "Remplacement de valeurs manquantes",
+            "Décalage temporel",
+        ]
+    operation = st.selectbox("Opération", operations, key=f"prep_kind_{view.key}_{section}")
+    if operation in {"Rognage de la sélection", "Rognage par groupe"}:
         return _selected_trims(prepared, view, use_groups=operation == "Rognage par groupe")
     frame = prepared.frame
     numeric = frame.select_dtypes(include="number").columns.tolist()
@@ -200,22 +206,6 @@ def _transform_form(
             if st.form_submit_button("Ajouter le décalage"):
                 return TimeShift(
                     variable=variable, time_column=clock, name=name.strip(), minutes=minutes
-                )
-        else:
-            clock = _clock_input(frame)
-            left, right = st.columns(2)
-            window = left.number_input("Fenêtre glissante (observations)", min_value=1, value=120)
-            weight = right.number_input(
-                "Poids de la dernière valeur",
-                min_value=0.0001,
-                max_value=1.0,
-                value=0.01,
-                step=0.01,
-                format="%.4f",
-            )
-            if st.form_submit_button("Ajouter le lissage"):
-                return ExponentialSmooth(
-                    variable=variable, time_column=clock, window=window, alpha=weight
                 )
     return None
 
@@ -279,68 +269,84 @@ def _manage_trims(
 def render_preprocessing(
     root: Path, frame: pd.DataFrame, prepared: PreparedObservations, view: ObservationView
 ) -> None:
-    with st.expander("Étapes de prétraitement"):
-        if not prepared.audit.empty:
-            st.dataframe(
-                prepared.audit,
-                column_order=[
-                    "Étape",
-                    "Opération",
-                    "Actif",
-                    "Observations retirées",
-                    "Valeurs masquées",
-                    "Groupe source",
-                    "Paramètres et motif",
-                    "Lignes avant",
-                    "Lignes après",
-                ],
-                column_config={"Identifiant du rognage": None},
-                hide_index=True,
-                width="stretch",
-            )
-        try:
-            change = _manage_trims(view.groups, f"prep_manage_{view.key}")
-            if view.groups.steps and st.button(
-                "Retirer la dernière étape", key=f"prep_undo_{view.key}"
-            ):
-
-                def undo(current: ObservationGroups) -> ObservationGroups:
-                    if not current.steps or current.steps[-1] != view.groups.steps[-1]:
-                        raise ValueError("La dernière étape a changé. Vérifiez la nouvelle liste.")
-                    return current.model_copy(update={"steps": current.steps[:-1]})
-
-                change = undo
-
-            additions = _step_form(prepared, view)
-            if additions:
-
-                def append(current: ObservationGroups) -> ObservationGroups:
-                    membership = {g.name: set(g.rows) for g in current.groups}
-                    for step in additions:
-                        if isinstance(step, SelectionTrim) and step.source_group is not None:
-                            if membership.get(step.source_group) != set(step.rows):
-                                raise ValueError(
-                                    "Les lignes du groupe ont changé. Vérifiez les effectifs "
-                                    "puis ajoutez le rognage de nouveau."
-                                )
-                    return current.model_copy(update={"steps": [*current.steps, *additions]})
-
-                change = append
-
-            if change is not None:
-
-                def validate(current: ObservationGroups) -> ObservationGroups:
-                    proposed = change(current)
-                    prepare_exploration(frame, proposed.steps)
-                    return proposed
-
-                update_observation_groups(root, view.key, validate)
-                if additions:
-                    st.session_state[f"prepared_next_{view.key}"] = True
-                st.rerun()
+    section = st.radio(
+        "Rubrique de prétraitement",
+        ["Rognage", "Lissage", "Autres transformations"],
+        horizontal=True,
+        key=f"prep_section_{view.key}",
+    )
+    try:
+        additions = _step_form(prepared, view, section)
+        change = (
+            _manage_trims(view.groups, f"prep_manage_{view.key}") if section == "Rognage" else None
+        )
+        if section == "Autres transformations":
             _lag_diagnostic(prepared.frame, prepared.rows, view.key)
-        except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
-            st.error(str(exc))
+
+        if view.groups.steps:
+            with st.expander("Historique des étapes"):
+                st.dataframe(
+                    prepared.audit,
+                    column_order=[
+                        "Étape",
+                        "Opération",
+                        "Actif",
+                        "Observations retirées",
+                        "Valeurs masquées",
+                        "Groupe source",
+                        "Paramètres et motif",
+                        "Lignes avant",
+                        "Lignes après",
+                    ],
+                    column_config={"Identifiant du rognage": None},
+                    hide_index=True,
+                    width="stretch",
+                )
+                if st.button("Retirer la dernière étape", key=f"prep_undo_{view.key}"):
+
+                    def undo(current: ObservationGroups) -> ObservationGroups:
+                        if not current.steps or current.steps[-1] != view.groups.steps[-1]:
+                            raise ValueError(
+                                "La dernière étape a changé. Vérifiez la nouvelle liste."
+                            )
+                        return current.model_copy(update={"steps": current.steps[:-1]})
+
+                    change = undo
+        if additions:
+
+            def append(current: ObservationGroups) -> ObservationGroups:
+                if (
+                    any(isinstance(step, ExponentialSmooth | RollingSmooth) for step in additions)
+                    and current.steps != view.groups.steps
+                ):
+                    raise ValueError(
+                        "La préparation a changé. Vérifiez l’aperçu actualisé avant "
+                        "d’enregistrer le lissage."
+                    )
+                membership = {g.name: set(g.rows) for g in current.groups}
+                for step in additions:
+                    if isinstance(step, SelectionTrim) and step.source_group is not None:
+                        if membership.get(step.source_group) != set(step.rows):
+                            raise ValueError(
+                                "Les lignes du groupe ont changé. Vérifiez les effectifs "
+                                "puis ajoutez le rognage de nouveau."
+                            )
+                return current.model_copy(update={"steps": [*current.steps, *additions]})
+
+            change = append
+        if change is not None:
+
+            def validate(current: ObservationGroups) -> ObservationGroups:
+                proposed = change(current)
+                prepare_exploration(frame, proposed.steps)
+                return proposed
+
+            update_observation_groups(root, view.key, validate)
+            if additions:
+                st.session_state[f"prepared_next_{view.key}"] = True
+            st.rerun()
+    except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
+        st.error(str(exc))
 
 
 def _lag_diagnostic(frame: pd.DataFrame, rows: pd.Index, key: str) -> None:

@@ -108,7 +108,7 @@ def test_search_and_batch_selection_in_analysis_and_time_series(
     active = get_active_analysis(tmp_path)
     assert active and active.columns == ["Time", *tags]
 
-    widget(app.radio, "Type d’analyse").set_value("Séries temporelles").run()
+    widget(app.radio, "Vue de la feuille principale").set_value("Séries temporelles").run()
     panel = section("Variables et horodatage")
     visible = widget(panel.multiselect, "Variables à tracer").key
     search = widget(panel.text_input, "Rechercher par nom").key

@@ -22,6 +22,7 @@ from plant_energy_modeler.preprocessing import (
     FixedLimits,
     PreparedObservations,
     PreprocessingStep,
+    RollingSmooth,
     SelectionTrim,
     TrimRule,
     prepare_exploration,
@@ -61,6 +62,8 @@ def _describe(step: PreprocessingStep) -> str:
     if isinstance(step, FillMissing):
         method = "Interpolation linéaire" if step.method == "linear" else "Dernière valeur"
         return f"{method} · {step.variable} (maximum {step.max_gap_minutes:g} min)"
+    if isinstance(step, RollingSmooth):
+        return f"{step.label} · {step.variable} ({step.window} observations)"
     assert isinstance(step, ExponentialSmooth)
     return f"Lissage EWMA · {step.variable} ({step.window} observations)"
 
@@ -100,13 +103,12 @@ def select_stage(
         st.session_state.pop(stage_key, None)
         st.session_state.pop(step_key, None)
         st.session_state[owner] = str(display.file)
-    chosen = st.session_state.get(stage_key, display.settings.stage)
+    chosen = st.session_state.get(stage_key) or display.settings.stage
     by_anchor = {option.anchor: pos for pos, option in enumerate(options, start=1)}
     anchor = display.settings.intermediate_anchor
     deleted = bool(anchor and anchor not in by_anchor)
     if added_step:
         chosen = PREPARED
-        st.session_state[stage_key] = chosen
     elif chosen == INTERMEDIATE and deleted:
         missing = display.settings.intermediate_label or "Étape intermédiaire"
         display.save(
@@ -117,7 +119,6 @@ def select_stage(
             "Cette feuille affiche les données brutes. Vous pouvez choisir une autre étape.",
         )
         chosen = RAW
-        st.session_state[stage_key] = chosen
     stages = [RAW, PREPARED]
     if options:
         stages.append(INTERMEDIATE)
@@ -130,13 +131,14 @@ def select_stage(
                 "Cette feuille affiche les données brutes."
             )
         chosen = RAW
-        st.session_state[stage_key] = chosen
 
+    if stage_key in st.session_state and st.session_state[stage_key] != chosen:
+        st.session_state.pop(stage_key)
     stage = st.radio(
         "Données à afficher",
         stages,
         horizontal=True,
-        index=None if stage_key in st.session_state else stages.index(chosen),
+        index=stages.index(chosen),
         key=stage_key,
         help=(
             "Ce choix détermine les données utilisées pour afficher la feuille et effectuer "
@@ -252,7 +254,7 @@ def explain_stage(
         label = "Données préparées" if stage == PREPARED else "Données brutes"
     st.caption(
         f"{label} · {source_rows:,} lignes source · "
-        f"{len(prepared.rows):,} après prétraitement · {visible_rows:,} après filtres communs."
+        f"{len(prepared.rows):,} après prétraitement · {visible_rows:,} après filtres d’affichage."
     )
     if options:
         applied = sum(item.active for item in options[:count])

@@ -683,15 +683,15 @@ def test_named_analyses_keep_independent_settings_after_reopening(
         assert not app.exception and not app.error
 
     add_analysis("Production", ["Débit", "Vapeur"])
-    prep = next(w for w in app.expander if w.label == "Étapes de prétraitement")
-    next(w for w in prep.selectbox if w.label == "Opération").set_value("Bornes fixes").run()
-    prep = next(w for w in app.expander if w.label == "Étapes de prétraitement")
-    next(w for w in prep.selectbox if w.label == "Variable").set_value("Débit")
-    next(w for w in prep.number_input if w.label == "Limite inférieure").set_value(14.0)
-    next(w for w in prep.text_input if w.label == "Motif du rognage").set_value("Débit en marche")
-    next(w for w in prep.button if w.label == "Ajouter les bornes fixes").click().run()
+    next(w for w in app.radio if w.label == "Espace de l’analyse").set_value("Prétraitement").run()
+    next(w for w in app.selectbox if w.label == "Opération").set_value("Bornes fixes").run()
+    next(w for w in app.selectbox if w.label == "Variable").set_value("Débit")
+    next(w for w in app.number_input if w.label == "Limite inférieure").set_value(14.0)
+    next(w for w in app.text_input if w.label == "Motif du rognage").set_value("Débit en marche")
+    next(w for w in app.button if w.label == "Ajouter les bornes fixes").click().run()
+    next(w for w in app.button if w.label == "Revenir à la feuille").click().run()
     assert next(w for w in app.radio if w.label == "Données à afficher").value == "Préparées"
-    mode = next(w for w in app.radio if w.label == "Type d’analyse")
+    mode = next(w for w in app.radio if w.label == "Vue de la feuille principale")
     mode.set_value("Séries temporelles").run()
     measure = next(w for w in app.multiselect if w.label == "Variables à tracer")
     measure.set_value(["Vapeur"]).run()
@@ -716,11 +716,10 @@ def test_named_analyses_keep_independent_settings_after_reopening(
     next(w for w in app.button if w.label == "Enregistrer le groupe").click().run()
 
     add_analysis("Fumées", ["SO2", "Oxygène"])
-    assert next(w for w in app.radio if w.label == "Type d’analyse").value == "ACP"
+    assert next(w for w in app.radio if w.label == "Vue de la feuille principale").value == "ACP"
     variables = next(w for w in app.multiselect if w.label == "Variables de l’ACP")
     assert set(variables.options) == {"SO2", "Oxygène"}
     assert next(w for w in app.radio if w.label == "Données à afficher").value == "Brutes"
-    assert not any(w.label == "Retirer la dernière étape" for w in app.button)
     assert (
         next(w for w in app.multiselect if w.label == "Variables à filtrer par valeur").value == []
     )
@@ -729,6 +728,8 @@ def test_named_analyses_keep_independent_settings_after_reopening(
         not in next(w for w in app.multiselect if w.label == "Groupes masqués").options
     )
     assert len(list((catalog / "Chaudière" / "source").glob("*.xlsx"))) == 1
+    next(w for w in app.radio if w.label == "Espace de l’analyse").set_value("Prétraitement").run()
+    assert all(w.label != "Rognage à modifier" for w in app.selectbox)
 
     reopened = AppTest.from_file(str(_app()), default_timeout=40).run()
     reopened.button(key="open_project_button").click().run()
@@ -739,10 +740,10 @@ def test_named_analyses_keep_independent_settings_after_reopening(
     next(w for w in reopened.button if "**Production**" in w.label).click().run()
     assert not reopened.exception and not reopened.error
     assert (
-        next(w for w in reopened.radio if w.label == "Type d’analyse").value == "Séries temporelles"
+        next(w for w in reopened.radio if w.label == "Vue de la feuille principale").value
+        == "Séries temporelles"
     )
     assert next(w for w in reopened.radio if w.label == "Données à afficher").value == "Préparées"
-    assert any(w.label == "Retirer la dernière étape" for w in reopened.button)
     lines = next(w for w in reopened.multiselect if w.label == "Variables à tracer")
     assert lines.value == ["Vapeur"]
     assert set(lines.options) == {"Débit", "Vapeur"}
@@ -765,3 +766,8 @@ def test_named_analyses_keep_independent_settings_after_reopening(
     traces = json.loads(reopened.get("plotly_chart")[0].proto.spec)["data"]
     group = next(trace for trace in traces if trace["name"] == "Débit stable")
     assert pd.to_datetime(group["x"]).tolist() == [datetime(2025, 4, 1, 2)]
+    next(w for w in reopened.radio if w.label == "Espace de l’analyse").set_value(
+        "Prétraitement"
+    ).run()
+    rules = next(w for w in reopened.selectbox if w.label == "Rognage à modifier")
+    assert len(rules.options) == 1 and "Débit en marche" in rules.options[0]

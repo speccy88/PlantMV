@@ -63,12 +63,18 @@ and click **Ouvrir le projet**.
 
 A project can contain several named process analyses. They all use the project’s active data source. For example,
 one analysis can track steam production and another can examine SO₂ emissions from the same boiler
-workbook. In **Analyse multivariée**, use **Nouvelle analyse** to choose all variables or a subset.
-Select an analysis card in **Analyses** to return to its variables, groups and filters. The current card is marked **Active**.
+workbook. In **Analyse multivariée**, open **Analyses du projet → Nouvelle analyse** to choose all variables or a subset.
+Select an analysis card in **Analyses du projet** to return to its variables, groups and filters. The current card is marked **Active**.
 
-Within an analysis, choose **Nouvelle feuille** to save a time chart, a scatter plot, a box plot,
-a correlation matrix, a statistics table or a PCA view. Use **Feuille active** to reopen its settings. The sheets share
-observation groups, so a group selected on a time chart can also be compared in a box plot or PCA scores.
+Within the analysis, choose **Feuilles** under **Espace de l’analyse**. Choose **Nouvelle feuille** to save a time chart,
+scatter plot, box plot, correlation matrix, statistics table or PCA view. Reopen it under **Feuille active**.
+The sheets share their analysis groups and display filters. Each sheet keeps its view, scales and selected preparation stage.
+For example, a group selected in a time chart can also be compared in a box plot or PCA scores.
+
+Choose **Prétraitement** under **Espace de l’analyse** to remove observations or mask cells (**Rognage**),
+smooth a measurement (**Lissage**) or apply **Autres transformations**. Preview an EWMA, moving mean or
+moving median against its input before saving it. Use **Revenir à la feuille** to see the prepared data.
+In a sheet, **Filtres d’affichage de l’analyse** controls which observations are visible across the analysis.
 
 In a **Corrélations** sheet, choose **Toutes les variables du projet** to compare every numeric
 measurement in the active source worksheet, even if the analysis uses only a few variables.

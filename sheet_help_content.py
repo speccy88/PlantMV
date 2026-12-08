@@ -84,8 +84,8 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
     ),
     "summary": SheetHelp(
         "Comment le prétraitement modifie-t-il les relations entre les variables ?",
-        "Choisissez une étape de préparation pour comparer ses corrélations à celles des "
-        "données brutes. Vous pouvez consigner les changements dans les commentaires.",
+        "Comparez les corrélations d’une étape à celles des données brutes, calculées "
+        "avant les filtres d’affichage. Vous pouvez commenter les changements observés.",
         "Deux matrices de corrélation comparant les mesures avant et après préparation.",
     ),
     "diagnostics": SheetHelp(

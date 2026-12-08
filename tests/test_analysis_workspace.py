@@ -83,14 +83,15 @@ def test_named_analyses_share_source_with_distinct_measures_and_saved_views(
     field(app.radio, "Données à afficher").set_value("Préparées").run()
     assert field(app.multiselect, "Variables de l’ACP").options == ["Vapeur", "Air", "Rapport"]
     field(app.multiselect, "Variables de l’ACP").set_value(["Vapeur", "Rapport"]).run()
-    field(app.radio, "Type d’analyse").set_value("Séries temporelles").run()
+    field(app.radio, "Vue de la feuille principale").set_value("Séries temporelles").run()
     assert field(app.selectbox, "Colonne d’horodatage").value == "Heure"
     assert field(app.multiselect, "Variables à tracer").options == ["Vapeur", "Air", "Rapport"]
     assert field(app.radio, "Présentation").value == "Grille des variables"
     assert field(app.multiselect, "Variables à tracer").value == ["Vapeur", "Air", "Rapport"]
     field(app.multiselect, "Variables à tracer").set_value(["Air", "Rapport"]).run()
     field(app.selectbox, "Tri de la grille").set_value("Ordre alphabétique").run()
-    field(app.selectbox, "Graphique affiché").set_value(("detail", "Rapport")).run()
+    field(app.radio, "Présentation").set_value("Vue détaillée").run()
+    field(app.selectbox, "Variable affichée").set_value("Rapport").run()
     assert field(app.radio, "Présentation").value == "Vue détaillée"
     field(app.number_input, "Nombre de classes").set_value(24).run()
 
@@ -102,19 +103,19 @@ def test_named_analyses_share_source_with_distinct_measures_and_saved_views(
     switch(app, second)
     assert get_project_source(tmp_path) == source
     assert field(app.selectbox, "Feuille XLSX").value == "Pression"
-    assert field(app.radio, "Type d’analyse").value == "ACP"
+    assert field(app.radio, "Vue de la feuille principale").value == "ACP"
     assert field(app.multiselect, "Variables de l’ACP").options == ["Niveau", "Aux"]
     assert "Régime A" not in field(app.multiselect, "Groupes masqués").options
     assert "monitor_pending_pca" not in app.session_state
     switch(app, first)
-    assert field(app.radio, "Type d’analyse").value == "Séries temporelles"
+    assert field(app.radio, "Vue de la feuille principale").value == "Séries temporelles"
     assert field(app.radio, "Données à afficher").value == "Préparées"
     assert field(app.multiselect, "Variables à tracer").value == ["Air", "Rapport"]
     assert app.session_state["monitor_pending_pca"] == "transfer-a"
     reopened = launch()
     assert not reopened.exception and not reopened.error
     assert field(reopened.selectbox, "Feuille XLSX").value == "Data"
-    assert field(reopened.radio, "Type d’analyse").value == "Séries temporelles"
+    assert field(reopened.radio, "Vue de la feuille principale").value == "Séries temporelles"
     assert field(reopened.multiselect, "Variables à tracer").value == ["Air", "Rapport"]
     assert field(reopened.radio, "Présentation").value == "Vue détaillée"
     assert field(reopened.selectbox, "Variable affichée").value == "Rapport"
@@ -222,7 +223,8 @@ def test_primary_time_calendar_histogram_and_detail_persist_without_catalog_migr
     find(app.datetime_input, "Début").set_value(new_start).run()
     find(app.number_input, "Nombre de classes").set_value(15).run()
     find(app.multiselect, "Variables à tracer").set_value(["Température", "Pression"]).run()
-    find(app.selectbox, "Graphique affiché").set_value(("detail", "Pression")).run()
+    find(app.radio, "Présentation").set_value("Vue détaillée").run()
+    find(app.selectbox, "Variable affichée").set_value("Pression").run()
     reopened = open_project()
     assert not reopened.exception and not reopened.error
     assert reopened.radio(key="analysis_kind").value == "Séries temporelles"

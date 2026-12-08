@@ -35,9 +35,9 @@ Le lien **Exercices de formation**, dans la barre latérale, ouvre le tutoriel d
 Le projet conserve la copie des sources importées. Le fichier actif est commun à toutes les analyses du projet. Si vous changez de source, chaque analyse utilise le nouveau fichier. En revenant à une source déjà configurée, vous retrouvez la feuille et les variables retenues pour cette analyse. Chaque analyse conserve ses groupes, ses filtres et ses étapes de prétraitement. Les **Séries temporelles**, l’**ACP** et les autres vues permettent d’étudier les observations de l’analyse active.
 
 1. Ouvrez **Analyse multivariée**, importez votre fichier et enregistrez la copie locale. Pour un classeur, choisissez la feuille de mesures. Pour une base SQLite, importez l’extraction qui contient les signaux à étudier.
-2. Ouvrez **Nouvelle analyse** et saisissez le **Nom de l’analyse**. Sélectionnez **Toutes les variables** pour utiliser toute la feuille Excel. Pour un sous-ensemble, sélectionnez **Choisir les variables**, saisissez un nom ou un préfixe dans **Rechercher par nom**, puis choisissez les mesures dans **Variables à inclure** ou cliquez sur **Ajouter les correspondances**. Vérifiez la liste de droite avant de cliquer sur **Créer l’analyse**. Un horodatage reconnu, comme `Time`, reste disponible pour les séries temporelles.
+2. Sous **Analyses du projet**, ouvrez **Nouvelle analyse** et saisissez le **Nom de l’analyse**. Sélectionnez **Toutes les variables** pour utiliser toute la feuille Excel. Pour un sous-ensemble, sélectionnez **Choisir les variables**, saisissez un nom ou un préfixe dans **Rechercher par nom**, puis choisissez les mesures dans **Variables à inclure** ou cliquez sur **Ajouter les correspondances**. Vérifiez la liste de droite avant de cliquer sur **Créer l’analyse**. Un horodatage reconnu, comme `Time`, reste disponible pour les séries temporelles.
 3. Pour étudier un autre aspect du procédé, créez une deuxième analyse sur la même source. Par exemple, dans la feuille `Data` du classeur BLRB, une analyse de production peut retenir les mesures `FIC_vapeur` et `FIC_LiqueurNoire`. Une analyse des fumées peut retenir `AI_SO2Chem` et `AIC_oxygene`. Les deux utilisent `Time` comme axe temporel.
-4. Dans **Analyses**, cliquez sur la carte d’une analyse pour reprendre ses réglages. Chaque carte indique le nom, **Basée sur le temps** ou **Basée sur les observations**, et le nombre de variables hors horodatages. La carte sélectionnée porte la mention **Active**. Au-delà de six analyses, utilisez **Rechercher une analyse** ou **Page des analyses**. Pour modifier une analyse nommée, ouvrez **Variables de l’analyse** et confirmez avec **Enregistrer les variables**. Dans une série temporelle, **Variables à tracer** sert ensuite à choisir les courbes du graphique courant.
+4. Dans **Analyses du projet**, cliquez sur la carte d’une analyse pour reprendre ses réglages. Chaque carte indique le nom, **Basée sur le temps** ou **Basée sur les observations**, et le nombre de variables hors horodatages. La carte sélectionnée porte la mention **Active**. Au-delà de six analyses, utilisez **Rechercher une analyse** ou **Page des analyses**. Pour modifier une analyse nommée, ouvrez **Variables de l’analyse** et confirmez avec **Enregistrer les variables**. Dans une série temporelle, **Variables à tracer** sert ensuite à choisir les courbes du graphique courant.
 
 La carte **Analyse principale** donne accès au travail réalisé avant la création des analyses nommées.
 
@@ -47,13 +47,17 @@ Un groupe créé sur le plateau de SO₂ dans l’analyse des fumées peut servi
 
 La feuille Excel, par exemple `Data`, fournit les observations du projet. Les feuilles de travail PlantMV organisent les graphiques et tableaux d’une analyse. Vous pouvez créer deux feuilles du même type pour suivre des variables différentes. Elles utilisent la même source et les mêmes groupes, filtres et étapes de préparation de l’analyse.
 
-1. Cliquez sur la carte de l’analyse. **Feuille active** indique la feuille de travail ouverte. La **Feuille principale** donne accès à la présentation initiale.
+1. Dans **Analyses du projet**, cliquez sur la carte de l’analyse voulue. Sous **Espace de l’analyse**, choisissez **Feuilles**. **Feuille active** permet d’ouvrir un graphique ou un tableau déjà nommé dans cette analyse. Pour reprendre la présentation de la **Feuille principale**, utilisez **Configurer la feuille principale → Vue de la feuille principale**.
 2. Cliquez sur **Nouvelle feuille** et ouvrez **Type de feuille**. Survolez un type ou parcourez la liste avec les flèches du clavier pour voir son illustration, la question à laquelle il répond et les informations disponibles. Sur écran tactile, touchez un type pour lire son aperçu sous le sélecteur. Les illustrations utilisent des données fictives.
 3. Choisissez le type selon votre objectif. Pour examiner chaque débit sur sa propre échelle dans des panneaux séparés, choisissez **Grille des variables**. Pour vérifier si leurs pics coïncident sur un même graphique, choisissez **Superposition de variables**. Entrez un nom unique dans l’analyse, par exemple « Tendances des débits », puis cliquez sur **Créer la feuille** pour l’ouvrir. **Annuler** ferme le formulaire.
 4. Pour comparer cette tendance à une ACP ou à un tableau statistique, créez une autre feuille dans la même analyse, en choisissant **ACP** ou **Statistiques par groupe**. Un groupe créé sur les séries temporelles est disponible dans les scores et dans le tableau.
 5. Ouvrez **Feuille active** et choisissez le nom d’une feuille pour y revenir. Chaque feuille conserve ses réglages de présentation. À la réouverture du projet, l’analyse retrouve sa dernière feuille active.
 
-Dans les séries temporelles, **Graphique affiché** permet de passer de la grille à la courbe d’une variable ou à la superposition à l’intérieur de la feuille ouverte.
+Pour modifier les mesures avant le calcul, passez de **Feuilles** à **Prétraitement** sous **Espace de l’analyse**. Sous **Rubrique de prétraitement**, choisissez **Rognage**, **Lissage** ou **Autres transformations**. **Revenir à la feuille** ramène au graphique ou au tableau ouvert dans cette analyse. Pour comparer deux vues de la même source avec les mêmes groupes et les mêmes opérations, créez deux feuilles dans cette analyse. Pour conserver des règles de préparation propres à un autre essai, créez une **Nouvelle analyse**.
+
+![Accès au prétraitement de l’analyse, choix de la rubrique et retour à la même feuille.](images/pretraitement-navigation.png)
+
+Dans les séries temporelles, utilisez **Présentation** pour passer de la grille au détail ou à la superposition dans la feuille ouverte. Dans le détail, **Variable affichée** choisit la mesure à examiner.
 
 ## Modélisation énergétique et export
 
@@ -101,7 +105,7 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 ## Analyse en composantes principales
 
 1. Ouvrez **Analyse multivariée** et choisissez l’analyse à étudier. Pour une nouvelle source Excel, importez le classeur et sélectionnez la feuille. **Importer un classeur du dossier data/** donne accès aux classeurs déjà placés dans ce dossier.
-2. Choisissez **ACP** pour projeter les mesures de l’analyse active. PlantMV présélectionne la feuille `Data` lorsqu’elle existe.
+2. Sous **Espace de l’analyse → Feuilles**, ouvrez une feuille **ACP** ou créez-la avec **Nouvelle feuille** pour projeter les mesures de l’analyse active. PlantMV présélectionne la feuille `Data` lorsqu’elle existe.
 3. Sélectionnez les colonnes numériques à projeter. Sous **Couleur des observations**, choisissez
    **Par groupe** pour retrouver les styles enregistrés ou **Par valeur de variable** pour
    comparer les mesures d’une colonne numérique. Dans ce cas, choisissez la **Variable de
@@ -130,7 +134,7 @@ Le lasso sélectionne les mêmes observations de la feuille source dans les grap
 
 ## Séries temporelles
 
-1. Dans **Analyse multivariée**, cliquez sur la carte de votre analyse, puis ouvrez **Séries temporelles**. Sous **Variables et horodatage**, choisissez la colonne de temps. Pour le classeur de la chaudière BLRB, utilisez `Time` dans la feuille `Data`.
+1. Dans **Analyse multivariée**, cliquez sur la carte de votre analyse. Sous **Feuilles**, ouvrez une feuille de série temporelle avec **Feuille active** ou créez une **Série temporelle détaillée** avec **Nouvelle feuille**. Sous **Variables et horodatage**, choisissez la colonne de temps. Pour le classeur de la chaudière BLRB, utilisez `Time` dans la feuille `Data`.
 2. Dans **Variables à tracer**, choisissez les mesures à examiner, ou utilisez **Toutes les variables**. Le catalogue indique l’unité documentée, le nombre de mesures et les dates du premier et du dernier relevé de chaque variable.
 3. Repérez l’intervalle voulu dans **Période affichée**. L’aperçu montre la variable sur toute la chronologie. Cliquez au début de l’intervalle et faites glisser la souris jusqu’à la fin pour le surligner. Déplacez ensuite la poignée verticale **Début** ou **Fin** pour affiner une borne. Au clavier, atteignez la poignée avec la touche de tabulation et déplacez-la avec les flèches. Pour entrer une date et une heure précises, ouvrez **Saisir les dates et heures**. L’aperçu et les calendriers règlent le même intervalle pour les trois présentations, l’histogramme et le tableau statistique. **Toute la période** rétablit les dates extrêmes du fichier.
 4. Sous **Tracé**, choisissez **Points** pour repérer les relevés individuels ou **Courbes** pour suivre leur évolution. Une cellule manquante interrompt la courbe de la variable concernée.
@@ -143,7 +147,7 @@ Quand la source précise un décalage horaire, PlantMV affiche les heures en UTC
 | **Vue détaillée** | Examinez une mesure en grand. **Variable affichée** permet de passer à une autre mesure. Utilisez **Bornes Y** pour rapprocher la vue d’un plateau ou d’une pointe. **Revenir à la grille** restitue la comparaison. |
 | **Superposer les variables** | Affichez les mesures sur le graphique **Variables multiples**. Cliquez sur une variable dans la légende pour masquer ou réafficher sa série. Par exemple, un axe commun convient aux puissances mesurée et calculée d’une turbine, toutes deux en MW. |
 
-Les **Bornes Y** règlent l’échelle du graphique. Laissez une borne vide pour la calculer automatiquement. Pour retenir uniquement les observations qui satisfont une condition de valeur, utilisez **Filtres communs aux graphiques**. Pour créer un groupe, tracez un rectangle ou un lasso sur les points du graphique principal et ouvrez **Sélection et groupes**. En superposition, les marqueurs des groupes gardent leur couleur, leur symbole et leur taille. Pour les observations sans groupe, **Couleur des points → Par variable** distingue chaque mesure et **Par groupe** utilise une couleur commune.
+Les **Bornes Y** règlent l’échelle du graphique. Laissez une borne vide pour la calculer automatiquement. Pour retenir uniquement les observations qui satisfont une condition de valeur, utilisez **Filtres d’affichage de l’analyse**. Pour créer un groupe, tracez un rectangle ou un lasso sur les points du graphique principal et ouvrez **Sélection et groupes**. Le bouton de visibilité d’un groupe dans l’inspecteur agit aussi sur les autres feuilles de cette analyse. En superposition, les marqueurs des groupes gardent leur couleur, leur symbole et leur taille. Pour les observations sans groupe, **Couleur des points → Par variable** distingue chaque mesure et **Par groupe** utilise une couleur commune.
 
 Pour comparer les groupes, ouvrez **Distribution et statistiques**. En **Vue détaillée**, l’histogramme décrit la variable affichée. Si la grille ou la superposition contient plusieurs mesures, choisissez la **Variable à décrire**. Sous **Distribution**, le **Nombre de classes** est réglable de 1 à 250, avec 10 classes au départ. Les groupes utilisent les mêmes limites de classe.
 
@@ -175,7 +179,7 @@ La matrice du classeur BLRB comprend **33 mesures** et **528 paires distinctes**
 
 ## Statistiques des variables
 
-Dans la **Feuille principale**, choisissez **Statistiques des variables** sous **Type d’analyse**. Vous pouvez aussi créer une feuille de type **Statistiques de toutes les variables** ou **Statistiques par groupe**. Le tableau utilise les observations visibles après application de l’étape de préparation et des filtres de l’analyse.
+Dans la **Feuille principale**, ouvrez **Configurer la feuille principale** et choisissez **Statistiques des variables** sous **Vue de la feuille principale**. Vous pouvez aussi créer une feuille de type **Statistiques de toutes les variables** ou **Statistiques par groupe**. Le tableau utilise les observations visibles après application de l’étape de préparation et des filtres de l’analyse.
 
 Une nouvelle feuille statistique décrit d’abord toute cette population. Avec des mesures datées, cochez **Limiter à une période**. Sous **Période des statistiques**, choisissez l’**Horodatage des statistiques** et délimitez l’intervalle avec les poignées de l’aperçu ou le calendrier. La **Feuille principale** reprend la période déjà choisie dans ses séries temporelles. Décochez **Limiter à une période** pour inclure toutes les dates qui satisfont les filtres de l’analyse.
 
@@ -194,7 +198,7 @@ Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par v
 | Variables, Variables d’analyse | Une feuille de type **Catalogue des variables** décrit les colonnes et les observations visibles. **Analyses → Variables de l’analyse** définit les colonnes retenues pour cette analyse. |
 | Variable, Variables multiples | Dans **Séries temporelles**, choisissez **Vue détaillée**, **Grille des variables** ou **Superposer les variables**. |
 | Corrélations | **Corrélations** affiche la matrice de Pearson et le nuage X/Y de la cellule choisie, avec une droite de régression facultative. |
-| Analyse de délai | Dans **Étapes de prétraitement**, activez **Analyser les corrélations par décalage temporel** pour tracer la corrélation selon le retard entre deux mesures. L’opération **Décalage temporel** permet ensuite de créer une variable décalée du délai choisi. |
+| Analyse de délai | Sous **Prétraitement → Autres transformations**, activez **Analyser les corrélations par décalage temporel** pour tracer la corrélation selon le retard entre deux mesures. L’opération **Décalage temporel** permet ensuite de créer une variable décalée du délai choisi. |
 | Diagramme de quartiles | **Diagramme de quartiles** compare les médianes, les quartiles, les moustaches et les valeurs atypiques par variable et par groupe. |
 | Distributions | Dans **Séries temporelles**, **Distribution** affiche l’histogramme et le **Nombre de classes** règle sa résolution. |
 | Résumé du modèle | Dans **Diagnostics ACP → Projections et validation**, examinez la variance expliquée et les résultats de validation par composante. Après un ajustement prédictif, **Modélisation prédictive** affiche la performance de l’apprentissage et de la validation. |
@@ -220,11 +224,13 @@ Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par v
    et libère le champ pour le groupe suivant. La même observation utilise le style du
    groupe dans les deux vues de l’analyse active lorsque la coloration est réglée **Par groupe**. L’ajout à un groupe réaffecte les observations
    qui étaient déjà membres d’un autre groupe.
-3. Dans **Filtres communs aux graphiques**, masquez les groupes, isolez la sélection ou
-   définissez des bornes sur une ou plusieurs variables. Les filtres portent sur l’affichage.
-   Le calcul de l’ACP utilise les lignes complètes des variables sélectionnées dans la feuille.
+3. Dans l’espace **Feuilles**, ouvrez **Filtres d’affichage de l’analyse**. Utilisez **Groupes masqués** pour cacher un groupe, **Afficher uniquement la sélection** pour isoler les points choisis, ou **Variables à filtrer par valeur** pour indiquer un minimum ou un maximum. Les bornes sont incluses. Une valeur manquante pour une mesure filtrée écarte la ligne. Les critères actifs s’appliquent ensemble. Comparez l’effectif visible à celui qui précède les filtres. Une série ou un tableau statistique peut encore retenir moins de mesures selon la période affichée et les valeurs manquantes. L’ACP simple conserve son ajustement sur toutes les lignes complètes de son étape, même lorsqu’un filtre masque certains scores.
 4. Dans l’ACP, ouvrez **Contributions au score moyen** et choisissez un groupe ou la sélection
    active. Les contributions signées d’un axe s’additionnent pour donner son score moyen.
+
+![Exemple simulé où la borne FIC_air1 ≤ 30 affiche 17 des 144 observations.](images/filtres-analyse.png)
+
+Cliquez sur **Réinitialiser les filtres** pour retirer les critères d’affichage de l’analyse. Les groupes, la sélection de points, les rognages et les réglages propres à la feuille (période, axes) restent disponibles. Pour modifier les valeurs utilisées dans le modèle, ouvrez **Prétraitement**. Un rognage retire des lignes ou masque des cellules. Un lissage transforme une mesure à partir de ses observations précédentes.
 
 À la réouverture de l’analyse, ses groupes et ses filtres sont disponibles dans le projet.
 Une même observation peut apparaître dans une seule des deux vues si l’autre utilise une période
@@ -237,24 +243,24 @@ Les étapes de préparation appartiennent à l’analyse. Ses feuilles partagent
 #### Retirer les lignes d’une sélection ou d’un groupe
 
 1. Dans une série temporelle ou la projection des observations de l’ACP, choisissez le rectangle ou le lasso et entourez les points à examiner. Pour les garder comme groupe, ouvrez **Sélection et groupes**, saisissez son nom et cliquez sur **Enregistrer le groupe**. Notez le nombre d’observations.
-2. Dans la feuille des séries temporelles, ouvrez **Données, filtres et prétraitement**, puis **Étapes de prétraitement**. Dans **Opération**, choisissez **Rognage de la sélection** pour agir sur les points actuellement sélectionnés. Pour utiliser un groupe enregistré, choisissez **Rognage par groupe**, puis son nom dans **Groupes à rogner**. La règle mémorise les numéros de ligne source à sa création, y compris les membres du groupe masqués par un filtre d’affichage. Le groupe peut ensuite évoluer indépendamment.
+2. Sous **Espace de l’analyse**, choisissez **Prétraitement**, puis sélectionnez **Rognage** dans **Rubrique de prétraitement**. Dans **Opération**, choisissez **Rognage de la sélection** pour agir sur les points actuellement sélectionnés. Pour utiliser un groupe enregistré, choisissez **Rognage par groupe**, puis son nom dans **Groupes à rogner**. La règle mémorise les numéros de ligne source à sa création, y compris les membres du groupe masqués par un filtre d’affichage. Le groupe peut ensuite évoluer indépendamment.
 3. Sous **Traitement des observations**, choisissez **Retirer les lignes entières**. Vérifiez le nombre de lignes ciblées et le nombre encore présentes. Renseignez le **Motif du rognage** et cliquez sur **Ajouter le rognage**. Dans l’exemple, retirer les 26 lignes du groupe « Débit vapeur élevé » laisse 118 des 144 observations et ramène l’effectif de l’ACP de 140 à 114.
 
 ![Rognage par groupe dans PlantMV avec le groupe Débit vapeur élevé, la cible en lignes entières et le motif.](images/rognage-groupe.png)
 
 #### Masquer des cellules et gérer les règles enregistrées
 
-1. Dans la série de `FIC_air1`, sélectionnez au rectangle les relevés à vérifier. Choisissez **Rognage de la sélection → Masquer les cellules de certaines variables**, puis indiquez les **Variables à masquer**. Dans l’exemple, le rectangle cible 17 observations et les variables choisies sont `FIC_air1` et `FIC_air3`. Entrez le motif et validez. Ces 17 lignes restent dans les données préparées avec leurs mesures sur les autres variables.
+1. Cliquez sur **Revenir à la feuille**. Dans la série de `FIC_air1`, sélectionnez au rectangle les relevés à vérifier. Revenez dans **Prétraitement → Rognage** et choisissez **Rognage de la sélection → Masquer les cellules de certaines variables**, puis indiquez les **Variables à masquer**. Dans l’exemple, le rectangle cible 17 observations et les variables choisies sont `FIC_air1` et `FIC_air3`. Entrez le motif et validez. Ces 17 lignes restent dans les données préparées avec leurs mesures sur les autres variables.
 ![Sélection au rectangle sur le graphique et formulaire Rognage de la sélection avec ses variables, son motif et le bouton d’ajout.](images/rognage-selection.png)
 
-2. Chaque combinaison d’origine et de variable donne une règle distincte. Le tableau des étapes précise les **Observations retirées**, les **Valeurs masquées** et le motif. Le groupe vapeur correspond au premier rognage. Les deux variables masquées donnent les deuxième et troisième rognages, chacun portant sur 17 cellules des mêmes lignes. L’ACP sur les quatre variables compte alors 97 observations complètes parmi les 118 lignes préparées. Les 21 autres comprennent quatre relevés déjà incomplets au départ et les 17 relevés masqués sur les deux variables.
+2. Chaque combinaison d’origine et de variable donne une règle distincte. Ouvrez **Historique des étapes** pour lire les **Observations retirées**, les **Valeurs masquées** et le motif. Le groupe vapeur correspond au premier rognage. Les deux variables masquées donnent les deuxième et troisième rognages, chacun portant sur 17 cellules des mêmes lignes. L’ACP sur les quatre variables compte alors 97 observations complètes parmi les 118 lignes préparées. Les 21 autres comprennent quatre relevés déjà incomplets au départ et les 17 relevés masqués sur les deux variables.
 3. Dans **Rognages enregistrés → Rognage à modifier**, repérez la règle par son étape, son état, son origine, sa cible et son motif. **Désactiver le rognage** conserve la règle à sa place en état **inactif**. **Réactiver le rognage** rétablit son effet. **Supprimer ce rognage** retire uniquement la règle choisie. Les étapes suivantes sont recalculées dans l’ordre. Dans l’exemple, désactiver le premier rognage fait passer l’ACP de 97 à 123 scores. Le réactiver ramène l’effectif à 97. Réafficher seulement les cellules de `FIC_air1` laisse 97 scores, car `FIC_air3` manque encore sur les mêmes 17 observations.
 
 ![Rognages enregistrés dans PlantMV avec la règle choisie et les commandes pour la désactiver ou la supprimer.](images/rognage-regles.png)
 
 #### Choisir l’état utilisé par l’ACP
 
-Dans la feuille **ACP**, réglez **Données à afficher** selon la comparaison voulue.
+Cliquez sur **Revenir à la feuille**, puis ouvrez la feuille **ACP** dans **Feuille active**. Réglez **Données à afficher** selon la comparaison voulue.
 
 | Choix | Données utilisées |
 | --- | --- |
@@ -271,7 +277,37 @@ Dans l’exemple illustré, une quatrième étape calcule « Rapport vapeur sur 
 
 Pour étudier **les trois premiers rognages** quand une quatrième règle ou une transformation suit, sélectionnez **Étape intermédiaire**, puis l’étape correspondant au troisième rognage. Par exemple, une variable calculée entre les rognages 1 et 2 place le rognage 3 à l’étape 4. L’ACP utilise alors les données après l’étape 4. Si vous supprimez un rognage antérieur, cette feuille conserve l’opération choisie et actualise son numéro. Si vous supprimez l’opération choisie, la feuille revient aux données brutes et vous en informe. Le parcours **Formation EXPLORE dans PlantMV → Prétraitement de la chaudière** donne les effectifs à vérifier sur le classeur BLRB.
 
-Les **Filtres communs aux graphiques** règlent les observations visibles. Dans l’ACP simple, masquer un groupe à l’écran conserve les scores calculés. À l’inverse, un rognage actif de lignes ou de cellules peut modifier les observations complètes et les composantes de l’ACP. Dans **Synthèse**, **Brutes** affiche la matrice de Pearson de la source. Choisissez une étape pour comparer côte à côte la matrice brute et celle de cette étape. Les matrices utilisent les observations avant les filtres d’affichage et indiquent le nombre de paires valides pour chaque coefficient. Les autres graphiques de la feuille utilisent également l’étape choisie.
+Les **Filtres d’affichage de l’analyse** règlent les observations visibles. Dans l’ACP simple, masquer un groupe à l’écran conserve les scores calculés. À l’inverse, un rognage actif de lignes ou de cellules peut modifier les observations complètes et les composantes de l’ACP. Dans **Synthèse**, **Brutes** affiche la matrice de Pearson de la source. Choisissez une étape pour comparer côte à côte la matrice brute et celle de cette étape. Les matrices utilisent les observations avant les filtres d’affichage et indiquent le nombre de paires valides pour chaque coefficient. Les autres graphiques de la feuille utilisent également l’étape choisie.
+
+## Lisser une mesure et comparer l’aperçu
+
+Le lissage permet d’examiner une tendance lorsque les relevés successifs fluctuent. Il transforme une variable dans les données préparées de l’analyse. Pour masquer provisoirement des observations dans les graphiques, utilisez les **Filtres d’affichage de l’analyse**. Pour écarter des lignes ou des cellules du calcul, utilisez un **Rognage**.
+
+1. Ouvrez l’analyse qui contient la mesure et son horodatage. Sous **Espace de l’analyse**, choisissez **Prétraitement**, puis **Lissage** dans **Rubrique de prétraitement**. Sélectionnez la **Variable à lisser** et l’**Horodatage du lissage**.
+2. Choisissez une **Méthode de lissage** et réglez la **Fenêtre de lissage (observations)** avec le curseur ou saisissez le nombre dans **Fenêtre exacte**. Une fenêtre de trois utilise la mesure courante et jusqu’à deux mesures antérieures, dans l’ordre des dates.
+
+| Méthode | Calcul et effet du réglage |
+| --- | --- |
+| **EWMA** | La moyenne exponentielle repart de la première valeur de la fenêtre. À chaque relevé suivant, elle combine ce relevé avec la moyenne précédente. Augmenter le **Poids de la dernière valeur** rapproche le résultat du relevé courant. Avec un poids de 1, le résultat suit exactement la mesure. |
+| **Moyenne mobile** | Chaque observation de la fenêtre a le même poids. Une hausse isolée influence la moyenne tant qu’elle reste dans la fenêtre. |
+| **Médiane mobile** | Le résultat est la valeur centrale des observations de la fenêtre ordonnées par grandeur, ou la moyenne des deux valeurs centrales si leur nombre est pair. Une hausse isolée a généralement moins d’effet sur la médiane. |
+
+3. Dans **Aperçu du lissage**, comparez **Entrée** et **Après lissage**. L’entrée tient compte des opérations déjà enregistrées. Déplacez les deux poignées d’**Observations affichées** pour examiner une portion de la chronologie. Déplacez **Observation repère** sur une hausse ou une baisse. Le trait vertical marque la date examinée et la zone teintée montre la partie visible de sa fenêtre de calcul. Sous le graphique, lisez la date, le numéro de la ligne source, les deux valeurs et le nombre de mesures utilisées.
+4. Essayez plusieurs méthodes ou plusieurs fenêtres avant de cliquer sur **Enregistrer le lissage**. Ce bouton ajoute une étape sur toutes les lignes retenues, quelle que soit la portion affichée dans l’aperçu. Cliquez sur **Revenir à la feuille** et choisissez **Données à afficher → Préparées** pour voir le résultat dans le graphique ou le modèle. Pour comparer avec l’entrée, choisissez l’étape précédente dans **Étape intermédiaire**, ou **Brutes** si le lissage est la première opération.
+
+![Débit de vapeur simulé à 09 h 28, de 131,954 en entrée à 121,459 après un EWMA de 18 observations avec un poids de 0,20.](images/lissage-ewma.png)
+
+Les trois méthodes utilisent les mesures déjà disponibles au début de la série. Une valeur manquante interrompt la fenêtre. Le calcul reprend au relevé fini suivant, même si la fenêtre contient encore moins d’observations que le nombre demandé. Une ligne écartée par rognage est simplement ignorée. La fenêtre est exprimée en **observations** et sa durée varie si les mesures sont irrégulières.
+
+**Reproduire la comparaison sur la chaudière.** Ouvrez une nouvelle analyse de `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`, avec `Time` et `AIC_oxygene`. Conservez les mesures brutes pour cet essai. Dans l’aperçu, réglez chaque méthode sur une fenêtre de **3 observations** et placez le repère au **1er juin 2015 à 00 h 30**. Les trois mesures d’oxygène, espacées de dix minutes, sont de **1,0092 %**, **1,0502 %** et **1,6374 %**. Comparez les méthodes avant tout enregistrement pour conserver la même entrée.
+
+| Réglage | Oxygène au repère après lissage |
+| --- | ---: |
+| EWMA avec un poids de 0,25 | 1,1739 % |
+| Moyenne mobile | 1,2323 % |
+| Médiane mobile | 1,0502 % |
+
+Le parcours **Formation EXPLORE dans PlantMV → Prétraitement de la chaudière** utilise un autre réglage sur cette mesure. Le PDF demande un EWMA de 120 observations avec un poids de 0,01 après application des bornes d’oxygène.
 
 ## Artefacts à conserver
 

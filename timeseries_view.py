@@ -544,7 +544,7 @@ def render_time_series(
         variables = _select_variables(catalog, key, analysis_variables)
     if not variables:
         st.info("Ouvrez Variables et horodatage pour choisir au moins une mesure.")
-        render_series_inspector(group_project, view, series_key=series_key)
+        render_series_inspector(group_project, view)
         return
 
     if layout == _DETAIL:
@@ -571,7 +571,7 @@ def render_time_series(
         charts, inspector = st.container(), st.container()
     if group_project is not None:
         with inspector:
-            render_series_inspector(group_project, view, series_key=series_key)
+            render_series_inspector(group_project, view)
     if not visible.any():
         charts.info("Aucune observation sur la période avec les filtres actuels.")
         return

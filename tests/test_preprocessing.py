@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from pydantic import ValidationError
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.exploration import ObservationGroups
@@ -10,10 +11,13 @@ from plant_energy_modeler.exploration_transforms import (
     course_calculations,
     lag_correlations,
 )
+from plant_energy_modeler.live_preparation import live_preparation_reader
 from plant_energy_modeler.preprocessing import (
     ExponentialSmooth,
     FixedLimits,
+    RollingSmooth,
     SelectionTrim,
+    preparation_signature,
     prepare_exploration,
 )
 
@@ -141,3 +145,104 @@ def test_value_only_trims_keep_other_measurements_and_original_source() -> None:
     np.testing.assert_allclose(prepared.frame["a"], [np.nan, 2, np.nan, np.nan])
     np.testing.assert_allclose(prepared.frame["b"], raw["b"])
     np.testing.assert_allclose(raw["a"], [5, 2, 9, np.nan])
+
+
+@pytest.mark.parametrize(
+    ("method", "label", "expected"),
+    [
+        ("mean", "Moyenne mobile", [1030 / 3, 10, 15, 1060 / 3, 5000, 370, np.nan]),
+        ("median", "Médiane mobile", [20, 10, 15, 40, 5000, 70, np.nan]),
+    ],
+)
+def test_rolling_smooth_uses_past_retained_rows_and_restarts_after_nonfinite(
+    method, label, expected
+):
+    start = pd.Timestamp("2024-02-01")
+    hours = [2, 0, 1, 3, 4, 5, 6, 7, 7, 8, 9, 10, 100, np.nan]
+    raw = pd.DataFrame(
+        {
+            "Time": start + pd.to_timedelta(hours, unit="h"),
+            "Débit": [1000, 10, 20, 40, 5000, 70, np.nan, 18, 24, 182, np.inf, 16, 60, 999],
+        },
+        index=[8, 6, 1, 6, 12, 2, 3, 4, 4, 9, 18, 19, 20, 21],
+    )
+    original = raw.copy()
+    step = RollingSmooth(variable="Débit", time_column="Time", window=3, method=method)
+    steps = [SelectionTrim(rows=[4], reason="Arrêt"), step]
+    result = prepare_exploration(raw, steps)
+    np.testing.assert_allclose(
+        result.frame["Débit"],
+        [*expected, 18, 21, 224 / 3 if method == "mean" else 24, np.nan, 16, 38, np.nan],
+    )
+    assert result.rows.tolist() == [i for i in range(len(raw)) if i != 4]
+    assert result.audit["Opération"].iloc[-1] == f"{label} · Débit"
+    assert "3 observations sur Time" in result.audit["Paramètres et motif"].iloc[-1]
+    assert result.audit["Observations retirées"].tolist() == [1, 0]
+    pd.testing.assert_frame_equal(raw, original)
+    saved = ObservationGroups(steps=steps)
+    assert ObservationGroups.model_validate_json(saved.model_dump_json()) == saved
+
+
+@pytest.mark.parametrize("method", ["mean", "median"])
+def test_rolling_window_one_keeps_finite_values_and_window_must_be_positive(method):
+    raw = pd.DataFrame({"Time": pd.date_range("2024-01-01", periods=3), "v": [4, -np.inf, -3]})
+    step = RollingSmooth(variable="v", time_column="Time", method=method, window=1)
+    np.testing.assert_allclose(prepare_exploration(raw, [step]).frame["v"], [4, np.nan, -3])
+    with pytest.raises(ValidationError):
+        RollingSmooth(variable="v", time_column="Time", method=method, window=0)
+    with pytest.raises(ConfigurationError, match="Aucune observation datée"):
+        prepare_exploration(raw.assign(Time=pd.NaT), [step])
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        (RollingSmooth(method="mean", variable="v", time_column="Time", window=3), [11, 12, 17]),
+        (RollingSmooth(method="median", variable="v", time_column="Time", window=3), [11, 12, 13]),
+        (ExponentialSmooth(variable="v", time_column="Time", window=3, alpha=0.5), [11, 12, 19.5]),
+    ],
+)
+def test_live_smoothing_restarts_at_first_available_measure_and_skips_snapshot_exclusions(
+    step, expected
+):
+    clock = pd.date_range("2024-03-01", periods=5, freq="h")
+    source = pd.DataFrame({"Time": clock[:3], "v": [500, 11, 700]})
+    fresh = pd.DataFrame({"Time": clock[1:], "v": [11, 700, 13, 27]})
+    trim = SelectionTrim(rows=[2], reason="Entretien")
+    actual = live_preparation_reader(lambda: fresh, source, [trim, step])()
+    np.testing.assert_allclose(actual.v, expected)
+    assert actual.Time.tolist() == list(clock[[1, 3, 4]])
+
+
+def test_existing_ewma_recipe_keeps_its_exact_signature_and_finite_window_result():
+    serialized = '{"kind":"ewma","variable":"v","time_column":"Time","window":3,"alpha":0.125}'
+    settings = ObservationGroups.model_validate_json('{"steps":[' + serialized + "]}")
+    assert preparation_signature(settings.steps) == (serialized,)
+    frame = pd.DataFrame(
+        {"Time": pd.date_range("2025-01-01", periods=7), "v": [8, 24, 16, 48, np.nan, 1, 5]}
+    )
+    assert preparation_signature(
+        [RollingSmooth(variable="v", time_column="Time", method="mean")]
+    ) != preparation_signature([RollingSmooth(variable="v", time_column="Time", method="median")])
+    # At the fourth observation the recurrence starts at 24, the oldest value still in the window.
+    expected = [8, 10, 10.75, 26.125, np.nan, 1, 1.5]
+    np.testing.assert_array_equal(prepare_exploration(frame, settings.steps).frame["v"], expected)
+
+
+def test_wide_window_uses_elapsed_time_order_across_the_repeated_fall_hour():
+    values = [30.0, 40.0, 10.0]
+    # Local 01:10 with the later offset occurs after local 01:50 with the earlier offset.
+    source = pd.DataFrame(
+        {
+            "Time": [
+                "2025-11-02T01:10:00-05:00",
+                "2025-11-02T02:00:00-05:00",
+                "2025-11-02T01:50:00-04:00",
+            ],
+            "x": values,
+        }
+    )
+    total = RollingSmooth(variable="x", time_column="Time", method="mean", window=50)
+    np.testing.assert_allclose(prepare_exploration(source, [total]).frame.x, [20, 80 / 3, 10])
+    identity = ExponentialSmooth(variable="x", time_column="Time", window=50, alpha=1)
+    np.testing.assert_array_equal(prepare_exploration(source, [identity]).frame.x, values)
