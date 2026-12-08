@@ -1,5 +1,17 @@
 # Revision Changelog
 
+## 2026-12-08 — Diagnostics ACP et investigations multivariées
+
+- **Référence et limites.** Séparation explicite entre apprentissage, calibration, validation et observations à analyser. Les seuils numériques et les ensembles sont conservés avec le modèle et réutilisables en surveillance. Les anciens enregistrements ACP restent lisibles.
+- **T² et SPE.** Explications géométriques et pratiques, diagramme à quatre régions sélectionnables, ratios aux limites, représentation logarithmique incluant le zéro, distributions empiriques et comparaison des taux par seuil. L’évaluation peut employer des événements étiquetés fournis par l’utilisateur.
+- **Investigation d’une observation ou d’un groupe.** Inspecteur relié aux feuilles, mesures et métadonnées de la source, contributions quadratiques, contributions signées et aux scores, Pareto, classements par valeur ou variation et comparaison de profils.
+- **Reconstruction des mesures.** Comparaison entre reconstruction classique et estimation avec une variable masquée, contrôle d’identifiabilité et mesures d’erreur sur la validation indépendante.
+- **Projections et validation.** Cercle des corrélations, qualité de représentation, biplot avec conventions d’échelle explicites, synthèse et nommage des axes, rang et conditionnement, validation chronologique ou par lot et comparaison du nombre de composantes retenues. La reconstruction numérique à rang plein évite les alarmes SPE dues à l’arrondi.
+- **Épisodes et dérives.** Regroupement selon la continuité des observations et des campagnes, seuils d’avertissement et d’alarme, carte des contributions avec sélection, courbes de dérive, corrélations mobiles et retards autour d’un événement.
+- **Conditions et régimes.** Comparaisons de groupes, distributions et effets standardisés, voisins historiques sous contraintes, K-means, Ward et DBSCAN, comparaison selon les performances, références bornées et ACP dynamique. Comparaison supervisée de PLS, OLS, PCR et Ridge sur les mêmes observations.
+- **Traçabilité.** Navigation par objectif, sélection partagée, dossiers d’investigation par analyse, rapports HTML consultables hors ligne et export des mesures, seuils, scores, reconstructions et contributions en CSV. Les commentaires, conclusions et graphiques joints font partie de l’archive.
+- **Formation et contrôle.** Tutoriel français avec jeu synthétique reproductible, extension de l’exercice des plaquettes, sept captures de l’application et fiches techniques accessibles depuis les diagnostics. [Guide des méthodes](docs/DIAGNOSTICS_ACP.md) · [Résultats de validation et limites](docs/VALIDATION_DIAGNOSTICS_ACP.md)
+
 ## 2.0.0 — Progressive prototype-to-product restructuring
 
 This revision replaces the original all-in-one `001-energy-model-workbench` package with a numbered, gated roadmap.
