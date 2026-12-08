@@ -35,7 +35,7 @@ from plant_energy_modeler.pca_thresholds import (
     percentile_at,
 )
 from plant_energy_modeler.timebase import display_timestamps
-from plot_view import display_plotly
+from plot_view import diagnostic_table, display_plotly
 
 TRAINING = "Utiliser l’apprentissage pour la calibration"
 NO_VALIDATION = "Aucune validation indépendante"
@@ -262,7 +262,7 @@ def _combined(
             "Part visible (%)": 100 * counts.to_numpy() / len(values) if len(values) else np.nan,
         }
     )
-    st.dataframe(legend, hide_index=True, width="stretch")
+    diagnostic_table(legend, hide_index=True, width="stretch")
     region = st.selectbox("Région à sélectionner", REGIONS, key=f"diag_region_{view.key}")
     selected = tuple(values.index[regions.eq(region)])
     st.button(
@@ -394,7 +394,7 @@ def render_indicators(
                 f"Avec {ncal} observations évaluables, moins de cinq observations sont "
                 "attendues au-delà de ce percentile. L’estimation de la limite est peu précise."
             )
-    st.dataframe(
+    diagnostic_table(
         indicator_summary(analysis, calibration, protocol.limits), hide_index=True, width="stretch"
     )
     if protocol.validation_rows:
@@ -477,7 +477,7 @@ def _evaluate(
             key=f"diag_test_campaign_{view.key}",
         )
         batches = frame[campaign] if campaign is not None else None
-        st.dataframe(
+        diagnostic_table(
             threshold_sensitivity(protocol, calibration, validation, time, batches),
             hide_index=True,
             width="stretch",
@@ -517,7 +517,7 @@ def _evaluate(
             if not categories:
                 return
             truth = available.isin(categories)
-        st.dataframe(
+        diagnostic_table(
             event_detection_summary(validation, truth, protocol.limits, time, batches),
             hide_index=True,
             width="stretch",

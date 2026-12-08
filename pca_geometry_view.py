@@ -26,7 +26,7 @@ from plant_energy_modeler.pca_geometry import (
     spectrum_diagnostics,
     validation_blocks,
 )
-from plot_view import display_plotly
+from plot_view import diagnostic_table, display_plotly
 
 _MODES = {
     "Symétrique": 0.5,
@@ -211,7 +211,9 @@ def render_biplot(
     draw_selectable(fig, view, key=f"pca_biplot_{axes[0]}_{axes[1]}")
     if view.selection:
         rows = scores.index[scores.index.isin(view.selection)]
-        st.dataframe(frame.loc[rows, model.variables].set_axis(rows + 1).rename_axis("Observation"))
+        diagnostic_table(
+            frame.loc[rows, model.variables].set_axis(rows + 1).rename_axis("Observation")
+        )
 
 
 def render_component_summary(
@@ -262,7 +264,7 @@ def render_component_summary(
         subset = table.loc[table["Coefficient"].gt(0) if positive else table["Coefficient"].lt(0)]
         if len(subset):
             st.text(f"{title} · " + ", ".join(subset.index[:3]))
-    st.dataframe(table.rename_axis("Variable"), width="stretch")
+    diagnostic_table(table.rename_axis("Variable"), width="stretch")
     scores = projection.scores[component]
     shown = scores.index[scores.index.isin(view.visible)]
     fig = go.Figure()
@@ -320,7 +322,7 @@ def render_validation(
     )
     fig.update_layout(xaxis_title="Composante", yaxis_title="Valeur propre", height=270)
     display_plotly(fig, key=f"pca_scree_{key}")
-    st.dataframe(spectrum, hide_index=True, width="stretch")
+    diagnostic_table(spectrum, hide_index=True, width="stretch")
     st.caption(
         "Une faible valeur propre ou un conditionnement élevé signale des directions peu "
         "indépendantes. Avec trop peu de composantes, des variations de la référence restent "
@@ -334,10 +336,10 @@ def render_validation(
             st.warning(str(exc))
         else:
             st.markdown("##### Sensibilité au nombre de composantes sur la validation indépendante")
-            st.dataframe(comparison, hide_index=True, width="stretch")
+            diagnostic_table(comparison, hide_index=True, width="stretch")
             rows = validation_rows.intersection(projection.scores.index)
             errors = projection.spe_contributions.loc[rows] ** 0.5 * model.scale
-            st.dataframe(
+            diagnostic_table(
                 pd.DataFrame(
                     {
                         "MAE (unité de la mesure)": errors.mean(),
@@ -392,7 +394,7 @@ def render_validation(
                     f"observations réservées en validation croisée."
                 )
             cv = component_validation(frame.loc[rows], model, blocks=blocks)
-            st.dataframe(cv[["Composantes", "Q²"]], hide_index=True, width="stretch")
+            diagnostic_table(cv[["Composantes", "Q²"]], hide_index=True, width="stretch")
             st.caption("Un Q² absent indique une prédiction indéterminée dans au moins un pli.")
         except (PlantEnergyModelerError, ValueError) as exc:
             st.warning(str(exc))

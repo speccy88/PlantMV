@@ -91,8 +91,9 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
     "diagnostics": SheetHelp(
         "Quelles observations s’écartent du fonctionnement de référence et quelles mesures "
         "contribuent à ces écarts ?",
-        "Les indicateurs T² et SPE repèrent les écarts au modèle ACP, et les contributions "
-        "par variable permettent d’examiner une observation ou un groupe.",
+        "T² indique un déplacement dans les composantes retenues. SPE indique une erreur de "
+        "reconstruction. Sélectionnez un point ou une région, puis ouvrez l’inspecteur pour "
+        "retrouver les mesures, leurs contributions et leurs groupes.",
         "Indicateurs de diagnostic T² et SPE d’un modèle ACP.",
     ),
     "predictive": SheetHelp(

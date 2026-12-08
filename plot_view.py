@@ -8,12 +8,15 @@ import math
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from functools import lru_cache
 from itertools import islice
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from pydantic import Field, FiniteFloat
@@ -31,6 +34,36 @@ _SCOPE = "_plantmv_plot_presentation"
 type Limit = str | float
 type Bounds = tuple[Limit, Limit]
 type NumericBounds = tuple[FiniteFloat | None, FiniteFloat | None]
+
+
+@dataclass
+class DiagnosticReportView:
+    figures: list[go.Figure] = field(default_factory=list)
+    tables: list[tuple[pd.DataFrame, bool]] = field(default_factory=list)
+
+
+_REPORT_VIEW: ContextVar[DiagnosticReportView | None] = ContextVar("report_view", default=None)
+
+
+@contextmanager
+def collect_report_view() -> Iterator[DiagnosticReportView]:
+    """Keep references for this render until the user chooses to attach its results."""
+    view = DiagnosticReportView()
+    token = _REPORT_VIEW.set(view)
+    try:
+        yield view
+    finally:
+        _REPORT_VIEW.reset(token)
+
+
+def diagnostic_table(data: pd.DataFrame | pd.Series, **options):
+    view = _REPORT_VIEW.get()
+    if view is not None:
+        table = data.to_frame() if isinstance(data, pd.Series) else data
+        if isinstance(table, pd.DataFrame):
+            show_index = not options.get("hide_index", False)
+            view.tables.append((table, show_index))
+    return st.dataframe(data, **options)
 
 
 class SavedAxis(StrictModel):
@@ -293,6 +326,9 @@ def _numeric_axis_controls(
 def remember_plot_view(
     figure: go.Figure, key: str, *, numeric_axes: tuple[str, str] | None = None
 ) -> Iterator[None]:
+    report = _REPORT_VIEW.get()
+    if report is not None:
+        report.figures.append(figure)
     scope = st.session_state.get(_SCOPE)
     if scope is None:
         yield

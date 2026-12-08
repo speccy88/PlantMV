@@ -91,6 +91,7 @@ class AnalysisDisplay(StrictModel):
     pca_color_mode: Literal["Par groupe", "Par valeur de variable"] | None = None
     pca_color: str | None = None
     diagnostic_axes: tuple[str, str] | None = None
+    component_names: dict[str, dict[str, str]] = Field(default_factory=dict)
     clock: str | None = None
     time_variables: list[str] | None = None
     start: datetime | None = None
@@ -220,6 +221,7 @@ def enter_analysis(workspace: Path, identity: str, *, observation_key: str | Non
             "monitor_pending_prediction",
             "monitor_pending_predictions",
             "monitor_pending_pca",
+            "monitor_pending_limits",
         )
         store = st.session_state.setdefault("_process_view_handoffs", {})
         if previous_models is not None:

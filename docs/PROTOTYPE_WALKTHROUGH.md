@@ -140,6 +140,35 @@ Pour examiner le débit dans les scores, passez de **Par groupe** à **Par valeu
 
 Le lasso sélectionne les mêmes observations de la feuille source dans les graphiques de l’analyse. Vous pouvez les examiner dans l’autre vue dès la sélection ou enregistrer le groupe pour le retrouver à la réouverture. L’ACP projette les lignes de l’étape choisie qui ont une valeur finie pour chacune des variables du modèle. Les filtres d’affichage peuvent masquer des scores déjà calculés. La série temporelle affiche les lignes visibles qui ont un horodatage et une mesure valides dans la période choisie. Si un point semble manquer, vérifiez la période, les groupes masqués, les filtres et les mesures requises par l’ACP.
 
+
+## Mener une investigation avec les diagnostics ACP
+
+Dans **Exercices de formation → Fonctions de PlantMV**, choisissez **Mener une investigation avec les diagnostics ACP** et cliquez sur **Ouvrir dans l’atelier de formation**. Le fichier synthétique fourni contient 520 observations, six mesures numériques, une colonne de lot et un horodatage. Vous pouvez aussi importer `examples/fixtures/diagnostics_acp.csv` dans un projet à vous.
+
+1. Dans **Diagnostics ACP**, ouvrez **Définir un ensemble par période ou catégorie**. Cochez **Définir un ensemble d’observations**, choisissez **Catégorie**, puis la colonne **Ensemble**. Sous **Valeurs incluses**, sélectionnez **Apprentissage** et cliquez sur **Ajouter aux choix d’ensembles**. Répétez séparément pour **Calibration**, **Validation** et **Analyse**.
+2. Dans **Mesures du modèle ACP**, retenez **X01** à **X06** et **1** composante. Dans **Observations d’apprentissage**, choisissez l’ensemble **Apprentissage**. Dépliez **Ensembles de calibration, de validation et d’analyse** et assignez respectivement **Calibration**, **Validation** et **Analyse**. Cliquez sur **Ajuster le modèle ACP**. Choisissez **Horodatage** dans **Repère des observations** pour lire les heures des relevés. Les 160 lignes d’apprentissage fixent le centrage, les échelles et la direction de la composante. Les 96 lignes de calibration fixent les seuils. Les 96 lignes de validation servent à vérifier leur comportement sur un autre échantillon.
+3. Dans **Indicateurs T² et SPE**, conservez le seuil de 95 %. Vous devriez lire environ **1,78343** pour T² et **0,017584** pour SPE. Sur les 168 lignes de l’ensemble **Analyse**, 167 sont évaluables. Dans le diagramme combiné, choisissez la région de dépassement du SPE seul et cliquez sur **Sélectionner les observations de cette région**. Pour suivre ces mêmes lignes sur plusieurs feuilles, ouvrez **Sélection et groupes** et donnez un nom au groupe.
+
+![Deux limites et répartition des observations du jeu synthétique dans les quatre régions T² et SPE.](images/acp-regions-seuils.png)
+
+4. Ouvrez **Inspecteur d’observations**. Choisissez une observation de la sélection, relevez son rang percentile et les variables qui contribuent le plus au SPE. Cliquez sur la ligne d’une variable dans le tableau pour examiner sa série ou sa distribution. Dans **Contributions et mesures**, comparez le profil de la **Sélection active** à la **Référence du modèle**. Le résidu signé indique le sens de l’écart. La contribution au SPE mesure son importance au carré.
+
+![Mesures, reconstructions et contributions d’une observation dans l’inspecteur ACP.](images/acp-inspecteur.png)
+
+5. Sous **Reconstruction des mesures**, sélectionnez une variable et alternez entre **Reconstruction ACP classique** et **Estimation à partir des autres variables**. Comparez mesure et estimation sur le même repère. Consultez l’erreur obtenue sur la validation pour juger de la précision habituelle de cette estimation.
+
+![Reconstruction d’une mesure masquée à partir des autres mesures du jeu synthétique.](images/acp-reconstruction-masquee.png)
+
+6. Dans **Épisodes et dérives**, choisissez **Carte des contributions** pour suivre les variables impliquées au fil des observations. Dans la vue des épisodes, indiquez la colonne **Campagne** et un écart temporel maximal adapté à votre acquisition. Dans **Groupes et régimes**, choisissez **Profils de deux ensembles** pour comparer les mesures entre deux conditions, ou **Conditions historiques comparables** pour chercher des observations qui satisfont vos contraintes.
+
+![Carte des contributions individuelles au fil des observations.](images/acp-carte-contributions.png)
+
+7. Dans **Rapport d’investigation**, choisissez les observations à consigner, saisissez le titre et vos hypothèses, puis cliquez sur **Enregistrer l’investigation**. **Investigations enregistrées** permet de télécharger le rapport HTML autonome ou l’archive ZIP des résultats et du modèle. Pour joindre le biplot, le Pareto ou une autre vue, cliquez d’abord sur **Joindre les graphiques et tableaux à une investigation** dans cette vue. Les numéros affichés à l’écran et dans les CSV commencent à 1. Les identifiants internes du manifeste JSON commencent à 0.
+
+Le sélecteur **Choisir une analyse selon l’objectif** ouvre directement le graphique ou l’outil adapté à la question. Les observations sélectionnées conservent leurs identifiants. Sur une autre feuille de l’analyse, **Ouvrir l’inspecteur ACP pour la sélection** reprend l’étape de préparation affichée. Si aucune feuille de diagnostic n’existe, PlantMV en crée une.
+
+Pour reproduire l’ajustement dans une autre session, utilisez **Enregistrer l’analyse ACP dans le projet**, puis **Bibliothèque des analyses ACP**. Pour transmettre les limites à la feuille **Surveillance**, cliquez sur **Utiliser pour la surveillance**, sélectionnez **Modèle de l’analyse ACP** et conservez **Utiliser les seuils supérieurs figés des diagnostics ACP**.
+
 ## Séries temporelles
 
 1. Dans **Analyse multivariée**, cliquez sur la carte de votre analyse. Sous **Feuilles**, ouvrez une feuille de série temporelle avec **Feuille active** ou créez une **Série temporelle détaillée** avec **Nouvelle feuille**. Sous **Variables et horodatage**, choisissez la colonne de temps. Pour le classeur de la chaudière BLRB, utilisez `Time` dans la feuille `Data`.

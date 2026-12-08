@@ -19,7 +19,7 @@ from plant_energy_modeler.pca_contributions import (
 )
 from plant_energy_modeler.pca_reconstruction import reconstruct_variable, validation_errors
 from plant_energy_modeler.pca_thresholds import percentile_at
-from plot_view import display_plotly
+from plot_view import diagnostic_table, display_plotly
 
 
 def _profile_rows(
@@ -180,14 +180,14 @@ def render_contributions(
                     "de l’erreur de reconstruction du profil."
                 )
         with st.expander("Mesures, résidus et parts du SPE"):
-            st.dataframe(_metadata(details.loc[means.index], frame), width="stretch")
+            diagnostic_table(_metadata(details.loc[means.index], frame), width="stretch")
     elif metric == "T² signé":
         st.caption(
             "Le signe décrit une direction dans l’espace pondéré. Des déplacements "
             "opposés peuvent s’annuler dans cette moyenne. Pour leur amplitude, "
             "consultez le T² quadratique. L’écart centré-réduit indique le sens de la mesure."
         )
-        st.dataframe(
+        diagnostic_table(
             compare_contributions(proj.t2_contributions, focus, other, order).rename(
                 columns={
                     "Profil examiné": "T² quadratique moyen du profil",
@@ -199,7 +199,7 @@ def render_contributions(
         st.caption("La somme des contributions non négatives donne le T² moyen de chaque profil.")
     elif metric == "Profils":
         measured = proj.standardized * model.scale + model.center
-        st.dataframe(
+        diagnostic_table(
             _metadata(
                 pd.DataFrame(
                     {
@@ -236,9 +236,9 @@ def render_contributions(
         if xlabel != "Observation":
             observations.insert(0, xlabel, time.loc[focus])
         observations.insert(0, "Observation", observations.index + 1)
-        st.dataframe(observations, hide_index=True, width="stretch")
+        diagnostic_table(observations, hide_index=True, width="stretch")
     with st.expander("Contributions moyennes du profil"):
-        st.dataframe(means)
+        diagnostic_table(means)
 
 
 def render_inspector(
@@ -284,7 +284,7 @@ def render_inspector(
         numeric = pd.to_numeric(table.iloc[:, 0], errors="coerce").astype(float)
         table["Mesure exploitable"] = np.isfinite(numeric)
         st.info("Observation incomplète. Les indicateurs et les scores sont indéterminés.")
-        st.dataframe(_metadata(table, frame))
+        diagnostic_table(_metadata(table, frame))
         return
     details = measurement_profile(model, proj, pd.Index([row]))
     indicator = proj.indicators.loc[row]
@@ -294,7 +294,7 @@ def render_inspector(
     summary["Référence inférieure ou égale (%)"] = pd.Series(
         {name: percentile_at(baseline[name], indicator[name]) for name in indicator.index}
     )
-    st.dataframe(summary.rename_axis("Indicateur"), width="stretch")
+    diagnostic_table(summary.rename_axis("Indicateur"), width="stretch")
     conditions = []
     for name in indicator.index:
         if pd.notna(summary.at[name, "Seuil"]):
@@ -317,11 +317,11 @@ def render_inspector(
         f"{len(baseline)} observations de calibration."
     )
     with st.expander("Scores de l’observation sur les composantes retenues"):
-        st.dataframe(proj.scores.loc[row].rename("Score").rename_axis("Composante"))
+        diagnostic_table(proj.scores.loc[row].rename("Score").rename_axis("Composante"))
     st.markdown("##### Mesures et contributions par variable")
     st.caption("Sélectionnez une ligne pour examiner la mesure dans son contexte.")
     table = _metadata(details, frame).reset_index()
-    event = st.dataframe(
+    event = diagnostic_table(
         table,
         on_select="rerun",
         selection_mode="single-row",
@@ -447,7 +447,9 @@ def render_reconstruction(
                 fig = go.Figure(go.Histogram(x=errors))
                 fig.update_layout(xaxis_title=f"Erreur signée · {variable}", yaxis_title="Effectif")
                 display_plotly(fig, key=f"recon_errors_{view.key}")
-    st.dataframe(_metadata(pd.DataFrame(report).T.rename_axis("Variable"), frame), width="stretch")
+    diagnostic_table(
+        _metadata(pd.DataFrame(report).T.rename_axis("Variable"), frame), width="stretch"
+    )
     st.caption(
         "Le R² compare les erreurs quadratiques à la dispersion autour de la moyenne "
         "des valeurs mesurées en validation. Le biais est la moyenne des erreurs signées."

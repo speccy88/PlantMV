@@ -1750,6 +1750,16 @@ def _multivariate_workspace() -> None:
                     "L’ACP retient les observations complètes et finies pour ses variables. "
                     "Masquer une cellule peut réduire le nombre de scores sans retirer sa ligne."
                 )
+        if view.selection and analysis != "Diagnostics ACP":
+            from pca_navigation_view import render_inspector_link
+
+            with stage_panel:
+                score_variables = None
+                if analysis == "ACP":
+                    score_variables = display.settings.pca_variables
+                    if score_variables is None:
+                        score_variables = frame.select_dtypes(include="number").columns[:5].tolist()
+                render_inspector_link(workspace, display, variable_key, view, score_variables)
         if analysis != "Tableau des données":
             preview = st.expander("Aperçu de la feuille", on_change="rerun")
             if preview.open:
@@ -1822,20 +1832,33 @@ def _multivariate_workspace() -> None:
         and sheet is not None
     ):
         dictionary = st.session_state.get("analysis_variable_dictionary")
-        if dictionary is None or dictionary[0] != cache_key:
+        if dictionary is None or dictionary[0] != cache_key or len(dictionary) != 3:
             try:
                 metadata = read_xlsx_variables(source, sheet, full_frame.columns)
-                dictionary = (cache_key, {item.column: item.unit for item in metadata if item.unit})
+                dictionary = (
+                    cache_key,
+                    {item.column: item.unit for item in metadata if item.unit},
+                    {item.column: item.description for item in metadata if item.description},
+                )
                 st.session_state["analysis_variable_dictionary"] = dictionary
             except PlantEnergyModelerError as exc:
                 dictionary = None
                 st.warning(f"Lecture du dictionnaire de variables impossible ({exc})")
         if dictionary is not None:
             frame.attrs["plantmv_units"] = dictionary[1]
+            frame.attrs["plantmv_descriptions"] = dictionary[2]
     if analysis == "Diagnostics ACP":
         from advanced_pca_view import render_advanced_pca
 
-        render_advanced_pca(workspace, frame, included, view, data_key=data_key, display=display)
+        render_advanced_pca(
+            workspace,
+            frame,
+            included,
+            view,
+            data_key=data_key,
+            display=display,
+            source_label=source_label,
+        )
         return
     retrospective = any(
         (isinstance(op, TimeShift) and op.minutes < 0)

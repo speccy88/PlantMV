@@ -19,6 +19,8 @@ private archive; the dossier explains how to import and verify it locally.
 
 The **Exercices de formation** sidebar link opens a separate window for the tutorials and a temporary training workspace. Each exercise identifies its source and opens the appropriate analysis. The French guide covers the course workbooks, PCA diagnostics, predictive modeling and SQLite monitoring. The illustrated boiler exercise shows how to remove observations, mask individual measurements, and reproduce a PCA at a chosen preparation step. [Guide des exercices](docs/EXERCICES_FORMATION.md)
 
+The **Diagnostics ACP** sheet links calibrated T² and SPE limits, individual measurements, reconstruction, time episodes and group comparisons. A synthetic exercise in the training workspace includes a separate training sample, threshold calibration, validation and investigation sample. [Guide des diagnostics ACP et des méthodes](docs/DIAGNOSTICS_ACP.md)
+
 ## Installation
 
 Install Git and `uv` on your computer. On Windows, you can install `uv` from PowerShell with

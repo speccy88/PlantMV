@@ -211,6 +211,31 @@ def _designer(
     detect = st.multiselect(
         "Signaux avec limites statistiques", available, default=initial, key=f"{key}_detect"
     )
+    frozen = None
+    handoff = st.session_state.get("monitor_pending_limits")
+    if (
+        kind == "Modèle de l’analyse ACP"
+        and handoff
+        and handoff[0] == st.session_state.get("monitor_pending_pca")
+    ):
+        _, protocol, count = handoff
+        if st.checkbox(
+            "Utiliser les seuils supérieurs figés des diagnostics ACP",
+            value=True,
+            key=f"{key}_use_frozen_limits",
+        ):
+            frozen = protocol
+            st.caption(
+                f"Calibration {protocol.calibration_scope} · {count} observations · "
+                f"T² {protocol.t2_limit:.6g} · SPE {protocol.spe_limit:.6g}. "
+                "La plage de référence et les réglages ci-dessous s’appliquent aux autres signaux."
+            )
+    elif enabled_pca:
+        st.caption(
+            "Pour évaluer la surveillance sur des données indépendantes, ajustez le modèle "
+            "et calibrez ses seuils sur deux ensembles disjoints dans Diagnostics ACP. "
+            "Transférez ensuite le modèle avec ses seuils figés."
+        )
     direction = st.selectbox(
         "Côtés à surveiller", ["Limite haute", "Limite basse", "Deux limites"], key=f"{key}_sides"
     )
@@ -251,7 +276,14 @@ def _designer(
     view = MonitoringView(
         name=name.strip(),
         reference_rows=len(subset),
-        reference_range=f"{choice} · {ref_order.iloc[0]} — {ref_order.iloc[-1]}",
+        reference_range=(
+            f"{choice} · {ref_order.iloc[0]} — {ref_order.iloc[-1]}"
+            + (
+                f" · Seuils ACP figés · {frozen.calibration_scope} ({count} observations)"
+                if frozen is not None
+                else ""
+            )
+        ),
         reference_source=key,
         clock=clock,
         pca=pca,
@@ -261,7 +293,15 @@ def _designer(
     )
     refs = evaluate_monitoring(view, subset)
     limits = [
-        calibrated_limit(
+        ControlLimit(
+            name=f"Limite de {signal}",
+            signal=signal,
+            method=frozen.method,
+            upper=frozen.limits[signal],
+            parameter=frozen.percentile / 100 if frozen.method == "quantile" else None,
+        )
+        if frozen is not None and signal in ("T²", "SPE")
+        else calibrated_limit(
             signal,
             refs.values[signal],
             "quantile" if method == "Quantile empirique" else "sigma",

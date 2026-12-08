@@ -22,7 +22,7 @@ from plant_energy_modeler.pca_episodes import (
     observation_segments,
     sampling_minutes,
 )
-from plot_view import display_plotly, remember_plot_view, scoped_chart_key
+from plot_view import diagnostic_table, display_plotly, remember_plot_view, scoped_chart_key
 
 
 def _chart(
@@ -175,7 +175,9 @@ def _heatmap(
     inspected = rows[rows.isin(view.selection)]
     if chosen and len(inspected):
         st.caption("Valeurs de la sélection sur cette page")
-        st.dataframe(data.loc[inspected, chosen].rename_axis("Identifiant source"), width="stretch")
+        diagnostic_table(
+            data.loc[inspected, chosen].rename_axis("Identifiant source"), width="stretch"
+        )
 
 
 def _drift(
@@ -369,7 +371,7 @@ def _event_lags(
             "r de Pearson",
             f"{key}_curve",
         )
-        st.dataframe(curve, hide_index=True, width="stretch")
+        diagnostic_table(curve, hide_index=True, width="stretch")
 
 
 def render_episode_diagnostics(
@@ -469,7 +471,7 @@ def render_episode_diagnostics(
     table = events.drop(columns=["Lignes", "Ligne initiale", "Ligne finale"])
     if not timed:
         table = table.drop(columns="Durée")
-    st.dataframe(table, hide_index=True, width="stretch")
+    diagnostic_table(table, hide_index=True, width="stretch")
     picked = st.selectbox(
         "Épisode à examiner",
         events.index.tolist(),
@@ -532,6 +534,6 @@ def render_episode_diagnostics(
     )
     by = st.selectbox("Classer les contributions de l’épisode", list(top), key=f"{key}_rank")
     top = top.sort_values(by, ascending=False, kind="stable")
-    st.dataframe(top.rename_axis("Variable"), width="stretch")
+    diagnostic_table(top.rename_axis("Variable"), width="stretch")
     if timed:
         _event_lags(series, axis, segments, event, list(top.index[:3]), key)

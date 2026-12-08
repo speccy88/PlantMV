@@ -116,6 +116,7 @@ _FUNCTION_TOPICS = (
     "Corrélations par variable de référence",
     "Statistiques des variables",
     "Analyse en composantes principales",
+    "Mener une investigation avec les diagnostics ACP",
     "Prétraitement et comparaison des données",
     "Lisser une mesure et comparer l’aperçu",
     "Régression tabulaire et prévision de séries temporelles",
@@ -207,6 +208,9 @@ def render_training(
     if track == _FUNCTIONS:
         _, sections = _chapters(_DOCS / "PROTOTYPE_WALKTHROUGH.md", subchapters=True)
         topic = _choose("Fonction à consulter", _FUNCTION_TOPICS, "function", "tutorial_function")
+        if topic == "Mener une investigation avec les diagnostics ACP":
+            exercise = Exercise(topic, "diagnostics_acp.csv", "Diagnostics ACP", topic)
+            _launch_exercise(exercise, root, _DOCS.parent / "examples" / "fixtures", activate)
         _show_training_text(sections[topic])
         return
     if track == _ENERGY:

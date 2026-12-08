@@ -27,7 +27,7 @@ from plant_energy_modeler.regime_profiles import (
     historical_neighbors,
 )
 from plant_energy_modeler.regime_validation import compare_supervised, evaluate_pca_variant
-from plot_view import display_plotly
+from plot_view import diagnostic_table, display_plotly
 
 
 def _numeric_fingerprint(values: pd.DataFrame | pd.Series | pd.Index) -> bytes:
@@ -188,7 +188,7 @@ def _profiles(
     _group_chart(frame, summary, a, b, ref, key)
     if roles:
         summary.insert(0, "Rôle déclaré", summary.index.map(roles).fillna(""))
-    st.dataframe(summary, width="stretch")
+    diagnostic_table(summary, width="stretch")
     st.download_button(
         "Exporter les profils (CSV)",
         summary.to_csv().encode("utf-8-sig"),
@@ -282,10 +282,10 @@ def _matched(
     agg["Écart à la médiane des voisins"] = (
         agg["Mesure examinée"] - agg["Mesure historique médiane"]
     )
-    st.dataframe(agg.set_axis(agg.index + 1), width="stretch")
+    diagnostic_table(agg.set_axis(agg.index + 1), width="stretch")
     shown = pairs.copy()
     shown[["Observation examinée", "Voisin historique"]] += 1
-    st.dataframe(shown, hide_index=True, width="stretch")
+    diagnostic_table(shown, hide_index=True, width="stretch")
     st.button(
         "Sélectionner les voisins historiques",
         on_click=set_observation_selection,
@@ -356,7 +356,7 @@ def _clusters(
     )
     draw_selectable(fig, view, key="classification_scores")
     typical = frame.loc[labels.index, model.variables].apply(pd.to_numeric, errors="coerce")
-    st.dataframe(
+    diagnostic_table(
         typical.groupby(labels).mean().join(labels.value_counts().rename("Effectif")),
         width="stretch",
     )
@@ -385,7 +385,7 @@ def _clusters(
             transitions = class_transitions(
                 labels, time, campaign=frame[campaign] if campaign else None, max_gap_minutes=gap
             )
-            st.dataframe(transitions, hide_index=True, width="stretch")
+            diagnostic_table(transitions, hide_index=True, width="stretch")
             st.caption(
                 "Une transition relie deux relevés adjacents de classes différentes "
                 "dans une séquence continue et datée de la même campagne."
@@ -595,11 +595,11 @@ def _validation(
                 int(k),
                 alpha,
             )
-            st.dataframe(result.metrics, hide_index=True, width="stretch")
+            diagnostic_table(result.metrics, hide_index=True, width="stretch")
             with st.expander("Coefficients, VIP, scores et loadings PLS"):
-                st.dataframe(result.coefficients, width="stretch")
-                st.dataframe(result.loadings.rename_axis("Variable"), width="stretch")
-                st.dataframe(
+                diagnostic_table(result.coefficients, width="stretch")
+                diagnostic_table(result.loadings.rename_axis("Variable"), width="stretch")
+                diagnostic_table(
                     result.scores.set_axis(result.scores.index + 1).rename_axis("Observation"),
                     width="stretch",
                 )
@@ -669,7 +669,7 @@ def _validation(
             cadence=cadence,
             campaign=campaign,
         )
-        st.dataframe(table, hide_index=True, width="stretch")
+        diagnostic_table(table, hide_index=True, width="stretch")
         st.caption(
             "Pour chaque mesure, les deux modèles utilisent les mêmes lignes et estiment "
             "la mesure masquée à partir des autres entrées. MAE et RMSE sont exprimées "
