@@ -210,8 +210,8 @@ def _projections(
                     text=model.variables,
                     mode="markers+text",
                     textposition="top center",
-                    cliponaxis=False,
-                    hovertemplate="%{text}<br>%{x:.3f} / %{y:.3f}<extra></extra>",
+                    hovertemplate=f"%{{text}}<br>{first} %{{x:.6g}}"
+                    f"<br>{second} %{{y:.6g}}<extra></extra>",
                 )
             )
             fig.update_layout(
@@ -220,7 +220,11 @@ def _projections(
                 height=370,
                 margin={"l": 40, "r": 40, "t": 30, "b": 30},
             )
-            display_plotly(fig, key=f"advanced_loadings_{view.key}_{first}_{second}")
+            display_plotly(
+                fig,
+                key=f"advanced_loadings_{view.key}_{first}_{second}",
+                numeric_axes=(first, second),
+            )
     else:
         st.caption("Retenez deux composantes pour afficher les projections sur un plan.")
         st.dataframe(

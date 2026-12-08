@@ -219,6 +219,43 @@ def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypat
     assert trace["mode"] == "markers+text"
     assert len(figure["layout"]["shapes"]) == 2
 
+    def bound(session, label):
+        return next(item for item in session.number_input if item.label == label)
+
+    def layouts(session):
+        scores, loadings = session.get("plotly_chart")
+        return tuple(json.loads(chart.proto.spec)["layout"] for chart in (scores, loadings))
+
+    scores_before, loadings_before = layouts(reopened)
+    assert "scaleanchor" not in loadings_before["yaxis"]
+    bound(reopened, "CP1 minimum").set_value(0.315).run()
+    _, partial = layouts(reopened)
+    assert partial["xaxis"]["autorange"]
+    assert partial["xaxis"]["autorangeoptions"] == {"minallowed": 0.315}
+    assert partial["yaxis"] == loadings_before["yaxis"]
+    bound(reopened, "CP1 maximum").set_value(0.342).run()
+    bound(reopened, "CP2 minimum").set_value(-0.41).run()
+    bound(reopened, "CP2 maximum").set_value(0.92).run()
+    scores_after, zoomed = layouts(reopened)
+    assert scores_after == scores_before
+    assert zoomed["xaxis"]["range"] == [0.315, 0.342]
+    assert zoomed["yaxis"]["range"] == [-0.41, 0.92]
+
+    bound(reopened, "CP1 minimum").set_value(0.4).run()
+    assert any("Le minimum CP1" in error.value for error in reopened.error)
+    assert layouts(reopened)[1]["xaxis"] == zoomed["xaxis"]
+    restored = AppTest.from_file(str(_app()), default_timeout=30).run()
+    restored.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    assert bound(restored, "CP1 minimum").value == 0.315
+    assert layouts(restored)[1] == zoomed
+    next(b for b in restored.button if b.label == "Réinitialiser CP1").click().run()
+    _, reset = layouts(restored)
+    assert bound(restored, "CP1 minimum").value is None
+    assert bound(restored, "CP1 maximum").value is None
+    assert reset["xaxis"] == loadings_before["xaxis"]
+    assert reset["yaxis"] == zoomed["yaxis"]
+    assert not restored.error and not restored.exception
+
 
 def test_time_windows_axis_limits_and_groups_are_shared_with_scores(
     tmp_path: Path, monkeypatch

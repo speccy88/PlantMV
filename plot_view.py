@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
-from pydantic import Field
+from pydantic import Field, FiniteFloat
 from streamlit.components.v2.types import ComponentRenderer
 from streamlit.elements.lib.layout_utils import Width
 from streamlit.runtime import Runtime
@@ -30,6 +30,7 @@ _AXIS = re.compile(r"[xy]axis(?:[2-9]|[1-9][0-9]+)?")
 _SCOPE = "_plantmv_plot_presentation"
 type Limit = str | float
 type Bounds = tuple[Limit, Limit]
+type NumericBounds = tuple[FiniteFloat | None, FiniteFloat | None]
 
 
 class SavedAxis(StrictModel):
@@ -40,6 +41,7 @@ class SavedAxis(StrictModel):
 class ChartViewport(StrictModel):
     axes: dict[str, SavedAxis] = Field(default_factory=dict)
     hidden: set[str] = Field(default_factory=set)
+    numeric_bounds: dict[str, NumericBounds] = Field(default_factory=dict)
 
 
 def bind_plot_view(workspace: Path, presentation_identity: str) -> None:
@@ -130,11 +132,10 @@ def _definition(figure: go.Figure) -> tuple[dict[str, tuple[str, bool]], list[st
             if axis_name.startswith("y") and "yaxis2" in layout
             else []
         )
-        signature = json.dumps(
-            [axis.get("range"), axis.get("autorange"), axis.get("type"), title, owners],
-            default=str,
-            ensure_ascii=False,
-        )
+        settings = [axis.get("range"), axis.get("autorange"), axis.get("type"), title, owners]
+        if axis.get("autorangeoptions"):
+            settings.append(axis["autorangeoptions"])
+        signature = json.dumps(settings, default=str, ensure_ascii=False)
         axes[axis_name] = (signature, _date_axis(figure, axis_name, axis.get("type")))
     groups = [
         str(t.legendgroup or t.name) if t.legendgroup or t.name else None for t in figure.data
@@ -217,8 +218,81 @@ def _capture(
     )
 
 
+def _valid_numeric_bounds(limits: NumericBounds) -> bool:
+    low, high = limits
+    return all(v is None or math.isfinite(v) for v in limits) and (
+        low is None or high is None or low < high
+    )
+
+
+def _numeric_axis_controls(
+    figure: go.Figure,
+    path: Path,
+    host: str,
+    state: ChartViewport,
+    labels: tuple[str, str],
+) -> None:
+    def save_axis(axis: str, keys: tuple[str, str], reset: bool = False) -> None:
+        limits = (None, None) if reset else (st.session_state[keys[0]], st.session_state[keys[1]])
+        if not _valid_numeric_bounds(limits):
+            return
+        with analysis_write_lock(path.parent):
+            latest = _load(path)
+            before = latest.model_dump()
+            latest.axes.pop(axis, None)
+            if limits == (None, None):
+                latest.numeric_bounds.pop(axis, None)
+            else:
+                latest.numeric_bounds[axis] = limits
+            if latest.model_dump() != before:
+                _atomic_write(path, latest.model_dump_json(indent=2).encode())
+        if reset:
+            for widget in keys:
+                st.session_state[widget] = None
+
+    with st.expander("Bornes des axes"):
+        st.caption("Laissez une borne vide pour utiliser une limite automatique.")
+        for axis, label, column in zip(("xaxis", "yaxis"), labels, st.columns(2), strict=True):
+            saved = state.numeric_bounds.get(axis, (None, None))
+            keys = (f"plot_min_{host}_{axis}", f"plot_max_{host}_{axis}")
+            with column:
+                minimum, maximum = (
+                    st.number_input(
+                        f"{label} {side}",
+                        value=value,
+                        placeholder="Auto",
+                        step=0.001,
+                        format="%.6f",
+                        key=widget,
+                        on_change=save_axis,
+                        args=(axis, keys),
+                    )
+                    for widget, side, value in zip(keys, ("minimum", "maximum"), saved, strict=True)
+                )
+                if not _valid_numeric_bounds((minimum, maximum)):
+                    st.error(f"Le minimum {label} doit être inférieur au maximum.")
+                st.button(
+                    f"Réinitialiser {label}",
+                    key=f"plot_reset_{host}_{axis}",
+                    on_click=save_axis,
+                    args=(axis, keys, True),
+                )
+            low, high = saved
+            if low is not None and high is not None:
+                figure.update_layout({axis: {"range": [low, high], "autorange": False}})
+            elif low is not None or high is not None:
+                plot_axis = figure.layout[axis]
+                plot_axis.range = None
+                plot_axis.autorange = True
+                plot_axis.autorangeoptions = (
+                    {"minallowed": low} if low is not None else {"maxallowed": high}
+                )
+
+
 @contextmanager
-def remember_plot_view(figure: go.Figure, key: str) -> Iterator[None]:
+def remember_plot_view(
+    figure: go.Figure, key: str, *, numeric_axes: tuple[str, str] | None = None
+) -> Iterator[None]:
     scope = st.session_state.get(_SCOPE)
     if scope is None:
         yield
@@ -226,8 +300,10 @@ def remember_plot_view(figure: go.Figure, key: str) -> Iterator[None]:
     workspace, identity = scope
     host = hashlib.sha256(f"{identity}/{key}".encode()).hexdigest()
     path = Path(workspace) / "exploration" / "zoom" / f"{host}.json"
-    axes, groups = _definition(figure)
     state = _load(path)
+    if numeric_axes is not None:
+        _numeric_axis_controls(figure, path, host, state, numeric_axes)
+    axes, groups = _definition(figure)
     if any(n in axes and s.baseline != axes[n][0] for n, s in state.axes.items()):
         with analysis_write_lock(path.parent):
             state = _load(path)
@@ -252,7 +328,13 @@ def remember_plot_view(figure: go.Figure, key: str) -> Iterator[None]:
         _capture(path, host, axes, groups, initial)
 
 
-def display_plotly(figure: go.Figure, *, key: str, width: Width = "stretch") -> None:
+def display_plotly(
+    figure: go.Figure,
+    *,
+    key: str,
+    width: Width = "stretch",
+    numeric_axes: tuple[str, str] | None = None,
+) -> None:
     """Display a native Plotly chart and restore its viewport and legend on this sheet."""
-    with remember_plot_view(figure, key):
+    with remember_plot_view(figure, key, numeric_axes=numeric_axes):
         st.plotly_chart(figure, key=scoped_chart_key(key), width=width)

@@ -1379,22 +1379,21 @@ def _render_pca_plots(
                 marker={"color": "#25628d", "size": 8},
                 textfont={"size": 11},
                 textposition=["top right" if x <= 0 else "top left" for x in loadings[cp1]],
-                cliponaxis=False,
-                hovertemplate=f"%{{text}}<br>{cp1} %{{x:.4g}}<br>{cp2} %{{y:.4g}}<extra></extra>",
+                hovertemplate=f"%{{text}}<br>{cp1} %{{x:.6g}}<br>{cp2} %{{y:.6g}}<extra></extra>",
                 showlegend=False,
             )
         )
-        axis = {"range": [-extent, extent], "constrain": "domain", "zeroline": False}
+        axis = {"range": [-extent, extent], "zeroline": False}
         loading_plot.update_layout(
             xaxis={**axis, "title": x_title},
-            yaxis={**axis, "title": y_title, "scaleanchor": "x"},
+            yaxis={**axis, "title": y_title},
             height=420,
             margin={"l": 45, "r": 20, "t": 20, "b": 45},
         )
         origin = {"color": "#83919b", "width": 1, "dash": "dash"}
         loading_plot.add_hline(y=0, line=origin, layer="below")
         loading_plot.add_vline(x=0, line=origin, layer="below")
-        display_plotly(loading_plot, key="pca_loadings")
+        display_plotly(loading_plot, key="pca_loadings", numeric_axes=(cp1, cp2))
         st.caption("Les coordonnées sont les coefficients des variables sur CP1 et CP2.")
 
 

@@ -192,6 +192,10 @@ def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
     assert select(reopened, "Composante horizontale").value == "CP2"
     assert select(reopened, "Composante verticale").value == "CP1"
     assert loading(reopened)["layout"]["xaxis"]["range"] == [-0.2, 0.3]
+    next(w for w in reopened.number_input if w.label == "CP1 minimum").set_value(-0.1).run()
+    next(w for w in reopened.number_input if w.label == "CP1 maximum").set_value(0.4).run()
+    assert loading(reopened)["layout"]["yaxis"]["range"] == [-0.1, 0.4]
+    assert loading(reopened)["layout"]["xaxis"]["range"] == [-0.2, 0.3]
     next(w for w in reopened.number_input if w.label == "Nombre de composantes retenues").set_value(
         3
     )
@@ -204,6 +208,9 @@ def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
     next(w for w in fresh.number_input if w.label == "Nombre de composantes retenues").set_value(3)
     next(w for w in fresh.button if w.label == "Ajuster le modèle ACP").click().run()
     assert select(fresh, "Composante horizontale").value == "CP3"
+    assert "range" not in loading(fresh)["layout"]["yaxis"]
+    select(fresh, "Composante horizontale").set_value("CP2").run()
+    assert loading(fresh)["layout"]["yaxis"]["range"] == [-0.1, 0.4]
     assert not fresh.error and not fresh.exception
 
 

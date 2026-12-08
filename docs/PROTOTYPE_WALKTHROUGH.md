@@ -117,6 +117,14 @@ Le calcul centre et réduit les variables sélectionnées et utilise leurs obser
 avec des valeurs finies. L’ellipse est délimitée par le 95e percentile des distances des scores
 standardisés. Elle apparaît lorsque la projection comporte deux dimensions de variance non nulle.
 
+#### Régler les axes de la projection des variables
+
+1. Sous **Projection des variables**, ouvrez **Bornes des axes**. Dans **Diagnostics ACP**, ce panneau se trouve sous **Projections et validation** et utilise les composantes retenues pour les axes horizontal et vertical.
+2. Pour distinguer des coefficients proches sur CP1, saisissez ses bornes dans **CP1 minimum** et **CP1 maximum**. L’exemple ci-dessous affiche CP1 de 0,285 à 0,360 avec des données simulées. Les champs de CP2 contrôlent la plage verticale indépendamment. Une borne vide utilise une limite automatique.
+3. Survolez un point pour lire ses deux coefficients. **Réinitialiser CP1** ou **Réinitialiser CP2** rétablit la plage initiale de l’axe correspondant. La feuille retrouve ses bornes à la réouverture. Dans **Diagnostics ACP**, chaque paire de composantes possède ses propres réglages.
+
+![Bornes indépendantes de CP1 et CP2 dans la projection des variables sur données simulées.](images/acp-bornes-axes.png)
+
 #### Retrouver une sélection du score plot dans les mesures de la chaudière
 
 1. Dans une même analyse de `Chaudiere-BLRB-Detection.xlsx`, feuille Excel `Data`, créez deux feuilles de travail, une **ACP** et une **Série temporelle détaillée**. Choisissez **Brutes**. Pour l’ACP, sélectionnez `FIC_LiqueurNoire`, `FIC_vapeur`, `FIC_air1`, `FIC_air2` et `FIC_air3`. Avec les 12 139 relevés du classeur fourni, CP1 explique **58,7 %** de la variance de ces cinq débits et CP2 **26,2 %**. Les coordonnées d’un point donnent ses scores sur ces axes. Les pourcentages décrivent la variance du jeu de données.
