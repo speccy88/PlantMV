@@ -43,6 +43,8 @@ Une **Nouvelle analyse** démarre sans groupe, même si elle utilise le même fi
 
 La carte **Analyse principale** donne accès au travail réalisé avant la création des analyses nommées.
 
+Dans les séries temporelles, le lasso ou le rectangle met en évidence les points retenus. Les autres points restent visibles en transparence. Ouvrez **Sélection et groupes** pour enregistrer les observations sélectionnées.
+
 Un groupe créé sur le plateau de SO₂ dans l’analyse des fumées peut servir à comparer ces mêmes observations dans son ACP. Dans l’analyse de production, vous pouvez créer un groupe différent sur les arrêts et fixer des plages de débit propres à cette analyse.
 
 ### Organiser les feuilles de travail d’une analyse

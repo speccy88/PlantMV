@@ -559,6 +559,7 @@ def add_observation_points(
     color: str = _BASE_COLOR,
     heat: pd.Series | None = None,
     heat_title: str = "",
+    trace_type: type[go.Scatter] | type[go.Scattergl] = go.Scattergl,
 ) -> None:
     """Draw points indexed by zero-based source row and retain that identity in selection events."""
 
@@ -601,7 +602,7 @@ def add_observation_points(
             return
         show_legend = not any(trace.name == label and trace.showlegend for trace in figure.data)
         figure.add_trace(
-            go.Scattergl(
+            trace_type(
                 x=data["x"],
                 y=data["y"],
                 mode="markers",

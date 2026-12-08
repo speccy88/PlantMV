@@ -116,7 +116,7 @@ def _add_measurements(
     values = window[variable].where(rows.isin(view.visible))
     if line:
         figure.add_trace(
-            go.Scattergl(
+            go.Scatter(
                 x=window.index,
                 y=values,
                 mode="lines",
@@ -146,7 +146,11 @@ def _add_measurements(
     ungrouped_name = label
     while ungrouped_name in group_names:
         ungrouped_name += " (sans groupe)"
-    add_observation_points(figure, points, view, name=ungrouped_name, color=point_color)
+    # Multiple linked panels rerender together after a selection. SVG keeps their markers
+    # visible even when the browser runs out of WebGL contexts.
+    add_observation_points(
+        figure, points, view, name=ungrouped_name, color=point_color, trace_type=go.Scatter
+    )
     if overlay_color is None:
         return
 
@@ -161,7 +165,7 @@ def _add_measurements(
     ):
         # A variable-level key must not borrow the style of the first saved group.
         legend_color = "#68737d" if overlay_color == "Par groupe" else color
-        figure.add_scattergl(
+        figure.add_scatter(
             x=[None],
             y=[None],
             mode="markers",

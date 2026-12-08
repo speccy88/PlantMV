@@ -64,6 +64,7 @@ def test_grid_paging_detail_and_return_share_range_styles_and_selection(
         string_value=json.dumps({"selection": {"points": [{"customdata": [1]}], "box": []}}),
     )
     app._run(event)
+    assert all(trace["type"] == "scatter" for panel in _curves(app) for trace in panel["data"])
     assert _curves(app)[1]["data"][1]["selectedpoints"] == [0]
 
     _widget(app.button, "Ouvrir le détail").click().run()
