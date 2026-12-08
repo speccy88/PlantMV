@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 """Inspect and control the observation groups displayed on the series charts."""
 
 from __future__ import annotations
@@ -55,6 +54,6 @@ def render_series_inspector(group_project: Path | None, view: ObservationView) -
             key=key,
             on_change=change_visibility,
             args=(name, key),
-            help="Afficher ou masquer ce groupe dans les filtres d’affichage de l’analyse.",
+            help="Un point reste visible si au moins un de ses groupes est affiché.",
         )
     render_observation_groups(group_project, view)

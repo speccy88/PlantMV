@@ -112,12 +112,8 @@ def render_variable_statistics(
         st.info("L’analyse ne contient aucune variable numérique.")
         return
     if by_group:
-        membership = view.labels(rows)
-        names: list[str | None] = [
-            g.name for g in view.groups.groups if membership.eq(g.name).any()
-        ]
-        if membership.isna().any():
-            names.append(None)
+        samples = {name: sample for name, sample in view.rows_by_group(rows).items() if len(sample)}
+        names = list(samples)
         ungrouped = "Observations sans groupe" if "Sans groupe" in names else "Sans groupe"
         saved_groups = settings.statistic_groups
         chosen: Sequence[str | None] = st.multiselect(
@@ -133,8 +129,7 @@ def render_variable_statistics(
             return
         tables = []
         for name in chosen:
-            mask = membership.isna() if name is None else membership.eq(name).fillna(False)
-            part = variable_statistics(numeric.iloc[mask.to_numpy(dtype=bool)])
+            part = variable_statistics(numeric.iloc[rows.isin(samples[name])])
             part.insert(1, "Groupe", ungrouped if name is None else name)
             tables.append(part)
         table = pd.concat(tables, ignore_index=True)

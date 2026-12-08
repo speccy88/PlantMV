@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import hashlib
+from collections import defaultdict
 from dataclasses import dataclass
+from functools import cached_property
 from html import escape
 from pathlib import Path
 
@@ -34,6 +36,10 @@ _SYMBOLS = {
 }
 _BASE_COLOR = "#246c99"
 GROUP_NAME_DRAFT_PREFIX = "observation_group_draft_"
+_GROUP_ACTIONS = {
+    "move": "Déplacer les points vers ce groupe",
+    "keep": "Ajouter les points et conserver leurs groupes actuels",
+}
 
 
 @dataclass(frozen=True)
@@ -43,10 +49,30 @@ class ObservationView:
     selection: frozenset[int]
     visible: pd.Index
     revision: int
+    hidden: frozenset[str | None] = frozenset()
+
+    @cached_property
+    def memberships(self) -> dict[int, list[str]]:
+        names: dict[int, list[str]] = defaultdict(list)
+        for group in self.groups.groups:
+            for row in group.rows:
+                names[row].append(group.name)
+        return dict(names)
 
     def labels(self, rows: pd.Index) -> pd.Series:
-        membership = {row: group.name for group in self.groups.groups for row in group.rows}
-        return pd.Series(rows.map(membership), index=rows, dtype="string")
+        names = [" · ".join(self.memberships.get(row, ())) or pd.NA for row in rows]
+        return pd.Series(names, index=rows, dtype="string")
+
+    def rows_by_group(self, rows: pd.Index) -> dict[str | None, pd.Index]:
+        """Sample each shown group independently, retaining the order of the source rows."""
+        samples: dict[str | None, pd.Index] = {
+            group.name: rows[rows.isin(group.rows)]
+            for group in self.groups.groups
+            if group.name not in self.hidden
+        }
+        if None not in self.hidden:
+            samples[None] = rows[~rows.isin(self.memberships)]
+        return samples
 
 
 @dataclass(frozen=True)
@@ -89,9 +115,8 @@ def _new_group_name(name_input: str, draft_key: str) -> None:
     st.text_input("Nom du nouveau groupe", max_chars=80, key=name_input, on_change=remember_name)
 
 
-def _edit_groups(
-    root: Path, key: str, groups: ObservationGroups, selection: frozenset[int]
-) -> None:
+def _edit_groups(root: Path, view: ObservationView) -> None:
+    key, groups, selection = view.key, view.groups, view.selection
     names = {group.name: group for group in groups.groups}
     editor_key = f"observation_group_edit_{key}"
     confirmation_key = f"observation_group_confirm_{key}"
@@ -111,6 +136,8 @@ def _edit_groups(
     created_key = f"observation_group_created_{key}"
     draft_key = f"{GROUP_NAME_DRAFT_PREFIX}{key}"
     name_input = f"observation_group_name_{key}"
+    overlap = groups.rows_in_other_groups(selection, editing)
+    action_key = f"{form_key}_membership_{view.revision}"
 
     if group is None:
         _new_group_name(name_input, draft_key)
@@ -134,13 +161,19 @@ def _edit_groups(
             if style.name != editing and not selection:
                 raise ValueError("Sélectionnez des observations dans un graphique.")
             add_selection = group is None or st.session_state[f"{form_key}_add_selection"]
+            rows = selection if add_selection else frozenset()
+            action = st.session_state.get(action_key)
 
             def assign_group(current: ObservationGroups) -> ObservationGroups:
                 if group is None and any(
                     name.casefold() == existing.name.casefold() for existing in current.groups
                 ):
                     raise ValueError("Choisissez un nom différent des groupes existants.")
-                return current.assign(style, selection if add_selection else ())
+                if action is None and current.rows_in_other_groups(rows, editing):
+                    raise ValueError(
+                        "Choisissez une action pour les observations déjà affectées à un groupe."
+                    )
+                return current.assign(style, rows, keep_memberships=action == "keep")
 
             update_observation_groups(root, key, assign_group)
         except (PlantEnergyModelerError, OSError, ValueError) as exc:
@@ -171,6 +204,23 @@ def _edit_groups(
                 "Ajouter la sélection à ce groupe",
                 disabled=not selection,
                 key=f"{form_key}_add_selection",
+            )
+        if overlap:
+            label = (
+                "observation sélectionnée est déjà affectée"
+                if len(overlap) == 1
+                else "observations sélectionnées sont déjà affectées"
+            )
+            st.caption(f"{len(overlap):,} {label} à un autre groupe.")
+            st.radio(
+                "Observations déjà dans un groupe",
+                list(_GROUP_ACTIONS),
+                index=None,
+                format_func=_GROUP_ACTIONS.__getitem__,
+                key=action_key,
+                help="Ce choix s’applique aux observations ajoutées à ce groupe."
+                if group is not None
+                else None,
             )
         st.form_submit_button(
             "Enregistrer le groupe",
@@ -218,7 +268,8 @@ def _group_removal(
 
     st.warning(
         f"Supprimer le groupe « {name} » dans toutes les feuilles de cette analyse ? "
-        "Ses observations deviennent Sans groupe. Les rognages enregistrés s’appliquent "
+        "Les observations de ce groupe conservent leurs autres appartenances. "
+        "Les rognages enregistrés s’appliquent "
         "selon leur état dans Prétraitement."
     )
     confirm, cancel = st.columns(2, gap="small")
@@ -251,7 +302,7 @@ def render_observation_groups(
             on_click=_clear_selection,
             args=(view.key,),
         )
-        _edit_groups(root, view.key, view.groups, selected)
+        _edit_groups(root, view)
     if created := st.session_state.pop(f"observation_group_created_{view.key}", None):
         st.success(f"Groupe « {created} » enregistré.")
     if deleted := st.session_state.pop(f"observation_group_deleted_{view.key}", None):
@@ -382,19 +433,22 @@ def observation_controls(
             key=f"observation_hidden_{key}",
             on_change=save_control,
             args=("hidden", f"observation_hidden_{key}"),
-            help="Masque ces groupes sur les feuilles de l’analyse.",
+            help="Une observation reste visible si au moins un de ses groupes est affiché.",
         )
         if hidden:
             criteria.append(
                 "Groupes masqués · " + ", ".join(name or "Sans groupe" for name in hidden)
             )
-            hidden_rows = {
-                row for group in groups.groups if group.name in hidden for row in group.rows
+            shown = {
+                row for group in groups.groups if group.name not in hidden for row in group.rows
             }
-            mask &= ~np.isin(np.arange(len(frame)), list(hidden_rows))
             if None in hidden:
-                grouped = {row for group in groups.groups for row in group.rows}
-                mask &= np.isin(np.arange(len(frame)), list(grouped))
+                mask &= np.isin(np.arange(len(frame)), list(shown))
+            else:
+                blocked = {
+                    row for group in groups.groups if group.name in hidden for row in group.rows
+                }
+                mask &= ~np.isin(np.arange(len(frame)), list(blocked - shown))
         only_selected = st.checkbox(
             "Afficher uniquement la sélection",
             disabled=not selected,
@@ -492,6 +546,7 @@ def observation_controls(
         selected,
         pd.Index(np.flatnonzero(mask)),
         st.session_state.get(f"observation_revision_{key}", 0),
+        frozenset(hidden),
     )
 
 
@@ -507,8 +562,16 @@ def add_observation_points(
 ) -> None:
     """Draw points indexed by zero-based source row and retain that identity in selection events."""
 
-    labels = view.labels(points.index)
+    samples = view.rows_by_group(points.index)
     info = points["info"]
+    shared = {
+        row: "<br>Groupes · " + escape(" · ".join(names))
+        for row, names in view.memberships.items()
+        if len(names) > 1
+    }
+    if shared:
+        membership_info = pd.Series(points.index.map(shared), index=points.index, dtype="string")
+        info = info + membership_info.fillna("")
     visible_heat = None
     gradient = False
     if heat is not None:
@@ -532,8 +595,8 @@ def add_observation_points(
                     }
                 )
 
-    def trace(mask: pd.Series, label: str, marker: dict[str, object]) -> None:
-        data = points.loc[mask]
+    def trace(rows: pd.Index, label: str, marker: dict[str, object]) -> None:
+        data = points.loc[rows]
         if data.empty:
             return
         show_legend = not any(trace.name == label and trace.showlegend for trace in figure.data)
@@ -554,23 +617,31 @@ def add_observation_points(
             )
         )
 
-    def draw_group(mask: pd.Series, label: str, marker: dict[str, object]) -> None:
+    def draw_group(rows: pd.Index, label: str, marker: dict[str, object]) -> None:
         if visible_heat is None:
-            trace(mask, label, marker)
+            trace(rows, label, marker)
             return
-        measured = mask & visible_heat.notna()
+        available = visible_heat.loc[rows].notna().to_numpy()
+        measured = rows[available]
         if gradient:
             style = {"color": visible_heat.loc[measured].tolist(), "coloraxis": "coloraxis"}
         else:
             # A constant measure has one midpoint color with a border for visibility.
             style = {"color": "#ffffbf", "line": {"width": 1, "color": "#756b48"}}
         trace(measured, label, {**marker, **style})
-        trace(mask & visible_heat.isna(), label, {**marker, "color": "#657480"})
+        trace(rows[~available], label, {**marker, "color": "#657480"})
 
-    draw_group(labels.isna(), name, {"color": color, "size": 5, "symbol": "circle", "opacity": 0.7})
-    for group in view.groups.groups:
+    if None in samples:
+        while name in samples:
+            name += " (sans affectation)"
         draw_group(
-            labels.eq(group.name).fillna(False),
+            samples[None], name, {"color": color, "size": 5, "symbol": "circle", "opacity": 0.7}
+        )
+    for group in view.groups.groups:
+        if group.name not in samples:
+            continue
+        draw_group(
+            samples[group.name],
             group.name,
             {
                 "color": group.color,

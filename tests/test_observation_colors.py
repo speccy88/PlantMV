@@ -13,7 +13,7 @@ def plot(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parents[1]))
     from observation_view import ObservationView, add_observation_points
 
-    def render(rows, heat, grouped=()):
+    def render(rows, heat, grouped=(), *, shared=(), hidden=()):
         ids = pd.Index(rows, dtype=int)
         points = pd.DataFrame({"x": ids, "y": -ids, "info": ids.map(str)}, index=ids)
         groups = ObservationGroups(
@@ -23,8 +23,12 @@ def plot(monkeypatch):
                 )
             ]
         )
+        if shared:
+            groups = groups.assign(
+                ObservationGroup(name="Régime A", color="#116699"), shared, keep_memberships=True
+            )
         figure = go.Figure()
-        view = ObservationView("essai", groups, frozenset(), ids, 0)
+        view = ObservationView("essai", groups, frozenset(), ids, 0, frozenset(hidden))
         add_observation_points(
             figure, points, view, name="Sans groupe", heat=heat, heat_title="X<Y"
         )
@@ -93,3 +97,16 @@ def test_constant_or_unavailable_measure_avoids_a_spurious_colorbar(plot):
     assert "coloraxis" not in unavailable.layout.to_plotly_json()
     assert len({trace.marker.color for trace in unavailable.data}) == 1
     assert all("Indisponible" in text for trace in unavailable.data for text in trace.text)
+
+
+def test_shared_points_are_in_each_shown_trace_with_the_same_source_row(plot):
+    chart = plot([2, 4, 7], None, grouped=(2, 4), shared=(4, 7))
+    assert {trace.name: trace.customdata[:, 0].tolist() for trace in chart.data} == {
+        "Régime B": [2, 4],
+        "Régime A": [4, 7],
+    }
+    assert all(
+        any("Groupes · Régime B · Régime A" in label for label in t.text) for t in chart.data
+    )
+    filtered = plot([4, 7], None, grouped=(2, 4), shared=(4, 7), hidden=("Régime B",))
+    assert [(t.name, t.customdata[:, 0].tolist()) for t in filtered.data] == [("Régime A", [4, 7])]

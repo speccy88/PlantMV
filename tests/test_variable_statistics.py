@@ -52,7 +52,7 @@ def test_statistics_table_switches_population_groups_and_columns(tmp_path, monke
         ObservationGroups(
             groups=[
                 ObservationGroup(name="Quart A", color="#123456", rows=[0, 2]),
-                ObservationGroup(name="Quart B", color="#654321", rows=[1]),
+                ObservationGroup(name="Quart B", color="#654321", rows=[0, 1]),
             ]
         ),
     )
@@ -72,6 +72,11 @@ def test_statistics_table_switches_population_groups_and_columns(tmp_path, monke
     app = launch()
     assert table(app).set_index("Nom")["Compte"].to_dict() == {"Air": 4, "Vapeur": 3}
     next(r for r in app.radio if r.label == "Calcul des statistiques").set_value("Par groupe").run()
+    assert table(app).query("Nom == 'Air'").set_index("Groupe")["Compte"].to_dict() == {
+        "Quart A": 2,
+        "Quart B": 2,
+        "Sans groupe": 1,
+    }
     next(w for w in app.multiselect if w.label == "Groupes à comparer").set_value(["Quart A"]).run()
     result = table(app).set_index("Nom")
     assert result["Groupe"].tolist() == ["Quart A", "Quart A"]

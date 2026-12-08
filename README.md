@@ -89,6 +89,9 @@ Within the analysis, choose **Feuilles** under **Espace de l’analyse**. Choose
 scatter plot, box plot, correlation matrix, statistics table or PCA view. Reopen it under **Feuille active**.
 The sheets share their analysis groups and display filters. Each sheet keeps its view, scales and selected preparation stage.
 For example, a group selected in a time chart can also be compared in a box plot or PCA scores.
+When selected observations already belong to a group, **Sélection et groupes** lets you move
+them to the target group or keep their existing memberships and add the target group.
+[Guide des groupes](docs/PROTOTYPE_WALKTHROUGH.md#groupes-et-filtres-communs-aux-vues-dune-analyse)
 
 Choose **Prétraitement** under **Espace de l’analyse** to remove observations or mask cells (**Rognage**),
 smooth a measurement (**Lissage**) or apply **Autres transformations**. Preview an EWMA, moving mean or

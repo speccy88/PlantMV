@@ -61,15 +61,14 @@ class ObservationGroups(StrictModel):
         if len(set(ids)) != len(ids):
             raise ValueError("Chaque rognage doit avoir un identifiant unique.")
         names = [group.name.casefold() for group in self.groups]
-        rows = [row for group in self.groups for row in group.rows]
-        if (
-            len(set(names)) != len(names)
-            or len(set(rows)) != len(rows)
-            or any(row < 0 for row in rows)
-        ):
-            raise ValueError(
-                "Les noms de groupe et les identifiants de ligne doivent être uniques."
-            )
+        if len(set(names)) != len(names):
+            raise ValueError("Les noms de groupe doivent être uniques.")
+        for group in self.groups:
+            if len(set(group.rows)) != len(group.rows) or any(row < 0 for row in group.rows):
+                raise ValueError(
+                    "Les identifiants de ligne doivent être positifs ou nuls et "
+                    "uniques dans un même groupe."
+                )
         return self
 
     def _trim_position(self, trim_id: str) -> int:
@@ -95,8 +94,24 @@ class ObservationGroups(StrictModel):
             update={"groups": [group for group in self.groups if group.name != name]}
         )
 
-    def assign(self, group: ObservationGroup, selection: Collection[int]) -> ObservationGroups:
-        assigned = set(selection)
+    def rows_in_other_groups(self, selection: Collection[int], target: str | None) -> set[int]:
+        selected = set(selection)
+        return {
+            row
+            for group in self.groups
+            if group.name != target
+            for row in selected.intersection(group.rows)
+        }
+
+    def assign(
+        self,
+        group: ObservationGroup,
+        selection: Collection[int],
+        *,
+        keep_memberships: bool = False,
+    ) -> ObservationGroups:
+        selected = set(selection)
+        assigned = selected.copy()
         groups = []
         for existing in self.groups:
             if existing.name == group.name:
@@ -104,17 +119,14 @@ class ObservationGroups(StrictModel):
             elif existing.name.casefold() == group.name.casefold():
                 raise ConfigurationError(f"Le nom {group.name!r} est déjà utilisé.")
             else:
+                if selected and not keep_memberships:
+                    rows = [row for row in existing.rows if row not in selected]
+                    existing = existing.model_copy(update={"rows": rows})
                 groups.append(existing)
         target = group.model_copy(update={"rows": sorted(assigned)})
-        updated = [
-            existing.model_copy(
-                update={"rows": [row for row in existing.rows if row not in assigned]}
-            )
-            for existing in groups
-        ]
         index = next(
             (i for i, existing in enumerate(self.groups) if existing.name == group.name),
-            len(updated),
+            len(groups),
         )
-        updated.insert(index, target)
-        return ObservationGroups(groups=updated, steps=self.steps, notes=self.notes)
+        groups.insert(index, target)
+        return ObservationGroups(groups=groups, steps=self.steps, notes=self.notes)

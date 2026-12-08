@@ -31,17 +31,17 @@ class SampleGroup:
 
 def _named_groups(view: ObservationView) -> list[SampleGroup]:
     rows = view.visible
-    membership = view.labels(rows)
+    samples = view.rows_by_group(rows)
     groups = []
     for group in view.groups.groups:
-        source = rows[membership.eq(group.name).fillna(False).to_numpy(dtype=bool)]
+        source = samples.get(group.name, rows[:0])
         if len(source):
             groups.append(
                 SampleGroup(
                     "group/" + group.name, group.name, group.color, source, group.marker, group.size
                 )
             )
-    ungrouped = rows[membership.isna().to_numpy()]
+    ungrouped = samples.get(None, rows[:0])
     if len(ungrouped):
         label = "Sans groupe" if view.groups.groups else "Observations visibles"
         used = {group.name for group in view.groups.groups}

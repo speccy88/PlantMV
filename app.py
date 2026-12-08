@@ -1776,7 +1776,11 @@ def _multivariate_workspace() -> None:
                     width="stretch",
                     hide_index=True,
                     height=530,
-                    column_config={group_column: st.column_config.TextColumn(pinned=True)},
+                    column_config={
+                        group_column: st.column_config.TextColumn(
+                            pinned=True, help="Les appartenances multiples sont séparées par « · »."
+                        )
+                    },
                 )
 
             else:

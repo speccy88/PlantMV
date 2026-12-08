@@ -50,3 +50,18 @@ def test_empty_inputs_and_missing_groups_are_distinguished() -> None:
         "Sans groupe (2)": 1,
         "Sans groupe": 1,
     }
+
+
+def test_common_observations_count_per_group_and_once_in_overall_statistics() -> None:
+    values = pd.Series([0, 1, 2, 3, np.inf], index=[5] * 5)
+    names = pd.Series([("A",), ("A", "B"), ("B",), (), ("A", "B")])
+    result = measurement_distribution(values, names, bins=2)
+    assert result.shared_observations
+    assert result.histogram.groupby("Groupe")["Effectif"].sum().to_dict() == {
+        "A": 2,
+        "B": 2,
+        "Sans groupe": 1,
+    }
+    overall = result.statistics.set_index("Groupe").loc["Ensemble des observations"]
+    assert overall["Effectif"] == 4
+    assert overall["Moyenne"] == 1.5

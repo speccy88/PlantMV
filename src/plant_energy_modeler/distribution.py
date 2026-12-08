@@ -14,6 +14,7 @@ import pandas as pd
 class MeasurementDistribution:
     histogram: pd.DataFrame
     statistics: pd.DataFrame
+    shared_observations: bool = False
 
 
 def _edges(values: np.ndarray, bins: int) -> np.ndarray:
@@ -56,7 +57,7 @@ def _distinct_label(label: str, used: set[str]) -> str:
 def measurement_distribution(
     values: pd.Series, labels: pd.Series | None, bins: int, *, group_names: Collection[str] = ()
 ) -> MeasurementDistribution:
-    """Pair values and group labels positionally. Both outputs use the finite pairs."""
+    """Pair values with one name or a collection of names per observation, positionally."""
     if not 1 <= bins <= 250:
         raise ValueError("Le nombre de classes doit être compris entre 1 et 250.")
     if labels is not None and len(labels) != len(values):
@@ -65,23 +66,22 @@ def measurement_distribution(
     valid = np.isfinite(numeric)
     if not valid.any():
         return MeasurementDistribution(pd.DataFrame(), pd.DataFrame())
-    data = pd.DataFrame({"valeur": numeric[valid]})
-    named_groups = labels is not None
+    finite = pd.Series(numeric[valid], name="valeur")
+    shared = False
     if labels is not None:
-        names = labels.iloc[valid].astype("string")
+        names = labels.iloc[valid].reset_index(drop=True).explode().astype("string")
+        shared = names.index.has_duplicates
         ungrouped = _distinct_label("Sans groupe", set(group_names).union(names.dropna().tolist()))
-        data["groupe"] = names.fillna(ungrouped).to_numpy()
+        data = finite.to_frame().join(names.fillna(ungrouped).rename("groupe"))
     else:
-        data["groupe"] = "Période affichée"
+        data = finite.to_frame().assign(groupe="Période affichée")
 
-    edges = _edges(data["valeur"].to_numpy(), bins)
+    edges = _edges(finite.to_numpy(), bins)
     histograms = []
     summary = []
-    if named_groups:
+    if labels is not None:
         total = _distinct_label("Ensemble des observations", set(data["groupe"]))
-        summary.append(
-            {"Groupe": total, "Effectif": len(data), **descriptive_statistics(data["valeur"])}
-        )
+        summary.append({"Groupe": total, "Effectif": len(finite), **descriptive_statistics(finite)})
     for group, measurements in data.groupby("groupe", sort=False)["valeur"]:
         counts, _ = np.histogram(measurements.to_numpy(), bins=edges)
         histograms.append(
@@ -101,4 +101,6 @@ def measurement_distribution(
                 **descriptive_statistics(measurements),
             }
         )
-    return MeasurementDistribution(pd.concat(histograms, ignore_index=True), pd.DataFrame(summary))
+    return MeasurementDistribution(
+        pd.concat(histograms, ignore_index=True), pd.DataFrame(summary), shared_observations=shared
+    )

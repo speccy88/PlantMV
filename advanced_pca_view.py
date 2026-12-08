@@ -338,7 +338,11 @@ def _contributions(
     if visible.empty:
         st.info("Aucune observation complète dans les filtres actifs.")
         return
-    groups = {f"Groupe · {g.name}": visible[visible.isin(g.rows)] for g in view.groups.groups}
+    groups = {
+        f"Groupe · {name}": rows
+        for name, rows in view.rows_by_group(visible).items()
+        if name is not None
+    }
     if view.selection:
         groups = {"Sélection active": visible[visible.isin(view.selection)], **groups}
     # Make the SPE example directly inspectable before a first mouse selection.
@@ -544,10 +548,9 @@ def _diagnostics(
         origins["Sélection active"] = included[
             included.isin(view.selection) & included.isin(view.visible)
         ]
-    for g in view.groups.groups:
-        origins[f"Groupe · {g.name}"] = included[
-            included.isin(g.rows) & included.isin(view.visible)
-        ]
+    samples = view.rows_by_group(included[included.isin(view.visible)])
+    for group in view.groups.groups:
+        origins[f"Groupe · {group.name}"] = samples.get(group.name, included[:0])
     stamp = (root, view.key, data_key)
     cache_key = f"advanced_model_{view.key}"
     record_key = f"diag_restored_state_{view.key}"

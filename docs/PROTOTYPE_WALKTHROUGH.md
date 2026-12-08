@@ -232,13 +232,19 @@ Sous **Calcul des statistiques**, **Toutes les variables** donne une ligne par v
 2. Dans **Sélection et groupes**, vous pouvez saisir le nom avant ou après la sélection des points.
    Pendant la session, vous retrouvez le nom saisi si vous ajustez le lasso ou consultez une autre
    feuille de travail, puis revenez à la même analyse et à la même source. Choisissez la couleur,
-   le symbole et la taille, puis cliquez sur **Enregistrer le groupe**. PlantMV confirme la création
-   et libère le champ pour le groupe suivant. La même observation utilise le style du
-   groupe dans les deux vues de l’analyse active lorsque la coloration est réglée **Par groupe**. L’ajout à un groupe réaffecte les observations
-   qui étaient déjà membres d’un autre groupe.
-3. Dans l’espace **Feuilles**, ouvrez **Filtres d’affichage de l’analyse**. Utilisez **Groupes masqués** pour cacher un groupe, **Afficher uniquement la sélection** pour isoler les points choisis, ou **Variables à filtrer par valeur** pour indiquer un minimum ou un maximum. Les bornes sont incluses. Une valeur manquante pour une mesure filtrée écarte la ligne. Les critères actifs s’appliquent ensemble. Comparez l’effectif visible à celui qui précède les filtres. Une série ou un tableau statistique peut encore retenir moins de mesures selon la période affichée et les valeurs manquantes. L’ACP simple conserve son ajustement sur toutes les lignes complètes de son étape, même lorsqu’un filtre masque certains scores.
-4. Dans l’ACP, ouvrez **Contributions au score moyen** et choisissez un groupe ou la sélection
+   le symbole et la taille.
+3. Si **Observations déjà dans un groupe** apparaît, choisissez **Déplacer les points vers ce groupe**
+   pour retirer les points sélectionnés de leurs autres groupes. Choisissez **Ajouter les points et
+   conserver leurs groupes actuels** pour conserver les appartenances existantes et y ajouter ce
+   groupe. Cliquez sur **Enregistrer le groupe**. Vous retrouvez le même choix si vous cochez
+   **Ajouter la sélection à ce groupe** lors de la modification d’un groupe existant.
+4. Dans l’espace **Feuilles**, ouvrez **Filtres d’affichage de l’analyse**. Sous **Groupes masqués**, un point commun reste visible tant qu’au moins un de ses groupes est affiché. Utilisez **Afficher uniquement la sélection** pour isoler les points choisis, ou **Variables à filtrer par valeur** pour indiquer un minimum ou un maximum. Les bornes sont incluses. Une valeur manquante pour une mesure filtrée écarte la ligne. Les critères actifs s’appliquent ensemble. Comparez l’effectif visible à celui qui précède les filtres. Une série ou un tableau statistique peut encore retenir moins de mesures selon la période affichée et les valeurs manquantes. L’ACP simple conserve son ajustement sur toutes les lignes complètes de son étape, même lorsqu’un filtre masque certains scores.
+5. Dans l’ACP, ouvrez **Contributions au score moyen** et choisissez un groupe ou la sélection
    active. Les contributions signées d’un axe s’additionnent pour donner son score moyen.
+
+![Choix d’affectation pour un point déjà groupé, avec une sélection sur des données simulées.](images/affectation-groupes.png)
+
+Dans un graphique coloré **Par groupe**, les marqueurs d’un point commun se superposent et l’infobulle liste ses groupes. Dans **Tableau des données**, la colonne **Groupe** liste aussi les appartenances sur la même ligne. Un point commun compte dans les statistiques de chacun de ses groupes. Les statistiques sur l’ensemble des observations et les corrélations calculées sur plusieurs groupes comptent ce point une seule fois.
 
 ![Exemple simulé où la borne FIC_air1 ≤ 30 affiche 17 des 144 observations.](images/filtres-analyse.png)
 
@@ -251,7 +257,7 @@ différente ou une variable manquante sur cette ligne.
 #### Supprimer un groupe
 
 1. Dans **Séries temporelles** ou **ACP**, ouvrez **Sélection et groupes** et choisissez le nom dans **Groupe à modifier**.
-2. Cliquez sur **Supprimer le groupe**, puis sur **Confirmer la suppression**. Le groupe disparaît de toutes les feuilles de l’analyse et ses observations deviennent **Sans groupe**. Les rognages créés à partir de ce groupe continuent de s’appliquer selon leur état dans **Prétraitement → Rognage**.
+2. Cliquez sur **Supprimer le groupe**, puis sur **Confirmer la suppression**. Le groupe disparaît de toutes les feuilles de l’analyse. Chaque observation conserve ses autres appartenances et devient **Sans groupe** si celle-ci était sa seule appartenance. Les rognages créés à partir de ce groupe continuent de s’appliquer selon leur état dans **Prétraitement → Rognage**.
 
 ![Confirmation de la suppression du groupe Vapeur stable dans une analyse sur données simulées.](images/supprimer-groupe.png)
 

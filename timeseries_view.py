@@ -419,7 +419,15 @@ def _render_distribution(
             display.save(histogram_bins=bins)
         right.markdown("#### Statistiques de groupes")
         visible = rows.isin(view.visible)
-        labels = view.labels(rows[visible]) if view.groups.groups else None
+        labels = None
+        if view.groups.groups:
+            labels = pd.Series(
+                [
+                    tuple(name for name in view.memberships.get(row, ()) if name not in view.hidden)
+                    for row in rows[visible]
+                ],
+                dtype=object,
+            )
         result = measurement_distribution(
             window[variable].iloc[visible],
             labels,
@@ -429,9 +437,10 @@ def _render_distribution(
         if result.histogram.empty:
             chart_area.info("Aucune mesure finie de cette variable dans la sélection.")
             return
+        shared = result.shared_observations
         histogram = (
             alt.Chart(result.histogram)
-            .mark_bar(color=_OBSERVATION_COLOR)
+            .mark_bar(color=_OBSERVATION_COLOR, opacity=0.55 if shared else 1)
             .encode(
                 x=alt.X(
                     "Borne inférieure:Q",
@@ -440,7 +449,11 @@ def _render_distribution(
                     scale=alt.Scale(zero=False),
                 ),
                 x2=alt.X2("Borne supérieure:Q"),
-                y=alt.Y("Effectif:Q", stack="zero", title="Observations"),
+                y=alt.Y(
+                    "Effectif:Q",
+                    stack=None if shared else "zero",
+                    title="Observations par groupe" if shared else "Observations",
+                ),
                 tooltip=["Groupe:N", "Borne inférieure:Q", "Borne supérieure:Q", "Effectif:Q"],
             )
         )
@@ -458,6 +471,11 @@ def _render_distribution(
                 )
             )
         chart_area.altair_chart(histogram.properties(height=205), width="stretch")
+        if shared:
+            right.caption(
+                "Une observation commune compte dans chacun de ses groupes et une seule fois "
+                "dans l’ensemble des observations."
+            )
         right.dataframe(
             result.statistics,
             hide_index=True,

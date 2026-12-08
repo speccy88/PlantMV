@@ -76,7 +76,8 @@ def test_named_and_categorical_boxes_share_outlier_ids_and_leave_assignments_int
         groups=[
             ObservationGroup(
                 name="Régime A", color="#6239aa", marker="diamond", rows=list(range(5))
-            )
+            ),
+            ObservationGroup(name="Régime B", color="#166659", rows=list(range(4, 10))),
         ]
     )
     save_observation_groups(tmp_path, key, groups)
@@ -95,12 +96,14 @@ def test_named_and_categorical_boxes_share_outlier_ids_and_leave_assignments_int
     assert [b["median"] for b in boxes] == [[3.0], [5.0]]
     assert boxes[0]["line"]["color"] == "#6239aa"
     points = [t for t in plot["data"] if t["type"] == "scattergl"]
-    assert [_ids(t) for t in points] == [[4], [9]]
+    assert [_ids(t) for t in points] == [[4], [4]]
     assert points[0]["marker"]["symbol"] == "diamond"
     event = app._tree.get_widget_states()
     event.widgets.add(
         id=app.get("plotly_chart")[0].proto.id,
-        string_value=json.dumps({"selection": {"points": [{"customdata": [4]}]}}),
+        string_value=json.dumps(
+            {"selection": {"points": [{"customdata": [4]}, {"customdata": [4]}]}}
+        ),
     )
     app._run(event)
     assert app.session_state[f"observation_selection_{key}"] == (4,)

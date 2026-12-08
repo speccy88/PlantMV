@@ -66,7 +66,10 @@ data = pd.DataFrame(
     }
 )
 groups = ObservationGroups(
-    groups=[ObservationGroup(name="Marche", color="#117733", marker="diamond", rows=[0, 1, 5, 7])]
+    groups=[
+        ObservationGroup(name="Marche", color="#117733", marker="diamond", rows=[0, 1, 5, 7]),
+        ObservationGroup(name="Relance", color="#aa4422", rows=[0, 4]),
+    ]
 )
 view = ObservationView("obs", groups, frozenset([1]), pd.Index([0, 1, 2, 4, 5, 6]), 1)
 store = AnalysisDisplayStore(
@@ -162,7 +165,9 @@ def test_reference_chart_sort_scope_filters_drilldown_and_reopen(correlations_ap
     app._run(event)
     assert find(app.selectbox, "Variable comparée").value == "Vapeur"
     assert find(app.metric, "r de Pearson").value == "1.0000"
-    find(app.multiselect, "Groupes inclus").set_value(["Marche", None]).run()
+    find(app.multiselect, "Groupes inclus").set_value(["Marche", "Relance"]).run()
+    assert find(app.metric, "Paires finies").value == "3"
+    assert app.dataframe[0].value.loc["Air", "Paires finies"] == 3
     find(app.selectbox, "Ordre des coefficients").select("Décroissant").run()
     find(app.checkbox, "Valeur absolue |r|").check().run()
     app = correlations_app()

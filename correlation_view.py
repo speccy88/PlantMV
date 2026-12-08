@@ -54,7 +54,6 @@ def _filter_rows(
     rows = view.visible
     settings = display.settings
     if view.groups.groups:
-        labels = view.labels(rows)
         names = [group.name for group in view.groups.groups]
         groups: list[str | None] = [*names, None]
         ungrouped = "Observations sans groupe" if "Sans groupe" in names else "Sans groupe"
@@ -67,10 +66,9 @@ def _filter_rows(
             format_func=lambda name: name if name is not None else ungrouped,
         )
         display.save(correlation_groups=None if set(chosen) == set(groups) else list(chosen))
-        match = labels.isin([group for group in chosen if group is not None])
-        if None in chosen:
-            match |= labels.isna()
-        rows = rows[match.to_numpy(dtype=bool)]
+        samples = view.rows_by_group(rows)
+        selected = {row for name in chosen for row in samples.get(name, ())}
+        rows = rows[rows.isin(selected)]
     clocks = time_columns(frame, settings.clock)
     if clocks:
         limit = st.checkbox(

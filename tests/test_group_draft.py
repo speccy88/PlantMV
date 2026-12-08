@@ -141,11 +141,57 @@ def test_returning_to_a_source_file_restores_its_draft(workspace, tmp_path):
     assert _name(app).value == "Régime du classeur"
 
 
+@pytest.mark.parametrize(("action", "original_rows"), [("move", [0]), ("keep", [0, 1])])
+def test_group_creation_requires_a_choice_for_overlapping_observations(
+    workspace, tmp_path, action, original_rows
+):
+    app, source = workspace
+    key = observation_source_key(source, "Data", None)
+    original = ObservationGroup(name="Vapeur stable", rows=[0, 1], color="#116699")
+    save_observation_groups(tmp_path, key, ObservationGroups(groups=[original]))
+    app.run()
+    _name(app).set_value("Charge élevée").run()
+    _select_points(app, [1, 2])
+    label = "Observations déjà dans un groupe"
+    assert _widget(app.radio, label).value is None
+    _widget(app.button, "Enregistrer le groupe").click().run()
+    assert any("Choisissez une action" in message.value for message in app.error)
+    assert _name(app).value == "Charge élevée"
+    assert load_observation_groups(tmp_path, key).groups == [original]
+    _widget(app.radio, label).set_value(action)
+    _widget(app.button, "Enregistrer le groupe").click().run()
+    assert not app.exception and not app.error
+    assert {g.name: g.rows for g in load_observation_groups(tmp_path, key).groups} == {
+        original.name: original_rows,
+        "Charge élevée": [1, 2],
+    }
+    assert all(widget.label != label for widget in app.radio)
+    _widget(app.button, "Nouvelle feuille").click().run()
+    _widget(app.text_input, "Nom de la feuille").set_value("Appartenances")
+    _widget(app.selectbox, "Type de feuille").set_value("data")
+    _widget(app.button, "Créer la feuille").click().run()
+    table = next(df.value for df in app.dataframe if "Groupe" in df.value.columns)
+    expected = "Vapeur stable · Charge élevée" if action == "keep" else "Charge élevée"
+    assert table["Groupe"].iloc[:3].tolist() == ["Vapeur stable", expected, "Charge élevée"]
+    assert len(table) == 6
+    if action == "keep":
+        _widget(app.multiselect, "Groupes masqués").set_value([original.name]).run()
+        table = next(df.value for df in app.dataframe if "Groupe" in df.value.columns)
+        assert len(table) == 5
+        assert table["Groupe"].iloc[0] == expected
+        _widget(app.multiselect, "Groupes masqués").set_value(
+            [original.name, "Charge élevée"]
+        ).run()
+        table = next(df.value for df in app.dataframe if "Groupe" in df.value.columns)
+        assert len(table) == 3 and table["Groupe"].isna().all()
+    assert not app.exception
+
+
 def test_delete_group_is_confirmed_shared_and_preserves_its_saved_trim(workspace, tmp_path):
     app, source = workspace
     key = observation_source_key(source, "Data", None)
     group = ObservationGroup(name="Vapeur stable", rows=[0, 1], color="#116699")
-    other = ObservationGroup(name="Autre régime", rows=[2], color="#aa2211")
+    other = ObservationGroup(name="Autre régime", rows=[1, 2], color="#aa2211")
     trim = SelectionTrim(rows=[0, 1], source_group=group.name, reason="Arrêt confirmé")
     save_observation_groups(
         tmp_path, key, ObservationGroups(groups=[group, other], steps=[trim], notes="À revoir")
