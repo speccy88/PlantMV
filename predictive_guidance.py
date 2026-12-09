@@ -26,7 +26,10 @@ def choose_prediction_goal() -> str:
             "l’importance de chaque entrée dans la projection.\n"
             "- **XGBoost** et le **réseau neuronal** modélisent les relations non linéaires. "
             "Dans **Comparer les modèles**, comparez la MAE, la RMSE et le biais sur les mêmes "
-            "dates de validation pour juger du gain."
+            "dates de validation pour juger du gain.\n"
+            "- **Kumo Tabular** estime une cible numérique à partir d’exemples historiques. "
+            "Choisissez **Évaluer Kumo Tabular** pour comparer le modèle préentraîné à la "
+            "moyenne des exemples sur des observations ultérieures."
         )
     elif goal == "forecast":
         st.write(

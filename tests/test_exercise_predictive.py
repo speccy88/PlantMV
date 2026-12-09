@@ -165,7 +165,22 @@ def test_predictive_workspace_reopens_multitarget_artifact(
     next(b for b in app.button if b.label == "Enregistrer le modèle dans le projet").click().run()
     (path,) = list((tmp_path / "predictive").glob("*.json"))
     app.run()
+    next(r for r in app.radio if r.label == "Exécuter les prédictions sur").set_value(
+        "Navigateur"
+    ).run()
+    original_predict = PredictiveArtifact.predict
+    sizes = []
+
+    def counted_predict(artifact, data):
+        sizes.append(len(data))
+        return original_predict(artifact, data)
+
+    monkeypatch.setattr(PredictiveArtifact, "predict", counted_predict)
     next(s for s in app.selectbox if s.label == "Modèles du projet").set_value(path.name).run()
+    assert next(
+        s for s in app.selectbox if s.label == "Sortie à calculer dans le navigateur"
+    ).options == ["y6", "y8"]
+    assert sizes and max(sizes) <= 64
     next(
         b for b in app.button if b.label == "Charger ces sorties pour la surveillance"
     ).click().run()

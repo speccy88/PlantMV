@@ -64,6 +64,28 @@ Pour installer ensemble l’interface, Granite, Chronos, le GRU PyTorch et XGBoo
 uv sync --locked --python 3.12 --extra ui --extra ttm --extra huggingface --extra xgboost
 ```
 
+### Install Kumo Tabular for numerical predictions
+
+Install the optional SDM runtime with the interface. Include any other extras you already use in this command.
+
+```bash
+uv sync --locked --python 3.12 --extra ui --extra kumo
+uv run --no-sync streamlit run app.py --server.address 127.0.0.1
+```
+
+In **Modélisation prédictive → Estimer une mesure actuelle**, choose **Évaluer Kumo Tabular**. Start with the Small regression model. Clicking **Évaluer Kumo sur les observations** downloads that size’s public weights on first use. Each prediction uses previously measured examples as context. The numerical target from each validation row is reserved for scoring. The weights come from Hugging Face under OpenMDW-1.1. Inference uses PyTorch on the machine running PlantMV. The locked Windows and Linux environments install CPU PyTorch. On a Windows Ryzen AI laptop, choose CPU. The CUDA option runs on a compatible NVIDIA GPU when PlantMV is launched in an environment that has a CUDA-enabled PyTorch build and driver. [NVIDIA installation guide](https://docs.nvidia.com/sdgm/structured-data-models/installation) · [Kumo weights and license](https://huggingface.co/nvidia/Kumo-Tabular)
+
+To try Kumo Small on the laptop’s Radeon GPU, install the experimental DirectML option in the Windows x64 environment that runs PlantMV.
+
+```powershell
+uv sync --locked --python 3.12 --extra ui --extra kumo-directml
+uv run --no-sync streamlit run app.py --server.address 127.0.0.1
+```
+
+Select **Small → GPU Windows (DirectML, expérimental)**. The first DirectML evaluation downloads a separate community ONNX conversion of the Small regressor (about 120 MB). SDM prepares the inputs on the CPU. ONNX Runtime must assign part of the neural network to DirectML for PlantMV to report a DirectML result. Compare the error and elapsed time against CPU on the same data. The Ryzen GPU path requires compatible DirectX 12 hardware and drivers. [Pinned ONNX model card](https://huggingface.co/mrfakename/Kumo-Tabular-ONNX/tree/0727174f9d3eeccc33845b1a57e4717b3dab926d) · [ONNX Runtime DirectML requirements](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html)
+
+For a fitted OLS, Ridge or PLS soft sensor, PlantMV also offers browser inference on a batch of observations. To apply a saved sensor on a new dataset, open **Utiliser un capteur logiciel enregistré**, choose **Exécuter les prédictions sur → Navigateur** and select or import the sensor. Edge can use an available WebGPU adapter or WebNN backend for that calculation. For a Ryzen AI laptop, try **Calculer avec WebNN** and check NPU activity in Windows Task Manager during the run. WebNN device selection depends on Edge and the drivers. [Predictive modeling tutorial](docs/PROTOTYPE_WALKTHROUGH.md#régression-tabulaire-et-prévision-de-séries-temporelles)
+
 ### Update an existing installation
 
 Run these commands from the `PlantMV` folder to update the local copy and start the app. Include the extras you use in **every** `uv sync` command, including updates. Then launch with `uv run --no-sync` to use those installed packages.
@@ -111,7 +133,7 @@ smooth a measurement (**Lissage**) or apply **Autres transformations**. Preview 
 moving median against its input before saving it. Use **Revenir à la feuille** to see the prepared data.
 In a sheet, **Filtres d’affichage de l’analyse** controls which observations are visible across the analysis.
 
-In a **Modélisation prédictive** sheet, choose **Estimation tabulaire** to compare OLS, Ridge and XGBoost on the same chronological holdout. Choose **Prévision chronologique** to test persistence, a PyTorch GRU, the pretrained Chronos model and **Chronos T5 Tiny ajusté** on later observations. Fine-tuning updates the pretrained weights using earlier observations. Compare MAE and RMSE for each horizon on the same forecast origins. **Ajuster et prévoir après la dernière observation** then fits from the pretrained weights on the available history and produces forecasts beyond the last measurement. Save that fit in the analysis to reuse its weights for future forecasts on compatible measurements. The French tutorial includes a worked distillation example and installation commands for the optional models. [Guide de la modélisation prédictive](docs/PROTOTYPE_WALKTHROUGH.md#régression-tabulaire-et-prévision-de-séries-temporelles)
+In the **Modélisation prédictive** workspace, choose **Estimer une mesure actuelle** to compare OLS, Ridge and XGBoost on the same chronological holdout. Choose **Prévision chronologique** to test persistence, a PyTorch GRU, the pretrained Chronos model and **Chronos T5 Tiny ajusté** on later observations. Fine-tuning updates the pretrained weights using earlier observations. Compare MAE and RMSE for each horizon on the same forecast origins. **Ajuster et prévoir après la dernière observation** then fits from the pretrained weights on the available history and produces forecasts beyond the last measurement. Save that fit in the analysis to reuse its weights for future forecasts on compatible measurements. The French tutorial includes a worked distillation example and installation commands for the optional models. [Guide de la modélisation prédictive](docs/PROTOTYPE_WALKTHROUGH.md#régression-tabulaire-et-prévision-de-séries-temporelles)
 
 Dans **Fonctions de PlantMV**, quatre rubriques détaillent ces parcours sur des données simulées.
 

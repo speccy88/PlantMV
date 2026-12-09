@@ -105,7 +105,7 @@ Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le proj
 
 Pour tester la tenue du capteur logiciel pendant une indisponibilité de `xD`, consultez **Fonctions de PlantMV → Reconstituer un capteur pendant une panne simulée**. Utilisez des mesures indépendantes de `xD` restées disponibles pendant la coupure.
 
-Pour prolonger cet exercice avec PlantMV, le tutoriel **Fonctions de PlantMV → Régression tabulaire et prévision de séries temporelles** reprend le même classeur. Vous y comparerez OLS, Ridge et XGBoost sur deux capteurs, puis des prévisions de `xD` à plusieurs horizons à partir de son historique. Vous pourrez aussi ajuster Chronos sur les premières observations et comparer ses erreurs à celles des poids préentraînés sur les mêmes dates de test.
+Pour prolonger cet exercice avec PlantMV, le tutoriel **Fonctions de PlantMV → Régression tabulaire et prévision de séries temporelles** reprend le même classeur. Vous y comparerez OLS, Ridge et XGBoost sur deux capteurs. Avec l’option Kumo, reprenez les mêmes capteurs pour estimer `xD` à partir des observations étiquetées antérieures et évaluer la médiane sur les dates de validation. Le même tutoriel explique comment calculer dans Edge les prédictions d’un capteur linéaire déjà ajusté. Vous y comparerez aussi des prévisions de `xD` à plusieurs horizons à partir de son historique. Vous pourrez aussi ajuster Chronos sur les premières observations et comparer ses erreurs à celles des poids préentraînés sur les mêmes dates de test.
 
 ## Bilan de la turbine
 

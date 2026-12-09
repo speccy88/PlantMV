@@ -23,12 +23,20 @@ def test_opening_predictive_workspace_leaves_optional_engines_unloaded(tmp_path:
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
 
-        engines = {"xgboost", "torch", "transformers", "chronos", "huggingface_hub", "tsfm_public"}
+        engines = {
+            "xgboost", "torch", "transformers", "chronos", "huggingface_hub",
+            "tsfm_public", "sdm", "onnxruntime",
+        }
         app = AppTest.from_file("app.py", default_timeout=30).run()
         assert not app.exception, list(app.exception)
         app.radio(key="workspace_radio").set_value("Modélisation prédictive").run()
         assert not app.exception and not app.error, (list(app.exception), list(app.error))
         assert any(h.value == "Modélisation prédictive" for h in app.title)
+        objective = next(w for w in app.radio if w.label == "Objectif")
+        objective.set_value("Évaluer Kumo Tabular").run()
+        assert not app.exception and not app.error
+        assert any(b.label == "Évaluer Kumo sur les observations" for b in app.button)
+        assert not engines.intersection(sys.modules), engines.intersection(sys.modules)
         goal = next(w for w in app.radio if w.label == "Quel est votre objectif ?")
         goal.set_value("forecast").run()
         models = next(w for w in app.multiselect if w.label == "Méthodes de prévision")
@@ -39,6 +47,7 @@ def test_opening_predictive_workspace_leaves_optional_engines_unloaded(tmp_path:
         assert "Télécharger Chronos depuis Hugging Face" in [b.label for b in app.button]
         assert not engines.intersection(sys.modules), engines.intersection(sys.modules)
         cache = Path(os.environ["HF_HOME"]) / "hub"
+        assert not (cache / "models--nvidia--Kumo-Tabular").exists()
         assert not (cache / "models--amazon--chronos-t5-tiny").exists()
         assert not (cache / "models--ibm-granite--granite-timeseries-ttm-r2").exists()
         """

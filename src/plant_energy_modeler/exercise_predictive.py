@@ -214,7 +214,8 @@ def _fit(
     return model, xs, ys, notes
 
 
-def _split(dates: pd.Series, fraction: float) -> int:
+def chronological_split(dates: pd.Series, fraction: float) -> int:
+    """Return the training count for ordered complete cases, keeping equal dates together."""
     n = len(dates)
     if n < 5:
         raise ModelingError("Il faut au moins cinq observations datées et complètes.")
@@ -339,7 +340,7 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
     times = pd.Series(dates, index=frame.index, name="Horodatage")
     dated = times.dropna().sort_values(kind="stable")
     complete = numbers.loc[dated.index].dropna()
-    n = _split(dated.loc[complete.index], settings.validation_fraction)
+    n = chronological_split(dated.loc[complete.index], settings.validation_fraction)
     train = complete.iloc[:n]
     x = train[settings.predictors].to_numpy(dtype=float)
     y = train[settings.targets].to_numpy(dtype=float)

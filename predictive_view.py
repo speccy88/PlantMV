@@ -49,19 +49,16 @@ _METHODS = {
 _NAMES = {method: name for name, method in _METHODS.items()}
 
 
-def _fit_panel(
+def _tabular_inputs(
     frame: pd.DataFrame,
     defaults: list[str],
     numeric: list[str],
     dates: list[str],
     key: str,
     *,
-    compare: bool,
-) -> list[PredictiveSettings]:
+    single_target: bool = False,
+) -> tuple[list[str], str, list[str]]:
     columns = frame.columns.tolist()
-    if not dates:
-        st.info("La validation chronologique nécessite une colonne de dates dans cette feuille.")
-        return []
     choices = st.columns([2, 1])
     target_box = choices[0].container(key="predictive_target_inputs")
     st.html("""<style>
@@ -75,16 +72,26 @@ def _fit_panel(
     .st-key-predictive_target_inputs [data-tag] svg,
     .st-key-predictive_feature_inputs [data-tag] svg {color: white}
     </style>""")
-    targets = target_box.multiselect(
-        "Variables à prédire (Y)",
-        numeric,
-        default=defaults,
-        help=(
-            "Mesures que le modèle doit estimer. Chaque sortie Y est repérée en violet et peut "
-            "être évaluée séparément."
-        ),
-        key=f"targets_{key}",
-    )
+    if single_target:
+        target = target_box.selectbox(
+            "Variable à prédire (Y)",
+            numeric,
+            index=numeric.index(defaults[0]),
+            help="Mesure numérique à estimer avec le modèle Kumo Tabular de régression.",
+            key=f"kumo_target_{key}",
+        )
+        targets = [target]
+    else:
+        targets = target_box.multiselect(
+            "Variables à prédire (Y)",
+            numeric,
+            default=defaults,
+            help=(
+                "Mesures que le modèle doit estimer. Chaque sortie Y est repérée en violet et peut "
+                "être évaluée séparément."
+            ),
+            key=f"targets_{key}",
+        )
     clock = choices[1].selectbox(
         "Colonne de temps",
         dates,
@@ -96,12 +103,12 @@ def _fit_panel(
     )
     excluded = {*targets, clock}
     if "xd" in {name.casefold() for name in targets}:
-        excluded.update(col for col in numeric if col.casefold() == "xdcalc")
+        excluded.update(col for col in columns if col.casefold() == "xdcalc")
         st.caption("Le capteur logiciel de distillation exclut la fraction calculée xDcalc.")
     if {"Débit HP", "Débit MP", "Débit BP"}.issubset(columns) and any(
         v.casefold().startswith(("écart", "ecart")) for v in targets
     ):
-        excluded.update(col for col in numeric if "puissance" in col.casefold())
+        excluded.update(col for col in columns if "puissance" in col.casefold())
         st.caption(
             "Les deux puissances sont exclues du modèle de l’écart. "
             "Les trois débits définissent cet écart. Retirez-les pour examiner "
@@ -109,10 +116,21 @@ def _fit_panel(
         )
     if any(v.casefold() in {"efficacité", "efficacite"} for v in targets):
         measured = {"fic_vapeur", "fic_air1", "fic_air2", "fic_air3"}
-        excluded.update(c for c in numeric if c.casefold() in measured)
+        excluded.update(c for c in columns if c.casefold() in measured)
         st.caption("Le modèle d’efficacité exclut le débit de vapeur et les trois débits d’air.")
     available = [c for c in numeric if c not in excluded]
     initial = [c for c in available if c.casefold() not in {"equipe", "équipe"}]
+    if single_target:
+        other_columns = frame.columns.difference([*available, *excluded, *dates], sort=False)
+        available.extend(
+            c
+            for c in other_columns
+            if (
+                pd.api.types.is_string_dtype(frame[c].dtype)
+                or isinstance(frame[c].dtype, pd.CategoricalDtype)
+                or pd.api.types.is_bool_dtype(frame[c].dtype)
+            )
+        )
     features = st.container(key="predictive_feature_inputs").multiselect(
         "Variables explicatives (X)",
         available,
@@ -123,6 +141,22 @@ def _fit_panel(
         ),
         key=f"features_{key}_{tuple(targets)}_{clock}",
     )
+    return targets, clock, features
+
+
+def _fit_panel(
+    frame: pd.DataFrame,
+    defaults: list[str],
+    numeric: list[str],
+    dates: list[str],
+    key: str,
+    *,
+    compare: bool,
+) -> list[PredictiveSettings]:
+    if not dates:
+        st.info("La validation chronologique nécessite une colonne de dates dans cette feuille.")
+        return []
+    targets, clock, features = _tabular_inputs(frame, defaults, numeric, dates, key)
     if compare:
         chosen = st.multiselect(
             "Méthodes à comparer",
@@ -613,6 +647,14 @@ def _library(root: Path, data: pd.DataFrame, key: str) -> None:
                     "Chaque résultat utilise les observations de validation du modèle "
                     "enregistré. Le nombre de lignes peut différer entre groupes."
                 )
+        execution = st.radio(
+            "Exécuter les prédictions sur",
+            ["Serveur Python", "Navigateur"],
+            horizontal=True,
+            key=f"pred_execution_{key}",
+            help="Le navigateur peut appliquer un capteur linéaire OLS, Ridge ou PSL "
+            "sur les lignes de cette source avec WebGPU ou WebNN.",
+        )
         saved = st.selectbox(
             "Modèles du projet",
             list(models),
@@ -643,24 +685,41 @@ def _library(root: Path, data: pd.DataFrame, key: str) -> None:
         if missing:
             st.info("Entrées requises dans cette feuille : " + ", ".join(sorted(missing)))
             return
-        predicted = pd.DataFrame(index=data.index)
-        try:
-            for artifact in artifacts:
-                predicted["Prédiction · " + artifact.target] = artifact.predict(data)
-        except (PlantEnergyModelerError, ValueError, ImportError, OSError, RuntimeError) as exc:
-            st.warning(f"Application du capteur logiciel impossible ({exc}).")
-            return
-        st.dataframe(predicted, width="stretch")
-        st.download_button(
-            "Télécharger les estimations de cette source",
-            pd.concat([data, predicted], axis=1)
-            .rename_axis("Ligne source (base 0)")
-            .to_csv()
-            .encode("utf-8-sig"),
-            file_name="estimations.csv",
-            mime="text/csv",
-            key=f"pred_applied_{key}",
-        )
+        if execution == "Navigateur":
+            from browser_inference_view import render_browser_inference
+
+            compatible = {m.target: m for m in artifacts if m.kind in {"ols", "pls", "ridge"}}
+            if compatible:
+                name = st.selectbox(
+                    "Sortie à calculer dans le navigateur",
+                    list(compatible),
+                    key=f"pred_saved_local_target_{key}",
+                )
+                render_browser_inference(compatible[name], data, f"saved_{key}_{name}", opened=True)
+            else:
+                st.info(
+                    "Le calcul local prend en charge OLS, Ridge et PSL. "
+                    "Pour ce capteur, choisissez « Serveur Python »."
+                )
+        else:
+            predicted = pd.DataFrame(index=data.index)
+            try:
+                for artifact in artifacts:
+                    predicted["Prédiction · " + artifact.target] = artifact.predict(data)
+            except (PlantEnergyModelerError, ValueError, ImportError, OSError, RuntimeError) as exc:
+                st.warning(f"Application du capteur logiciel impossible ({exc}).")
+                return
+            st.dataframe(predicted, width="stretch")
+            st.download_button(
+                "Télécharger les estimations de cette source",
+                pd.concat([data, predicted], axis=1)
+                .rename_axis("Ligne source (base 0)")
+                .to_csv()
+                .encode("utf-8-sig"),
+                file_name="estimations.csv",
+                mime="text/csv",
+                key=f"pred_applied_{key}",
+            )
         if st.button("Charger ces sorties pour la surveillance", key=f"pred_send_saved_{key}"):
             st.session_state["monitor_pending_predictions"] = {
                 model.target: model.model_dump_json() for model in artifacts
@@ -817,7 +876,12 @@ def _estimate(
     numeric = frame.select_dtypes(include="number").columns.tolist()
     objective = st.radio(
         "Objectif",
-        ["Ajuster un capteur logiciel", "Comparer les modèles", "Simuler une panne de capteur"],
+        [
+            "Ajuster un capteur logiciel",
+            "Comparer les modèles",
+            "Simuler une panne de capteur",
+            "Évaluer Kumo Tabular",
+        ],
         key=f"pred_objective_{key}",
         horizontal=True,
     )
@@ -825,6 +889,17 @@ def _estimate(
         from sensor_outage_view import render_sensor_outages
 
         render_sensor_outages(frame, data.index, dates, signature, key, measured_source, steps)
+        return
+    if objective == "Évaluer Kumo Tabular":
+        from kumo_view import render_kumo
+
+        if not numeric or not dates:
+            st.info("Choisissez une source avec une cible numérique et une colonne de dates.")
+            return
+        targets, clock, features = _tabular_inputs(
+            frame, _defaults(numeric), numeric, dates, f"{key}_kumo", single_target=True
+        )
+        render_kumo(data, targets[0], clock, features, signature, key)
         return
     compare = objective == "Comparer les modèles"
     if not compare:
@@ -903,6 +978,10 @@ def _estimate(
     _reduce(result, data, target, detail_key, root, view.key)
     _save_result(result, root, detail_key, view.key)
     _export(result, target, detail_key)
+    if settings.method in {"ols", "ridge", "pls"}:
+        from browser_inference_view import render_browser_inference
+
+        render_browser_inference(result.artifacts[target], data, detail_key)
     st.download_button(
         "Télécharger les mesures, prédictions et résidus",
         result.predictions.rename_axis("Ligne source (base 0)").to_csv().encode("utf-8-sig"),
