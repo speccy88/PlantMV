@@ -35,7 +35,7 @@ Le même classeur contient cinq mesures dont le nom commence par `FIC`. Pour les
 Cette variante chiffrée reprend le classeur de l’exercice dans une **nouvelle analyse** de la feuille `Data`, avec toutes ses variables. Les seuils ci-dessous servent à reproduire le calcul. Les captures PlantMV illustrent les commandes sur un jeu synthétique distinct, où les effectifs sont plus petits.
 
 1. Choisissez **Brutes**. Dans **Filtres d’affichage de l’analyse**, sélectionnez `FIC_vapeur` sous **Variables à filtrer par valeur** et donnez-lui un maximum de 1. Cliquez sur **Sélectionner les observations visibles**. Dans **Sélection et groupes**, enregistrez ces 14 observations sous « Vapeur au plus à 1 ». Retirez ensuite `FIC_vapeur` des variables à filtrer pour réafficher l’ensemble de la source.
-2. Ouvrez **Prétraitement → Rognage**, puis **Rognage par groupe**, sélectionnez « Vapeur au plus à 1 », puis **Retirer les lignes entières**. Pour le **Motif du rognage**, saisissez « Débit de vapeur inférieur ou égal à 1 t/h ». Confirmez avec **Ajouter le rognage**. Vous venez de créer le premier rognage de l’analyse.
+2. Ouvrez **Prétraitement → Rognage**, puis **Rognage par groupe**, sélectionnez « Vapeur au plus à 1 », puis **Retirer les lignes entières**. Vérifiez dans **Aperçu du rognage** le nombre de lignes à retirer et leurs valeurs sous **Données concernées**. Pour le **Motif du rognage**, saisissez « Débit de vapeur inférieur ou égal à 1 t/h ». Confirmez avec **Ajouter le rognage**. Vous venez de créer le premier rognage de l’analyse.
 
 ![Exemple visuel de la règle par groupe sur un jeu synthétique, avec retrait des lignes entières.](images/rognage-groupe.png)
 

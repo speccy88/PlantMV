@@ -139,6 +139,17 @@ def _rolling_window(values: pd.Series, step: RollingSmooth) -> NDArray[np.float6
     return np.asarray(result, dtype=np.float64)
 
 
+def outside_limits(
+    values: pd.Series, lower: float | None, upper: float | None
+) -> NDArray[np.bool_]:
+    outside = np.zeros(len(values), dtype=bool)
+    if lower is not None:
+        outside |= values.lt(lower).fillna(False).to_numpy(dtype=bool)
+    if upper is not None:
+        outside |= values.gt(upper).fillna(False).to_numpy(dtype=bool)
+    return outside
+
+
 def _apply_trim(
     data: pd.DataFrame,
     rows: NDArray[np.intp],
@@ -170,13 +181,7 @@ def _apply_trim(
     if isinstance(step, SelectionTrim):
         affected = keep & np.isin(rows, step.rows)
     else:
-        values = data[step.variable]
-        outside = np.zeros(len(data), dtype=bool)
-        if step.lower is not None:
-            outside |= values.lt(step.lower).fillna(False).to_numpy(dtype=bool)
-        if step.upper is not None:
-            outside |= values.gt(step.upper).fillna(False).to_numpy(dtype=bool)
-        affected = keep & outside
+        affected = keep & outside_limits(data[step.variable], step.lower, step.upper)
 
     if cells and variable is not None:
         column = data[variable]

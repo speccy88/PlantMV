@@ -338,6 +338,12 @@ Les étapes de préparation appartiennent à l’analyse. Ses feuilles partagent
 
 #### Retirer les lignes d’une sélection ou d’un groupe
 
+Dans **Prétraitement → Rognage**, choisissez **Bornes fixes**, une variable et au moins une limite. Validez la saisie de la limite avec Entrée. **Aperçu du rognage** montre en orange les points concernés et en bleu les points conservés. Les lignes pointillées indiquent les limites. Une valeur égale à une limite est conservée. **Données concernées** présente les valeurs à cette étape et le numéro de chaque observation source. Vérifiez les effectifs avant de saisir le motif et de cliquer sur **Ajouter les bornes fixes**.
+
+![Aperçu des observations qui seraient retirées pour un débit inférieur à 120 l/min sur des données simulées.](images/apercu-rognage-bornes.png)
+
+Le même aperçu est disponible pour une sélection et pour un ou plusieurs groupes. En mode de masquage, le tableau montre les colonnes ciblées. Les cellules déjà vides ne sont pas comptées et les lignes restent disponibles pour les autres variables.
+
 1. Dans une série temporelle ou la projection des observations de l’ACP, choisissez le rectangle ou le lasso et entourez les points à examiner. Pour les garder comme groupe, ouvrez **Sélection et groupes**, saisissez son nom et cliquez sur **Enregistrer le groupe**. Notez le nombre d’observations.
 2. Sous **Espace de l’analyse**, choisissez **Prétraitement**, puis sélectionnez **Rognage** dans **Rubrique de prétraitement**. Dans **Opération**, choisissez **Rognage de la sélection** pour agir sur les points actuellement sélectionnés. Pour utiliser un groupe enregistré, choisissez **Rognage par groupe**, puis son nom dans **Groupes à rogner**. La règle mémorise les numéros de ligne source à sa création, y compris les membres du groupe masqués par un filtre d’affichage. Le groupe peut ensuite évoluer indépendamment.
 3. Sous **Traitement des observations**, choisissez **Retirer les lignes entières**. Vérifiez le nombre de lignes ciblées et le nombre encore présentes. Renseignez le **Motif du rognage** et cliquez sur **Ajouter le rognage**. Dans l’exemple, retirer les 26 lignes du groupe « Débit vapeur élevé » laisse 118 des 144 observations et ramène l’effectif de l’ACP de 140 à 114.

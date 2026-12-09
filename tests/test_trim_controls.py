@@ -106,3 +106,26 @@ def test_reactivation_validates_downstream_steps_before_saving(
     assert any("Aucune observation datée" in e.value for e in app.error)
     assert load_observation_groups(tmp_path, _KEY) == stored
     assert not app.exception
+
+
+def test_fixed_limits_preview_excludes_previous_trims_and_matches_saved_result(
+    tmp_path, monkeypatch
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    prior = SelectionTrim(rows=[0], reason="Entretien")
+    save_observation_groups(tmp_path, _KEY, ObservationGroups(steps=[prior]))
+    app = _application(tmp_path)
+    _control(app.selectbox, "Opération").set_value("Bornes fixes").run()
+    _control(app.number_input, "Limite supérieure").set_value(7.0).run()
+    preview = next(e for e in app.expander if e.label == "Données concernées")
+    assert preview.dataframe[0].value.index.tolist() == [4]
+    assert preview.dataframe[0].value["Air"].tolist() == [13]
+    assert any("À retirer · 1" in item.value for item in app.markdown)
+    _control(app.checkbox, "Masquer uniquement les valeurs de cette variable").check().run()
+    assert any("Cellules renseignées à masquer · 1" in item.value for item in app.caption)
+    assert load_observation_groups(tmp_path, _KEY).steps == [prior]
+    _control(app.text_input, "Motif du rognage").set_value("Capteur")
+    _control(app.button, "Ajouter les bornes fixes").click().run()
+    assert not app.exception and not app.error
+    assert load_observation_groups(tmp_path, _KEY).steps[-1].values_only
+    assert any("Cellules renseignées à masquer · 0" in item.value for item in app.caption)

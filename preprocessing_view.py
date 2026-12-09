@@ -7,6 +7,7 @@ from pathlib import Path
 
 import altair as alt
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 from observation_view import ObservationView
@@ -27,6 +28,7 @@ from plant_energy_modeler.preprocessing import (
     PreprocessingStep,
     RollingSmooth,
     SelectionTrim,
+    outside_limits,
     prepare_exploration,
 )
 from plant_energy_modeler.workbench import update_observation_groups
@@ -72,6 +74,119 @@ def _calculation_form(numeric: list[str], key: str) -> PreprocessingStep | None:
     return None
 
 
+def _trim_preview(
+    prepared: PreparedObservations,
+    affected: pd.Index,
+    masked: list[str],
+    key: str,
+    variable: str | None = None,
+    bounds: tuple[float | None, float | None] = (None, None),
+) -> None:
+    st.markdown("##### Aperçu du rognage")
+    frame, rows = prepared.frame, prepared.rows
+    if masked:
+        values = frame[masked].iloc[affected]
+        affected = affected[values.notna().any(axis=1).to_numpy()]
+        count = int(values.count().sum())
+        st.caption(f"Cellules renseignées à masquer · {count}")
+        st.write(f"Observations concernées · {len(affected)}  ·  Lignes conservées · {len(rows)}")
+    else:
+        st.write(
+            f"Observations présentes · {len(rows)}  ·  À retirer · {len(affected)}  ·  "
+            f"À conserver · {len(rows) - len(affected)}"
+        )
+    choices = masked or frame.select_dtypes(include="number").columns.tolist()
+    if variable is None and choices:
+        variable = st.selectbox("Variable de l’aperçu", choices, key=key + "_plot")
+    if variable is not None:
+        label = "Valeurs à masquer" if masked else "Observations à retirer"
+        changed = rows.isin(affected)
+        if masked:
+            changed &= frame[variable].iloc[rows].notna().to_numpy()
+        fig = go.Figure()
+        for ids, name, color in (
+            (rows[~changed], "Conservées", "#5186a6"),
+            (rows[changed], label, "#bf472a"),
+        ):
+            fig.add_scattergl(
+                x=ids + 1,
+                y=frame[variable].iloc[ids],
+                mode="markers",
+                name=name,
+                marker={"size": 6, "color": color},
+            )
+        for bound in bounds:
+            if bound is not None:
+                fig.add_hline(y=bound, line_dash="dash", line_color="#485561")
+        fig.update_layout(
+            xaxis_title="Observation source",
+            yaxis_title=variable,
+            height=300,
+            margin={"t": 12, "b": 35},
+            legend={"orientation": "h"},
+        )
+        st.plotly_chart(fig, key=key + "_chart", width="stretch")
+    if len(affected):
+        with st.expander("Données concernées", expanded=True):
+            page_size = 200
+            pages = (len(affected) + page_size - 1) // page_size
+            page = (
+                st.selectbox("Page des données concernées", range(1, pages + 1), key=key + "_page")
+                if pages > 1
+                else 1
+            )
+            shown = affected[(page - 1) * page_size : page * page_size]
+            table = frame.iloc[shown]
+            if masked:
+                table = table.loc[:, masked]
+                st.caption("Seules les valeurs renseignées de ces colonnes seraient masquées.")
+            table = table.set_axis(shown + 1)
+            st.dataframe(
+                table,
+                column_config={"_index": "Observation source"},
+                hide_index=False,
+                width="stretch",
+                height=230,
+            )
+
+
+def _fixed_limits(
+    prepared: PreparedObservations, numeric: list[str], key: str
+) -> list[PreprocessingStep]:
+    variable = st.selectbox("Variable", numeric, key=key + "_variable")
+    left, right = st.columns(2)
+    lower = left.number_input("Limite inférieure", value=None, step=0.1, key=key + "_lower")
+    upper = right.number_input("Limite supérieure", value=None, step=0.1, key=key + "_upper")
+    cells = st.checkbox("Masquer uniquement les valeurs de cette variable", key=key + "_cells")
+    if lower is None and upper is None:
+        st.info("Saisissez une limite pour prévisualiser le rognage.")
+    elif lower is not None and upper is not None and lower > upper:
+        st.warning("La borne inférieure dépasse la borne supérieure.")
+    else:
+        values = prepared.frame[variable].iloc[prepared.rows]
+        affected = prepared.rows[outside_limits(values, lower, upper)]
+        _trim_preview(
+            prepared, affected, [variable] if cells else [], key, variable, (lower, upper)
+        )
+    reason = st.text_input("Motif du rognage", key=key + "_reason")
+    valid = (lower is not None or upper is not None) and (
+        lower is None or upper is None or lower <= upper
+    )
+    if st.button("Ajouter les bornes fixes", key=key + "_save", disabled=not valid):
+        if not reason.strip():
+            raise ValueError("Saisissez le motif du rognage.")
+        return [
+            FixedLimits(
+                variable=variable,
+                lower=lower,
+                upper=upper,
+                values_only=cells,
+                reason=reason.strip(),
+            )
+        ]
+    return []
+
+
 def _selected_trims(
     prepared: PreparedObservations, view: ObservationView, *, use_groups: bool
 ) -> list[PreprocessingStep]:
@@ -111,14 +226,14 @@ def _selected_trims(
         f"Lignes source ciblées · {len(affected)}. "
         f"Encore présentes à cette étape · {len(available)}."
     )
-    if scope != full_rows and targets:
-        present = prepared.frame.iloc[available][list(targets)].notna().sum().sum()
-        st.caption(f"Cellules renseignées à masquer · {int(present)}.")
+    if affected and targets:
+        _trim_preview(prepared, available, [v for v in targets if v is not None], prefix)
     if sum(bool(rows) for _, rows in origins) * len(targets) > 1:
         st.caption("Chaque combinaison de groupe et de variable produit un rognage distinct.")
-    with st.form(prefix + "_form"):
-        reason = st.text_input("Motif du rognage")
-        submit = st.form_submit_button("Ajouter le rognage", disabled=not affected or not targets)
+    reason = st.text_input("Motif du rognage", key=prefix + "_reason")
+    submit = st.button(
+        "Ajouter le rognage", key=prefix + "_save", disabled=not affected or not targets
+    )
     if not submit:
         return []
     if not reason.strip():
@@ -153,6 +268,8 @@ def _step_form(
     if not numeric:
         st.info("Cette opération nécessite une colonne numérique.")
         return []
+    if operation == "Bornes fixes":
+        return _fixed_limits(prepared, numeric, f"limits_{view.key}")
     step = _transform_form(frame, numeric, operation, view.key)
     return [step] if step is not None else []
 
@@ -164,21 +281,7 @@ def _transform_form(
         return _calculation_form(numeric, key)
     with st.form(f"prep_step_{key}_{operation}"):
         variable = st.selectbox("Variable", numeric)
-        if operation == "Bornes fixes":
-            left, right = st.columns(2)
-            lower = left.number_input("Limite inférieure", value=None, step=0.1)
-            upper = right.number_input("Limite supérieure", value=None, step=0.1)
-            reason = st.text_input("Motif du rognage")
-            values_only = st.checkbox("Masquer uniquement les valeurs de cette variable")
-            if st.form_submit_button("Ajouter les bornes fixes"):
-                return FixedLimits(
-                    variable=variable,
-                    lower=lower,
-                    upper=upper,
-                    values_only=values_only,
-                    reason=reason.strip(),
-                )
-        elif operation == "Remplacement de valeurs manquantes":
+        if operation == "Remplacement de valeurs manquantes":
             clock = _clock_input(frame)
             method = st.selectbox(
                 "Méthode de remplacement", ["Interpolation linéaire", "Dernière valeur observée"]
@@ -316,12 +419,17 @@ def render_preprocessing(
 
             def append(current: ObservationGroups) -> ObservationGroups:
                 if (
-                    any(isinstance(step, ExponentialSmooth | RollingSmooth) for step in additions)
+                    any(
+                        isinstance(
+                            step, ExponentialSmooth | RollingSmooth | FixedLimits | SelectionTrim
+                        )
+                        for step in additions
+                    )
                     and current.steps != view.groups.steps
                 ):
                     raise ValueError(
                         "La préparation a changé. Vérifiez l’aperçu actualisé avant "
-                        "d’enregistrer le lissage."
+                        "d’enregistrer l’opération."
                     )
                 membership = {g.name: set(g.rows) for g in current.groups}
                 for step in additions:
