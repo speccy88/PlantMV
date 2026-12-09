@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from name_suggestions import available_name, refresh_name
 from observation_view import ObservationView
 from plant_energy_modeler.correlations import correlation_measurements, pairwise_pearson
 from plant_energy_modeler.errors import PlantEnergyModelerError
@@ -43,19 +44,24 @@ def _clock_input(frame: pd.DataFrame, *, key: str | None = None) -> str:
     )
 
 
-def _calculation_form(numeric: list[str], key: str) -> PreprocessingStep | None:
+def _calculation_form(
+    frame: pd.DataFrame, numeric: list[str], key: str
+) -> PreprocessingStep | None:
     presets = {formula.name: formula for formula in course_calculations(numeric)}
     custom = ["Ratio de deux variables", "Différence de plusieurs variables"]
     choice = st.selectbox("Formule", [*presets, *custom], key=f"formula_choice_{key}")
+    base = choice if choice in presets else ("Ratio" if choice == custom[0] else "Différence")
+    suggested = available_name(base, frame.columns)
     with st.form(f"calculation_{key}_{choice}"):
+        name = st.text_input("Nom de la variable calculée", value=suggested)
         if choice in presets:
             formula = presets[choice]
             st.code(formula.formula, language=None)
-            name = st.text_input("Nom de la variable calculée", value=formula.name)
             if st.form_submit_button("Ajouter la variable calculée"):
-                return CalculatedMeasurement(**{**formula.model_dump(), "name": name.strip()})
+                return CalculatedMeasurement(
+                    **{**formula.model_dump(), "name": name.strip() or suggested}
+                )
         else:
-            name = st.text_input("Nom de la variable calculée")
             if choice == custom[0]:
                 reference = st.selectbox("Numérateur", numeric)
                 operands = [st.selectbox("Dénominateur", numeric, index=min(1, len(numeric) - 1))]
@@ -65,7 +71,7 @@ def _calculation_form(numeric: list[str], key: str) -> PreprocessingStep | None:
             factor = st.number_input("Facteur multiplicatif appliqué au résultat", value=1.0)
             if st.form_submit_button("Ajouter la variable calculée"):
                 return CalculatedMeasurement(
-                    name=name.strip(),
+                    name=name.strip() or suggested,
                     operation="ratio" if choice == custom[0] else "difference",
                     reference=reference,
                     operands=operands,
@@ -278,10 +284,30 @@ def _transform_form(
     frame: pd.DataFrame, numeric: list[str], operation: str, key: str
 ) -> PreprocessingStep | None:
     if operation == "Variable calculée":
-        return _calculation_form(numeric, key)
-    with st.form(f"prep_step_{key}_{operation}"):
-        variable = st.selectbox("Variable", numeric)
-        if operation == "Remplacement de valeurs manquantes":
+        return _calculation_form(frame, numeric, key)
+    if operation == "Décalage temporel":
+        variable = st.selectbox("Variable", numeric, key=f"shift_variable_{key}")
+        suggested = available_name(f"{variable} décalée", frame.columns)
+        name_key = f"shift_name_{key}"
+        refresh_name(name_key, suggested)
+        name = st.text_input("Nom de la série décalée", key=name_key)
+        with st.form(f"prep_step_{key}_{operation}"):
+            clock = _clock_input(frame)
+            minutes = st.number_input("Décalage (min)", value=60, step=1)
+            st.caption(
+                "Un décalage positif de 60 minutes place à 10 h la mesure de 9 h. "
+                "L’horodatage correspondant doit exister dans la série."
+            )
+            if st.form_submit_button("Ajouter le décalage"):
+                return TimeShift(
+                    variable=variable,
+                    time_column=clock,
+                    name=name.strip() or suggested,
+                    minutes=minutes,
+                )
+    elif operation == "Remplacement de valeurs manquantes":
+        with st.form(f"prep_step_{key}_{operation}"):
+            variable = st.selectbox("Variable", numeric)
             clock = _clock_input(frame)
             method = st.selectbox(
                 "Méthode de remplacement", ["Interpolation linéaire", "Dernière valeur observée"]
@@ -298,18 +324,7 @@ def _transform_form(
                     method="linear" if method == "Interpolation linéaire" else "previous",
                     max_gap_minutes=gap,
                 )
-        elif operation == "Décalage temporel":
-            clock = _clock_input(frame)
-            minutes = st.number_input("Décalage (min)", value=60, step=1)
-            name = st.text_input("Nom de la série décalée", value=f"{variable} décalée")
-            st.caption(
-                "Un décalage positif de 60 minutes place à 10 h la mesure de 9 h. "
-                "L’horodatage correspondant doit exister dans la série."
-            )
-            if st.form_submit_button("Ajouter le décalage"):
-                return TimeShift(
-                    variable=variable, time_column=clock, name=name.strip(), minutes=minutes
-                )
+
     return None
 
 

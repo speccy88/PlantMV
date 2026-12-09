@@ -30,7 +30,7 @@ def test_each_sheet_type_has_descriptive_text_and_a_distinct_png(monkeypatch):
             thumbnails.add(thumb.tobytes())
 
 
-def test_help_supplies_native_form_options_and_keeps_explicit_creation(tmp_path, monkeypatch):
+def test_help_updates_with_the_type_and_keeps_explicit_creation(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(_ROOT))
     monkeypatch.setenv("TEST_SHEET_WORKSPACE", str(tmp_path))
     from sheet_help_content import SHEET_HELP
@@ -47,8 +47,6 @@ render_sheet_picker(Path(os.environ["TEST_SHEET_WORKSPACE"]), key="sample")
     app.button(key="sheet_add_sample").click().run()
     assert not app.exception and not app.error
     selector = app.selectbox(key="sheet_kind_sample")
-    form_id = app.text_input(key="sheet_name_sample").proto.form_id
-    assert form_id and selector.proto.form_id == form_id
     assert selector.options == list(SHEET_LABELS.values())
     help_component = next(
         item.proto
@@ -68,7 +66,8 @@ render_sheet_picker(Path(os.environ["TEST_SHEET_WORKSPACE"]), key="sample")
         assert header == "data:image/png;base64"
         assert base64.b64decode(data, validate=True) == (_PREVIEWS / f"{kind}.png").read_bytes()
 
-    selector.set_value("scatter")
+    selector.set_value("scatter").run()
+    assert app.text_input(key="sheet_name_sample").value == SHEET_LABELS["scatter"]
     app.text_input(key="sheet_name_sample").set_value("Mesures de vapeur")
     assert [sheet.name for sheet in list_sheets(tmp_path)] == ["Feuille principale"]
     next(b for b in app.button if b.label == "Créer la feuille").click().run()

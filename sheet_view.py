@@ -6,6 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from name_suggestions import available_name, refresh_name
 from plant_energy_modeler.analysis_sheets import (
     SHEET_LABELS,
     AnalysisSheet,
@@ -36,12 +37,7 @@ def render_group_grid_link(workspace: Path, *, key: str) -> None:
         if grid:
             open_sheet(workspace, grid.id)
         else:
-            names = {sheet.name.casefold() for sheet in list_sheets(workspace)}
-            name = base = SHEET_LABELS["grid"]
-            number = 2
-            while name.casefold() in names:
-                name = f"{base} ({number})"
-                number += 1
+            name = available_name(SHEET_LABELS["grid"], (s.name for s in list_sheets(workspace)))
             create_sheet(workspace, name, "grid")
     except (PlantEnergyModelerError, OSError, ValueError) as exc:
         st.error(str(exc))
@@ -51,8 +47,9 @@ def render_group_grid_link(workspace: Path, *, key: str) -> None:
 
 def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
     active = get_active_sheet(workspace)
+    sheets = list_sheets(workspace)
     available = {}
-    for sheet in list_sheets(workspace):
+    for sheet in sheets:
         if sheet.kind not in SHEET_LABELS:
             layout = load_layout(workspace, sheet.id)
             if layout is None or all(b.belongs_to_workspace for b in layout.blocks):
@@ -107,17 +104,9 @@ def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
     if not st.session_state.get(new_sheet):
         return active
 
-    with st.form(f"sheet_create_{key}"):
-        name_field, type_field = st.columns(2)
-        name = name_field.text_input(
-            "Nom de la feuille",
-            max_chars=150,
-            key=f"sheet_name_{key}",
-            help=(
-                "Ce nom apparaît dans la liste des feuilles de cette analyse. Indiquez la "
-                "question étudiée, la période ou le régime à comparer."
-            ),
-        )
+    name_key = f"sheet_name_{key}"
+    with st.container(border=True):
+        type_field, name_field = st.columns(2)
         kind = type_field.selectbox(
             "Type de feuille",
             list(SHEET_LABELS),
@@ -126,17 +115,26 @@ def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
             help="Survolez un type ou parcourez la liste avec les flèches pour voir son aperçu. "
             "Sur écran tactile, touchez un type pour afficher son aperçu sous la liste.",
         )
+        base = "Feuille" if kind == "custom" else SHEET_LABELS[kind]
+        suggested = available_name(
+            base, (sheet.name for sheet in sheets), numbered=kind == "custom"
+        )
+        refresh_name(name_key, suggested)
+        name = name_field.text_input(
+            "Nom de la feuille",
+            max_chars=150,
+            key=name_key,
+            help="Le nom proposé suit le type de feuille. Modifiez-le pour préciser votre analyse.",
+        )
         render_sheet_help(key, kind)
         create, cancel = st.columns(2)
-        submit = create.form_submit_button("Créer la feuille", type="primary", width="stretch")
-        dismiss = cancel.form_submit_button("Annuler", width="stretch")
+        submit = create.button("Créer la feuille", type="primary", width="stretch")
+        dismiss = cancel.button("Annuler", width="stretch")
     if dismiss:
         st.session_state.pop(new_sheet, None)
         st.rerun()
     if submit:
-        if not name.strip():
-            st.error("Saisissez un nom de feuille.")
-            return active
+        name = name.strip() or suggested
         try:
             create_sheet(workspace, name, kind)
         except (PlantEnergyModelerError, OSError, ValueError) as exc:

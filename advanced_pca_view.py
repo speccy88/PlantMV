@@ -14,6 +14,7 @@ import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
 from analysis_display import AnalysisDisplayStore
+from name_suggestions import available_name, refresh_name
 from observation_view import (
     ObservationView,
     add_observation_points,
@@ -400,19 +401,20 @@ def _projections(
     return group_editor
 
 
-def _choose_snapshot(root: Path, key: str) -> SavedPCA | None:
+def _choose_snapshot(root: Path, key: str) -> tuple[SavedPCA | None, list[str]]:
     files = sorted((root / "exploration" / "acp").glob("*.json"))
     if not files:
-        return None
+        return None, []
+    records = {}
     with st.expander("Bibliothèque des analyses ACP"):
-        records = {}
         for path in files:
             try:
                 records[path.name] = SavedPCA.model_validate_json(path.read_bytes())
             except (OSError, ValueError) as exc:
                 st.warning(f"Lecture de {path.name} impossible ({exc}).")
         if not records:
-            return None
+            return None, []
+        names = [record.name for record in records.values()]
         chosen = st.selectbox(
             "Analyse ACP enregistrée",
             sorted(records, key=lambda i: records[i].saved_at, reverse=True),
@@ -420,8 +422,8 @@ def _choose_snapshot(root: Path, key: str) -> SavedPCA | None:
             key=f"diag_saved_{key}",
         )
         if st.button("Rouvrir l’analyse ACP", key=f"diag_restore_{key}"):
-            return records[chosen]
-    return None
+            return records[chosen], names
+    return None, names
 
 
 def _save_snapshot(
@@ -434,19 +436,20 @@ def _save_snapshot(
     scope: str,
     sheet_display: AnalysisDisplayStore | None,
     protocol: PcaProtocol,
+    saved_names: list[str],
 ) -> None:
+    suggestion = available_name("ACP", saved_names, numbered=True)
+    name_key = f"diag_name_{view.key}"
+    refresh_name(name_key, suggestion)
     with st.expander("Enregistrer l’analyse ACP dans le projet"):
         st.caption(
             "Cet enregistrement conserve le modèle dans l’analyse active. "
             "Pour isoler vos groupes, ouvrez Analyses du projet → Nouvelle analyse."
         )
         with st.form(f"diag_save_form_{view.key}"):
-            name = st.text_input("Nom de l’analyse ACP", max_chars=150, key=f"diag_name_{view.key}")
+            name = st.text_input("Nom de l’analyse ACP", max_chars=150, key=name_key)
             save = st.form_submit_button("Enregistrer l’analyse ACP", key=f"diag_store_{view.key}")
         if save:
-            if not name.strip():
-                st.error("Saisissez un nom pour enregistrer l’analyse.")
-                return
             state = st.session_state
             axis_key = sheet_display.series_key if sheet_display else view.key
             saved_axes = (sheet_display.settings.diagnostic_axes if sheet_display else None) or (
@@ -463,7 +466,7 @@ def _save_snapshot(
             )
             try:
                 record = SavedPCA(
-                    name=name.strip(),
+                    name=name.strip() or suggestion,
                     source_key=data_key[0],
                     preparation_steps=data_key[1],
                     model=model,
@@ -478,6 +481,7 @@ def _save_snapshot(
             except (OSError, ValueError, PlantEnergyModelerError) as exc:
                 st.error(str(exc))
             else:
+                st.session_state.pop(name_key, None)
                 st.session_state[f"diag_save_notice_{view.key}"] = record.name
                 st.rerun()
 
@@ -592,7 +596,7 @@ def prepare_sheet_pca(
     extend_sample_origins(series, included, origins, view.key, stamp)
     cache_key = f"advanced_model_{view.key}"
     record_key = f"diag_restored_state_{view.key}"
-    selected = _choose_snapshot(root, view.key)
+    selected, saved_names = _choose_snapshot(root, view.key)
     if selected is not None:
         try:
             projection, validation, ref = selected.restore(data_key, series.loc[included])
@@ -770,7 +774,9 @@ def prepare_sheet_pca(
             "Mode exploratoire sans validation indépendante. Les dépassements observés "
             "sur l’apprentissage ne mesurent pas le comportement sur de nouvelles données."
         )
-    _save_snapshot(root, data_key, view, model, validation, ref, scope, display, protocol)
+    _save_snapshot(
+        root, data_key, view, model, validation, ref, scope, display, protocol, saved_names
+    )
     with st.expander("Transférer le modèle à la surveillance"):
         payload = model.model_dump_json(indent=2)
         left, right = st.columns(2)

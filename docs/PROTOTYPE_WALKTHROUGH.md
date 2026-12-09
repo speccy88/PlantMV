@@ -17,7 +17,7 @@ Le navigateur ouvre normalement `http://localhost:8501`.
 
 L’accueil s’affiche au démarrage lorsqu’aucun projet n’est ouvert.
 
-1. Cliquez sur **Nouveau**. Dans la fenêtre **Nouveau projet**, renseignez **Nom du projet**, par exemple `Suivi chaudière`, puis cliquez sur **Créer**.
+1. Cliquez sur **Nouveau**. Dans la fenêtre **Nouveau projet**, conservez le nom proposé, par exemple « Projet 1 », ou remplacez-le par un nom comme « Suivi chaudière ». Cliquez sur **Créer**.
 2. PlantMV crée un dossier sous `projects/`, à la racine de l’installation. Le projet conserve la référence à sa source et les analyses enregistrées.
 3. Pour reprendre une analyse, cliquez sur **Ouvrir**. Dans la fenêtre **Ouvrir un projet**, sélectionnez un nom dans **Projet à ouvrir** et cliquez sur **Ouvrir le projet**. À la réouverture, un projet avec une préparation énergétique enregistrée s’affiche dans **Données et préparation**. Les autres projets s’ouvrent dans **Analyse multivariée**.
 
@@ -37,7 +37,7 @@ Le lien **Exercices de formation**, dans la barre latérale, ouvre le tutoriel d
 La bibliothèque commune se trouve dans `PlantMV/data`. Le projet enregistre une référence au fichier choisi. Deux projets peuvent utiliser le même fichier et conserver des préparations différentes. Si vous changez de source, chaque analyse utilise le nouveau fichier. En revenant à une source déjà configurée, vous retrouvez la feuille et les variables retenues pour cette analyse. Chaque analyse conserve ses groupes, ses filtres et ses étapes de prétraitement. Les **Séries temporelles**, l’**ACP** et les autres vues permettent d’étudier les observations de l’analyse active.
 
 1. Dans la barre latérale, ouvrez **Bibliothèque de données**, choisissez votre fichier puis cliquez sur **Valider et importer dans data**. PlantMV vérifie le CSV, le classeur XLSX, le Parquet ou la base SQLite avant de le copier. En cas de refus, corrigez la cause affichée puis soumettez le fichier corrigé. Dans **Analyse multivariée → Source du projet**, choisissez le jeu validé. Pour un classeur, sélectionnez l’onglet de mesures. Pour SQLite, choisissez **Table de données → Utiliser cette table** ou configurez une **Extraction temporelle**.
-2. Sous **Analyses du projet**, ouvrez **Nouvelle analyse** et saisissez le **Nom de l’analyse**. Sélectionnez **Toutes les variables** pour utiliser toute la feuille Excel. Pour un sous-ensemble, sélectionnez **Choisir les variables**, saisissez un nom ou un préfixe dans **Rechercher par nom**, puis choisissez les mesures dans **Variables à inclure** ou cliquez sur **Ajouter les correspondances**. Vérifiez la liste de droite avant de cliquer sur **Créer l’analyse**. Un horodatage reconnu, comme `Time`, reste disponible pour les séries temporelles.
+2. Sous **Analyses du projet**, ouvrez **Nouvelle analyse** et conservez ou modifiez le **Nom de l’analyse** proposé. Sélectionnez **Toutes les variables** pour utiliser toute la feuille Excel. Pour un sous-ensemble, sélectionnez **Choisir les variables**, saisissez un nom ou un préfixe dans **Rechercher par nom**, puis choisissez les mesures dans **Variables à inclure** ou cliquez sur **Ajouter les correspondances**. Vérifiez la liste de droite avant de cliquer sur **Créer l’analyse**. Un horodatage reconnu, comme `Time`, reste disponible pour les séries temporelles.
 3. Pour étudier un autre aspect du procédé, créez une deuxième analyse sur la même source. Par exemple, dans la feuille `Data` du classeur BLRB, une analyse de production peut retenir les mesures `FIC_vapeur` et `FIC_LiqueurNoire`. Une analyse des fumées peut retenir `AI_SO2Chem` et `AIC_oxygene`. Les deux utilisent `Time` comme axe temporel.
 4. Dans **Analyses du projet**, cliquez sur la carte d’une analyse pour reprendre ses réglages. Chaque carte indique le nom, **Basée sur le temps** ou **Basée sur les observations**, et le nombre de variables hors horodatages. La carte sélectionnée porte la mention **Active**. Au-delà de six analyses, utilisez **Rechercher une analyse** ou **Page des analyses**. Pour modifier une analyse nommée, ouvrez **Variables de l’analyse** et confirmez avec **Enregistrer les variables**. Dans une série temporelle, **Variables à tracer** sert ensuite à choisir les courbes du graphique courant.
 
@@ -45,7 +45,7 @@ Un fichier déjà présent dans `data` apparaît dans le sélecteur dès que Pla
 
 ![Choix de la source du projet parmi les fichiers validés de la bibliothèque et diagnostic d’un CSV à corriger.](images/bibliotheque-source-projet.png)
 
-Une **Nouvelle analyse** démarre sans groupe, même si elle utilise le même fichier, le même onglet et les mêmes variables. Une **Nouvelle feuille** retrouve les groupes de son analyse. **Enregistrer l’analyse ACP dans le projet** sauvegarde un modèle dans l’analyse active.
+Une **Nouvelle analyse** démarre sans groupe, même si elle utilise le même fichier, le même onglet et les mêmes variables. Elle propose un nom disponible comme « Analyse 1 ». Vous pouvez le modifier avant de créer l’analyse. Une **Nouvelle feuille** retrouve les groupes de son analyse. **Enregistrer l’analyse ACP dans le projet** sauvegarde un modèle dans l’analyse active.
 
 La carte **Analyse principale** donne accès au travail réalisé avant la création des analyses nommées.
 
@@ -57,12 +57,14 @@ Un groupe créé sur le plateau de SO₂ dans l’analyse des fumées peut servi
 
 Une feuille de travail PlantMV réunit les graphiques, tableaux et outils que vous choisissez pour une analyse. Par exemple, une projection des observations permet de repérer un régime de fonctionnement. Un tableau statistique placé juste en dessous permet de comparer les mesures de ce régime à celles d’un autre groupe. Les éléments de la feuille exploitent la source du projet, les groupes de l’analyse et l’étape de préparation choisie.
 
-1. À la création d’une analyse, **Feuille principale** s’ouvre vide. Pour reprendre une composition enregistrée, sélectionnez-la sous **Feuille active**. **Nouvelle feuille** permet aussi de créer une feuille nommée à partir d’un type prédéfini.
+1. À la création d’une analyse, **Feuille principale** s’ouvre vide. Pour reprendre une composition enregistrée, sélectionnez-la sous **Feuille active**. **Nouvelle feuille** propose un nom d’après le **Type de feuille**. Par exemple, une deuxième grille peut s’appeler « Grille des variables (2) ». Pour une composition libre, le nom proposé suit la série « Feuille 1 », « Feuille 2 ». Conservez le nom ou modifiez-le avant de cliquer sur **Créer la feuille**.
 2. Ouvrez **Composer la feuille**. Sous **Éléments à afficher**, toutes les cases sont visibles et regroupées par sujet. Cochez les graphiques et les tableaux à réunir. Survolez le point d’interrogation à côté d’une case pour lire son utilité. La même aide est accessible à côté du titre du graphique ou du tableau affiché, même après l’avoir renommé. Le point d’interrogation à côté du nom de la feuille dans le rappel du projet indique les éléments de sa composition. Cliquez ensuite sur **Appliquer à la feuille**. Décochez une occurrence puis appliquez votre choix pour la retirer de la feuille et de la liste **Élément à modifier**. Recochez-la pour retrouver ses réglages.
 3. Pour ajouter une **Projection des observations (scores)**, cochez le graphique sous **Projections et validation ACP** puis ouvrez **Réglages à l’ajout d’une projection des observations** avant de cliquer sur **Appliquer à la feuille**. Choisissez **Par groupe** pour identifier les régimes déjà nommés. Pour limiter les points affichés, décochez **Tous les groupes de l’analyse**, puis sélectionnez les noms sous **Groupes à afficher**. Choisissez **Par valeur de variable** et une **Variable de coloration de la projection** pour repérer où cette mesure est élevée ou faible.
 4. Sous **Ordre et disposition**, choisissez un **Élément à modifier**. **Dupliquer** ajoute une deuxième occurrence que vous pouvez régler séparément. Dans la copie, choisissez l’autre coloration et donnez-lui un **Titre dans la feuille**, par exemple « Scores par débit ». Cliquez sur **Enregistrer les réglages**. Les deux projections se réfèrent au **Modèle ACP de la feuille**.
 5. Utilisez **Monter** ou **Descendre** pour fixer l’ordre des éléments. Pour comparer deux graphiques sur la même ligne, placez-les l’un après l’autre dans la liste. Dans les réglages du second, cochez **Placer à côté de l’élément précédent**, puis **Enregistrer les réglages**. Pour masquer une seule des deux occurrences, décochez **Afficher cet élément** et enregistrez.
 6. Dans la barre latérale, cliquez sur un titre sous **Dans cette feuille** pour faire défiler la page jusqu’à cet élément. Le sommaire suit l’ordre d’affichage. Ce sommaire est également disponible dans l’atelier de formation. Lorsqu’un titre apparaît deux fois, les mentions **(1/2)** et **(2/2)** distinguent les liens.
+
+![Nom Diagnostics ACP proposé lors du choix du type de feuille.](images/nouvelle-feuille-nom-propose.png)
 
 ![Catalogue de la feuille principale. Les rubriques affichent toutes leurs cases à cocher.](images/feuille-catalogue-elements.png)
 
@@ -98,10 +100,10 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 ### 2. Variables et filtres
 
 1. Ajoutez les variables structurées nécessaires : addition, soustraction, interaction, ratio,
-   retard positif ou moyenne mobile arrière. Chaque variable exige une raison procédé.
-2. Ajoutez un drapeau IQR ou écart-type. Un drapeau est seulement un aperçu.
+   retard positif ou moyenne mobile arrière. Vous pouvez garder le nom proposé d’après l’opération. Chaque variable exige une raison procédé.
+2. Ajoutez un drapeau IQR ou écart-type. Le nom proposé indique la variable. Le drapeau fournit un aperçu.
 3. Ajoutez des filtres explicites et motivés : plage, non-manquant, minimum, maximum, arrêt,
-   drapeau revu ou exclusion manuelle exacte.
+   drapeau revu ou exclusion manuelle exacte. Le nom proposé indique le type de filtre.
 4. Appliquez les recettes. Examinez le compte avant/après de chaque règle et le masque Parquet.
 
 ### 3. Modèles OLS et PLS
@@ -110,7 +112,7 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 2. Choisissez une coupure chronologique ou des plages explicites; aucune coupure aléatoire n’est
    offerte.
 3. Déclarez si la validation a déjà servi à choisir le modèle.
-4. Choisissez le nombre de composantes PLS et un nom de candidat unique.
+4. Choisissez le nombre de composantes PLS. Conservez le **Nom du candidat** proposé d’après la cible ou saisissez un nom qui distingue cet ajustement des candidats précédents.
 5. Cliquez **Ajuster OLS + PLS et sauvegarder**. Les deux méthodes utilisent exactement les mêmes
    observations complètes et la même séparation.
 
@@ -163,7 +165,9 @@ La vue initiale centre les deux axes sur zéro et montre toutes les variables re
 #### Retrouver une sélection du score plot dans les mesures de la chaudière
 
 1. Dans une même analyse de `Chaudiere-BLRB-Detection.xlsx`, feuille Excel `Data`, créez deux feuilles de travail, une **ACP** et une **Série temporelle détaillée**. Choisissez **Brutes**. Pour l’ACP, sélectionnez `FIC_LiqueurNoire`, `FIC_vapeur`, `FIC_air1`, `FIC_air2` et `FIC_air3`. Avec les 12 139 relevés du classeur fourni, CP1 explique **58,7 %** de la variance de ces cinq débits et CP2 **26,2 %**. Les coordonnées d’un point donnent ses scores sur ces axes. Les pourcentages décrivent la variance du jeu de données.
-2. Choisissez **Couleur des observations → Par groupe**. Dans **Projection des observations (scores)**, choisissez le lasso dans la barre du graphique et entourez un petit ensemble de points. Pour un repère reproductible, les relevés entre 1 et 2 sur chacun des deux axes comprennent celui du **1ᵉʳ juin 2015 à 21 h 50**. Le panneau **Sélection et groupes** s’ouvre. Dans **Nom du nouveau groupe**, saisissez « Zone des scores », choisissez une couleur bleue et le symbole **Losange**, puis cliquez sur **Enregistrer le groupe**.
+2. Choisissez **Couleur des observations → Par groupe**. Dans **Projection des observations (scores)**, choisissez le lasso dans la barre du graphique et entourez un petit ensemble de points. Pour un repère reproductible, les relevés entre 1 et 2 sur chacun des deux axes comprennent celui du **1ᵉʳ juin 2015 à 21 h 50**. Le panneau **Sélection et groupes** s’ouvre. Dans **Nom du nouveau groupe**, PlantMV propose le premier nom numéroté disponible, comme « Groupe 1 ». Vous pouvez l’enregistrer tel quel. Pour cet exercice, remplacez-le par « Zone des scores », choisissez une couleur bleue et le symbole **Losange**, puis cliquez sur **Enregistrer le groupe**.
+
+![Nom Groupe 1 proposé pour enregistrer une sélection dans les scores ACP.](images/nouveau-groupe-nom-propose.png)
 3. Sous la projection des observations, cliquez sur **Créer une grille pour examiner les groupes**. Si une grille existe déjà, le bouton **Ouvrir la grille « nom »** reprend la première grille de l’analyse et indique son nom. Vous pouvez aussi choisir une série temporelle dans **Feuille active** ou créer une autre **Grille des variables** avec **Nouvelle feuille**. Sélectionnez `Time` comme horodatage, ajoutez `FIC_air3` aux **Variables à tracer** et choisissez le tracé **Points**. Affichez le 1ᵉʳ juin au soir. Si votre lasso contenait le relevé de 21 h 50, un losange bleu identifie cette même observation, dont le débit d’air vaut environ **214,35 m³/min**. Ce losange garde aussi son style dans une superposition.
 4. Faites le parcours inverse sur la série de `FIC_air3`. Entourez au lasso des points d’une autre période, enregistrez-les dans un groupe « Période à vérifier » et choisissez un **Triangle** d’une autre couleur. Rouvrez la feuille **ACP**. Les triangles identifient les observations de ce groupe qui ont un score. Dans **Contributions au score moyen**, sélectionnez le groupe pour consulter la contribution signée de chaque débit à son score moyen sur CP1 et sur CP2.
 
@@ -182,7 +186,7 @@ Dans **Exercices de formation → Fonctions de PlantMV**, choisissez **Mener une
 
 1. Dans **Diagnostics ACP**, ouvrez **Définir un ensemble par période ou catégorie**. Cochez **Définir un ensemble d’observations**, choisissez **Catégorie**, puis la colonne **Ensemble**. Sous **Valeurs incluses**, sélectionnez **Apprentissage** et cliquez sur **Ajouter aux choix d’ensembles**. Répétez séparément pour **Calibration**, **Validation** et **Analyse**.
 2. Dans **Mesures du modèle ACP**, retenez **X01** à **X06** et **1** composante. Dans **Observations d’apprentissage**, choisissez l’ensemble **Apprentissage**. Dépliez **Ensembles de calibration, de validation et d’analyse** et assignez respectivement **Calibration**, **Validation** et **Analyse**. Cliquez sur **Ajuster le modèle ACP**. Choisissez **Horodatage** dans **Repère des observations** pour lire les heures des relevés. Les 160 lignes d’apprentissage fixent le centrage, les échelles et la direction de la composante. Les 96 lignes de calibration fixent les seuils. Les 96 lignes de validation servent à vérifier leur comportement sur un autre échantillon.
-3. Dans **Indicateurs T² et SPE**, conservez le seuil de 95 %. Vous devriez lire environ **1,78343** pour T² et **0,017584** pour SPE. Sur les 168 lignes de l’ensemble **Analyse**, 167 sont évaluables. Dans le diagramme combiné, choisissez la région de dépassement du SPE seul et cliquez sur **Sélectionner les observations de cette région**. Pour suivre ces mêmes lignes sur plusieurs feuilles, ouvrez **Sélection et groupes** et donnez un nom au groupe.
+3. Dans **Indicateurs T² et SPE**, conservez le seuil de 95 %. Vous devriez lire environ **1,78343** pour T² et **0,017584** pour SPE. Sur les 168 lignes de l’ensemble **Analyse**, 167 sont évaluables. Dans le diagramme combiné, choisissez la région de dépassement du SPE seul et cliquez sur **Sélectionner les observations de cette région**. Pour suivre ces mêmes lignes sur plusieurs feuilles, ouvrez **Sélection et groupes** et enregistrez le groupe avec le nom proposé ou celui de votre choix.
 
 ![Deux limites et répartition des observations du jeu synthétique dans les quatre régions T² et SPE.](images/acp-regions-seuils.png)
 
@@ -380,7 +384,7 @@ Dans **Prétraitement → Rognage**, choisissez **Bornes fixes**, une variable e
 
 Le même aperçu est disponible pour une sélection et pour un ou plusieurs groupes. En mode de masquage, le tableau montre les colonnes ciblées. Les cellules déjà vides ne sont pas comptées et les lignes restent disponibles pour les autres variables.
 
-1. Dans une série temporelle ou la projection des observations de l’ACP, choisissez le rectangle ou le lasso et entourez les points à examiner. Pour les garder comme groupe, ouvrez **Sélection et groupes**, saisissez son nom et cliquez sur **Enregistrer le groupe**. Notez le nombre d’observations.
+1. Dans une série temporelle ou la projection des observations de l’ACP, choisissez le rectangle ou le lasso et entourez les points à examiner. Pour les garder comme groupe, ouvrez **Sélection et groupes**, vérifiez le nom proposé et cliquez sur **Enregistrer le groupe**. Notez le nombre d’observations.
 2. Sous **Espace de l’analyse**, choisissez **Prétraitement**, puis sélectionnez **Rognage** dans **Rubrique de prétraitement**. Dans **Opération**, choisissez **Rognage de la sélection** pour agir sur les points actuellement sélectionnés. Pour utiliser un groupe enregistré, choisissez **Rognage par groupe**, puis son nom dans **Groupes à rogner**. La règle mémorise les numéros de ligne source à sa création, y compris les membres du groupe masqués par un filtre d’affichage. Le groupe peut ensuite évoluer indépendamment.
 3. Sous **Traitement des observations**, choisissez **Retirer les lignes entières**. Vérifiez le nombre de lignes ciblées et le nombre encore présentes. Renseignez le **Motif du rognage** et cliquez sur **Ajouter le rognage**. Dans l’exemple, retirer les 26 lignes du groupe « Débit vapeur élevé » laisse 118 des 144 observations et ramène l’effectif de l’ACP de 140 à 114.
 

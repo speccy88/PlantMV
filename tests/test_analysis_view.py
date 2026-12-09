@@ -57,7 +57,7 @@ def test_analysis_cards_restore_columns_filters_and_selective_display(tmp_path, 
     _widget(app.button, "Créer l’analyse").click().run()
     active = get_active_analysis(tmp_path)
     assert active.name == "Fours"
-    assert _widget(app.text_input, "Nom de l’analyse").value == ""
+    assert _widget(app.text_input, "Nom de l’analyse").value == "Analyse 1"
     assert active.columns == ["Time", "Air", "Oxygène"]
     assert "Active" in _card(app, "Fours").label and "2 variables" in _card(app, "Fours").label
     open_view(app, "Tableau des données")

@@ -603,11 +603,15 @@ def _export(result: PredictiveResult, target: str, key: str) -> None:
 
 
 def _save_result(result: PredictiveResult, root: Path, key: str, source_key: str) -> None:
+    targets = " + ".join(result.settings.targets)
+    suffix = " réduit" if key.endswith("_reduit") else ""
+    method = "PSL" if result.settings.method == "pls" else result.settings.method.upper()
+    suggested = f"{method}{suffix} · {targets}"[:150].rstrip()
     with st.form(f"save_pred_form_{key}"):
-        name = st.text_input("Nom du modèle à conserver", value=" + ".join(result.settings.targets))
+        name = st.text_input("Nom du modèle à conserver", value=suggested, max_chars=150)
         if st.form_submit_button("Enregistrer le modèle dans le projet"):
             try:
-                record = save_predictive_model(root, source_key, name, result)
+                record = save_predictive_model(root, source_key, name.strip() or suggested, result)
                 st.success(f"Modèle enregistré dans le projet « {record.name} ».")
             except (OSError, ValueError, PlantEnergyModelerError) as exc:
                 st.error(str(exc))

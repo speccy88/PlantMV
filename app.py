@@ -14,6 +14,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from name_suggestions import available_name, refresh_name
 from observation_view import (
     GROUP_NAME_DRAFT_PREFIX,
     ObservationView,
@@ -267,8 +268,16 @@ def _close_project_dialog() -> None:
 @st.dialog("Nouveau projet", on_dismiss=_close_project_dialog)
 def _new_project_dialog() -> None:
     directory = _projects_directory()
+    try:
+        existing = (
+            [path.name for path in directory.expanduser().iterdir()] if directory.exists() else []
+        )
+    except OSError as exc:
+        st.error(f"Impossible de lire le répertoire des projets ({exc}).")
+        return
+    suggested = available_name("Projet", existing, numbered=True)
     with st.form("new_project_form"):
-        name = st.text_input("Nom du projet", key="new_project_name")
+        name = st.text_input("Nom du projet", value=suggested, key="new_project_name")
         st.caption(f"Le dossier du projet sera créé dans `{directory}`.")
         create, cancel = st.columns(2)
         submitted = create.form_submit_button(
@@ -280,7 +289,7 @@ def _new_project_dialog() -> None:
         st.rerun()
     if submitted:
         try:
-            root = create_project(directory, name)
+            root = create_project(directory, name if name.strip() else suggested)
         except (PlantEnergyModelerError, OSError, ValueError) as exc:
             st.error(str(exc))
             return
@@ -851,12 +860,14 @@ def _add_feature_builder(available_columns: list[str]) -> None:
         key="new_feature_operation",
     )
     operation = operation_labels[operation_label]
+    known = [*available_columns, *[str(item["name"]) for item in definitions]]
+    suggested = available_name(operation_label, known)
+    refresh_name("new_feature_name", suggested)
     feature_name = st.text_input("Nom stable", key="new_feature_name")
     unit_label = st.text_input("Étiquette d’unité", value="sans unité", key="new_feature_unit")
     rationale = st.text_area("Raison procédé (obligatoire)", key="new_feature_rationale", height=80)
-    known = [*available_columns, *[str(item.get("name")) for item in definitions]]
     payload: dict[str, object] = {
-        "name": feature_name,
+        "name": feature_name.strip() or suggested,
         "operation": operation,
         "unit_label": unit_label,
         "rationale": rationale,
@@ -902,6 +913,7 @@ def _add_feature_builder(available_columns: list[str]) -> None:
             definitions.append(definition.model_dump(mode="json"))
 
         if _safe_action(add):
+            st.session_state.pop("new_feature_name", None)
             st.rerun()
 
 
@@ -909,11 +921,13 @@ def _add_flag_builder(available_columns: list[str]) -> None:
     flags: list[dict[str, object]] = st.session_state.setdefault("flag_definitions", [])
     st.markdown("#### Drapeau d’anomalie — aperçu seulement")
     flag_cols = st.columns(3)
-    name = flag_cols[0].text_input("Nom du drapeau", key="new_flag_name")
     column = flag_cols[1].selectbox("Variable", available_columns, key="new_flag_column")
     method_label = flag_cols[2].selectbox(
         "Méthode", ["IQR", "Écart-type échantillon"], key="new_flag_method"
     )
+    suggested = available_name(f"Drapeau · {column}", (str(item["name"]) for item in flags))
+    refresh_name("new_flag_name", suggested)
+    name = flag_cols[0].text_input("Nom du drapeau", key="new_flag_name")
     multiplier = st.number_input(
         "Multiplicateur",
         min_value=0.01,
@@ -926,7 +940,7 @@ def _add_flag_builder(available_columns: list[str]) -> None:
 
         def add() -> None:
             definition = OutlierFlagDefinition(
-                name=name,
+                name=name.strip() or suggested,
                 column=column,
                 method="iqr" if method_label == "IQR" else "standard_deviation",
                 multiplier=float(multiplier),
@@ -937,6 +951,7 @@ def _add_flag_builder(available_columns: list[str]) -> None:
             flags.append(definition.model_dump(mode="json"))
 
         if _safe_action(add):
+            st.session_state.pop("new_flag_name", None)
             st.rerun()
 
 
@@ -961,11 +976,13 @@ def _add_filter_builder(
         "Type de filtre", list(operation_labels), key="new_filter_operation"
     )
     operation = operation_labels[operation_label]
+    suggested = available_name(operation_label, (str(item["name"]) for item in filters))
+    refresh_name("new_filter_name", suggested)
     name = st.text_input("Nom du filtre", key="new_filter_name")
     reason = st.text_area("Raison de l’exclusion (obligatoire)", key="new_filter_reason", height=70)
     active = st.checkbox("Actif", value=True, key="new_filter_active")
     payload: dict[str, object] = {
-        "name": name,
+        "name": name.strip() or suggested,
         "operation": operation,
         "reason": reason,
         "active": active,
@@ -1020,6 +1037,7 @@ def _add_filter_builder(
             filters.append(definition.model_dump(mode="json"))
 
         if _safe_action(add):
+            st.session_state.pop("new_filter_name", None)
             st.rerun()
 
 
@@ -2298,6 +2316,10 @@ def _model_workspace() -> None:
         value=bool(saved_model.get("validation_used_iteratively", False)),
         key="validation_reused",
     )
+    suggested = available_name(
+        f"OLS et PLS · {target_column}", (item.run_name for item in state.history)
+    )
+    refresh_name("candidate_name", suggested)
     run_name = model_cols[2].text_input("Nom du candidat", key="candidate_name")
     if reused:
         st.warning("Development validation used for tuning")
@@ -2315,7 +2337,7 @@ def _model_workspace() -> None:
             with st.spinner("Construction des lignes partagées et ajustement OLS/PLS…"):
                 save_candidate(
                     root,
-                    run_name=run_name,
+                    run_name=run_name.strip() or suggested,
                     target_column=target_column,
                     model_terms=model_terms,
                     split=split,

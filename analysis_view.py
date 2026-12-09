@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from analysis_display import time_columns
+from name_suggestions import available_name
 from plant_energy_modeler.analysis_catalog import (
     ProjectAnalysis,
     configure_analysis,
@@ -226,7 +227,8 @@ def render_analysis_picker(
         _catalog(root, records, active, source, sheet, measures, clocks, key, on_switch_source)
     with st.expander("Nouvelle analyse"):
         st.caption("La nouvelle analyse utilise la source du projet et démarre sans groupe.")
-        name = st.text_input("Nom de l’analyse", max_chars=96, key=f"{key}_name")
+        suggested = available_name("Analyse", (entry.name for entry in records), numbered=True)
+        name = st.text_input("Nom de l’analyse", value=suggested, max_chars=96, key=f"{key}_name")
         subset = _choose_variables(
             measures,
             clocks,
@@ -241,7 +243,7 @@ def render_analysis_picker(
                     raise ValueError("Choisissez au moins une variable à inclure.")
                 created = create_analysis(
                     root,
-                    name.strip(),
+                    name.strip() or suggested,
                     source=source,
                     sheet=sheet,
                     columns=subset,

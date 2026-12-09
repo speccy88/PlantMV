@@ -54,6 +54,27 @@ def _add_sheet(app, analysis_key, name):
     assert not app.error and not app.exception
 
 
+def test_sheet_suggests_type_name_and_keeps_custom_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("TEST_SHEET_WORKSPACE", str(tmp_path))
+    create_sheet(tmp_path, "grille des variables", "grid")
+    app = AppTest.from_string(_APP).run()
+    app.button(key="sheet_add_sample").click().run()
+    assert app.text_input(key="sheet_name_sample").value == "Feuille 1"
+    app.selectbox(key="sheet_kind_sample").set_value("grid").run()
+    assert app.text_input(key="sheet_name_sample").value == "Grille des variables (2)"
+    next(b for b in app.button if b.label == "Créer la feuille").click().run()
+    assert get_active_sheet(tmp_path).name == "Grille des variables (2)"
+
+    app.button(key="sheet_add_sample").click().run()
+    app.text_input(key="sheet_name_sample").set_value("Débits de référence").run()
+    app.selectbox(key="sheet_kind_sample").set_value("overlay").run()
+    assert app.text_input(key="sheet_name_sample").value == "Débits de référence"
+    app.text_input(key="sheet_name_sample").set_value("")
+    next(b for b in app.button if b.label == "Créer la feuille").click().run()
+    assert get_active_sheet(tmp_path).name == "Superposition de variables"
+    assert not app.exception and not app.error
+
+
 def test_grid_shortcut_creates_once_and_reopens_the_same_sheet(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     monkeypatch.setenv("TEST_SHEET_WORKSPACE", str(tmp_path))

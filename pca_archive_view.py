@@ -176,18 +176,22 @@ def render_investigation_record(
         and event.get("limits") == protocol.limits.tolist()
         and event.get("model") == model.model_dump_json()
     )
+    suggested = (
+        f"Investigation ACP · observations {rows.min() + 1} à {rows.max() + 1}"
+        if len(rows) > 1
+        else f"Investigation ACP · observation {rows[0] + 1}"
+        if len(rows)
+        else "Investigation ACP"
+    )
     with st.form(f"pca_record_form_{view.key}"):
-        title = st.text_input("Titre de l’investigation", max_chars=150)
+        title = st.text_input("Titre de l’investigation", value=suggested, max_chars=150)
         notes = st.text_area("Commentaires et hypothèses")
         conclusion = st.text_area("Conclusion confirmée par l’utilisateur (facultatif)")
         save = st.form_submit_button("Enregistrer l’investigation", disabled=rows.empty)
     if save:
-        if not title.strip():
-            st.error("Saisissez un titre pour enregistrer l’investigation.")
-            return
         try:
             record = Investigation(
-                title=title.strip(),
+                title=title.strip() or suggested,
                 source_key=data_key[0],
                 source=source,
                 preparation_steps=data_key[1],

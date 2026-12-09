@@ -27,16 +27,15 @@ def save_adjustment(
 ) -> None:
     from plant_energy_modeler.forecast_checkpoints import save_chronos_checkpoint
 
+    suggested = f"Chronos · {config.target}"[:120].rstrip()
     with st.form(f"forecast_save_tuned_{key}"):
-        name = st.text_input(
-            "Nom du modèle ajusté", value=f"Chronos · {config.target}", max_chars=120
-        )
+        name = st.text_input("Nom du modèle ajusté", value=suggested, max_chars=120)
         st.caption("Les poids enregistrés proviennent de l’ajustement sur l’historique complet.")
         if st.form_submit_button("Enregistrer le modèle ajusté"):
             try:
                 checkpoint = save_chronos_checkpoint(
                     root,
-                    name=name.strip(),
+                    name=name.strip() or suggested,
                     settings=config,
                     training_end=forecast["Date origine"].iloc[0],
                     cadence=forecast.attrs["cadence"],

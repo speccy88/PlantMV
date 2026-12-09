@@ -15,6 +15,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from name_suggestions import available_name, refresh_name
 from plant_energy_modeler.display_filters import (
     DisplayFilters,
     load_display_filters,
@@ -116,17 +117,26 @@ def set_observation_selection(
 
 
 @st.fragment
-def _new_group_name(name_input: str, draft_key: str) -> None:
+def _new_group_name(name_input: str, draft_key: str, suggested: str) -> None:
     # Commit the draft on blur or Enter without rerendering the chart the user
     # is about to select. The separate session value survives a hidden editor.
     def remember_name() -> None:
         value = st.session_state.get(name_input)
-        if value is not None:
+        if value is not None and value.strip() and value != suggested:
             st.session_state[draft_key] = value
+        else:
+            st.session_state.pop(draft_key, None)
 
-    if name_input not in st.session_state:
-        st.session_state[name_input] = st.session_state.get(draft_key, "")
-    st.text_input("Nom du nouveau groupe", max_chars=80, key=name_input, on_change=remember_name)
+    if name_input not in st.session_state and draft_key in st.session_state:
+        st.session_state[name_input] = st.session_state[draft_key]
+    refresh_name(name_input, suggested)
+    st.text_input(
+        "Nom du nouveau groupe",
+        max_chars=80,
+        key=name_input,
+        on_change=remember_name,
+        help="Conservez le nom proposé ou donnez au groupe un nom décrivant la sélection.",
+    )
 
 
 def _edit_groups(root: Path, view: ObservationView) -> None:
@@ -153,24 +163,20 @@ def _edit_groups(root: Path, view: ObservationView) -> None:
     overlap = groups.rows_in_other_groups(selection, editing)
     action_key = f"{form_key}_membership_{view.revision}"
 
+    suggested = available_name("Groupe", names, numbered=True)
     if group is None:
-        _new_group_name(name_input, draft_key)
+        _new_group_name(name_input, draft_key, suggested)
 
     def save_group() -> None:
         try:
-            name = (
-                editing
-                or st.session_state.get(name_input, st.session_state.get(draft_key, "")).strip()
-            )
-            if not name:
-                raise ValueError("Saisissez un nom pour le nouveau groupe.")
-            style = ObservationGroup.model_validate(
-                {
-                    "name": name,
-                    "color": st.session_state[f"{form_key}_color"],
-                    "marker": st.session_state[f"{form_key}_marker"],
-                    "size": st.session_state[f"{form_key}_size"],
-                }
+            entered = st.session_state.get(name_input, st.session_state.get(draft_key, "")).strip()
+            automatic = group is None and (not entered or entered == suggested)
+            name = editing or entered or suggested
+            style = ObservationGroup(
+                name=name,
+                color=st.session_state[f"{form_key}_color"],
+                marker=st.session_state[f"{form_key}_marker"],
+                size=st.session_state[f"{form_key}_size"],
             )
             if style.name != editing and not selection:
                 raise ValueError("Sélectionnez des observations dans un graphique.")
@@ -179,22 +185,28 @@ def _edit_groups(root: Path, view: ObservationView) -> None:
             action = st.session_state.get(action_key)
 
             def assign_group(current: ObservationGroups) -> ObservationGroups:
-                if group is None and any(
-                    name.casefold() == existing.name.casefold() for existing in current.groups
+                nonlocal name
+                existing_names = [item.name for item in current.groups]
+                if automatic:
+                    name = available_name("Groupe", existing_names, numbered=True)
+                elif group is None and any(
+                    name.casefold() == existing.casefold() for existing in existing_names
                 ):
                     raise ValueError("Choisissez un nom différent des groupes existants.")
                 if action is None and current.rows_in_other_groups(rows, editing):
                     raise ValueError(
                         "Choisissez une action pour les observations déjà affectées à un groupe."
                     )
-                return current.assign(style, rows, keep_memberships=action == "keep")
+                return current.assign(
+                    style.model_copy(update={"name": name}), rows, keep_memberships=action == "keep"
+                )
 
             update_observation_groups(root, key, assign_group)
         except (PlantEnergyModelerError, OSError, ValueError) as exc:
             st.session_state[error_key] = str(exc)
         else:
             if group is None:
-                st.session_state[name_input] = ""
+                st.session_state.pop(name_input, None)
                 st.session_state.pop(draft_key, None)
                 st.session_state[created_key] = name
             _clear_selection(key)

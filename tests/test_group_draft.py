@@ -96,10 +96,10 @@ def test_drafts_are_isolated_by_analysis_and_source_sheet(workspace):
     _widget(app.text_input, "Nom de l’analyse").set_value("Comparaison")
     _widget(app.button, "Créer l’analyse").click().run()
     open_view(app, "ACP")
-    assert _name(app).value == ""
+    assert _name(app).value == "Groupe 1"
     _name(app).set_value("Régime secondaire").run()
     _widget(app.selectbox, "Feuille XLSX").set_value("Four 2").run()
-    assert _name(app).value == ""
+    assert _name(app).value == "Groupe 1"
     _name(app).set_value("Autre four").run()
     _widget(app.selectbox, "Feuille XLSX").set_value("Data").run()
     assert _name(app).value == "Régime secondaire"
@@ -113,7 +113,7 @@ def test_duplicate_keeps_draft_and_success_clears_it_with_current_selection(work
     _name(app).set_value("Débit nominal")
     _widget(app.button, "Enregistrer le groupe").click().run()
     assert not app.exception and not app.error
-    assert _name(app).value == ""
+    assert _name(app).value == "Groupe 1"
     _name(app).set_value("DÉBIT NOMINAL").run()
     _select_points(app, [2, 4])
     _widget(app.button, "Enregistrer le groupe").click().run()
@@ -126,7 +126,7 @@ def test_duplicate_keeps_draft_and_success_clears_it_with_current_selection(work
     _name(app).set_value("Autre régime")
     _widget(app.button, "Enregistrer le groupe").click().run()
     assert not app.exception and not app.error
-    assert _name(app).value == ""
+    assert _name(app).value == "Groupe 1"
     assert {g.name: g.rows for g in load_observation_groups(tmp_path, key).groups} == {
         "Débit nominal": [0],
         "Autre régime": [2, 4],
@@ -140,7 +140,7 @@ def test_returning_to_a_source_file_restores_its_draft(workspace, tmp_path):
     second = import_dataset("second.csv", b"Air,Eau\n1,3\n2,1\n3,2\n")
     app.run()
     _widget(app.selectbox, "Source du projet").set_value(str(second)).run()
-    assert _name(app).value == ""
+    assert _name(app).value == "Groupe 1"
     _name(app).set_value("Régime du CSV").run()
     _widget(app.selectbox, "Source du projet").set_value(str(workbook)).run()
     assert _name(app).value == "Régime du classeur"
