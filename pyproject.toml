@@ -62,6 +62,9 @@ dev = [
 [project.scripts]
 plant-energy-modeler = "plant_energy_modeler.cli:main"
 
+[tool.uv]
+system-certs = true
+
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
