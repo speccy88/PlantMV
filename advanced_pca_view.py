@@ -788,7 +788,18 @@ def prepare_sheet_pca(
                 protocol,
                 len(projection.indicators.index.intersection(protocol.calibration_rows)),
             )
-            st.success("Dans l’espace Surveillance, choisissez SPE ou T² puis ACP transférée.")
+            st.success("Modèle transféré. Choisissez SPE ou T² dans l’espace Surveillance.")
+        limits = st.session_state.get("monitor_pending_limits")
+        if (
+            limits
+            and limits[:2] == (payload, protocol)
+            and (st.session_state.get("monitor_pending_context") == data_key)
+        ):
+            st.button(
+                "Ouvrir Surveillance",
+                key=f"diag_open_monitor_{view.key}",
+                on_click=lambda: st.session_state.update(workspace_radio="Surveillance"),
+            )
     try:
         axis, label = _time_axis(series, f"diag_dates_{view.key}")
     except PlantEnergyModelerError as exc:

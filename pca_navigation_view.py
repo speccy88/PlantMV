@@ -9,7 +9,9 @@ from analysis_display import AnalysisDisplayStore
 from observation_view import ObservationView
 from plant_energy_modeler.analysis_sheets import (
     SHEET_LABELS,
+    AnalysisSheet,
     create_sheet,
+    get_active_sheet,
     list_sheets,
     open_sheet,
 )
@@ -51,6 +53,32 @@ _GOALS = {
     ),
     "Consigner les résultats": ("Rapport d’investigation", None, None),
 }
+
+
+def open_monitoring_pca_sheet(workspace: Path) -> AnalysisSheet:
+    """Open a sheet that can fit and transfer a calibrated PCA model."""
+    from pca_sheet_panels import PCA_PANELS
+
+    active = get_active_sheet(workspace)
+    sheets = list_sheets(workspace)
+    for sheet in [active, *(sheet for sheet in sheets if sheet.id != active.id)]:
+        layout = load_layout(workspace, sheet.id)
+        if layout is None:
+            usable = sheet.kind == "diagnostics"
+        else:
+            usable = any(
+                block.visible_in_sheet and block.kind in PCA_PANELS for block in layout.blocks
+            )
+        if usable:
+            return open_sheet(workspace, sheet.id)
+
+    names = {sheet.name.casefold() for sheet in sheets}
+    name = base = SHEET_LABELS["diagnostics"]
+    number = 2
+    while name.casefold() in names:
+        name = f"{base} ({number})"
+        number += 1
+    return create_sheet(workspace, name, "diagnostics")
 
 
 def render_diagnostic_navigation(view: ObservationView) -> None:

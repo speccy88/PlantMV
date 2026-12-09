@@ -86,7 +86,11 @@ def render_composed_sheet(
     frame, included = prepared.frame, prepared.rows
     model = None
     if any(block.kind in PCA_PANELS for row in rows for block in row):
-        with st.expander("Modèle ACP de la feuille"):
+        with st.expander(
+            "Modèle ACP de la feuille",
+            key=f"sheet_pca_setup_{sheet_display.identity}",
+            on_change="rerun",
+        ):
             model = prepare_sheet_pca(
                 workspace,
                 frame,

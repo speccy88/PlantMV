@@ -1,11 +1,13 @@
+# ruff: noqa: RUF001
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 from pydantic import ValidationError
-from worksheet_navigation import open_view
+from worksheet_navigation import open_view, sheet_kind, workspace
 
+from plant_energy_modeler.analysis_sheets import get_active_sheet, list_sheets
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.exercise_monitoring import (
     ControlLimit,
@@ -20,6 +22,7 @@ from plant_energy_modeler.exercise_monitoring import (
 )
 from plant_energy_modeler.exercise_pca import fit_exercise_pca
 from plant_energy_modeler.exercise_predictive import PredictiveArtifact
+from plant_energy_modeler.sheet_layout import SheetBlock, SheetLayout, save_layout
 
 
 def samples() -> pd.DataFrame:
@@ -173,3 +176,49 @@ def test_monitoring_workspace_exports_formulas_matching_pca_indicators(
             assert alarm is None
         assert namespace["surveiller"]({}) == (None, None)
     assert not app.get("plotly_chart") and not app.toggle
+
+
+def test_monitoring_opens_pca_and_returns_to_transferred_formula(tmp_path: Path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from plant_energy_modeler.workbench import save_source_snapshot
+
+    save_source_snapshot(tmp_path, "input.parquet", samples().to_parquet(index=False))
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+    app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
+
+    def click(label):
+        next(button for button in app.button if button.label == label).click().run()
+        assert not app.exception and not app.error
+
+    open_view(app, "Surveillance")
+    click("Ouvrir les réglages ACP")
+    assert app.radio(key="workspace_radio").value == "Analyse multivariée"
+    assert sheet_kind(app) == "diagnostics"
+
+    next(
+        widget for widget in app.number_input if widget.label == "Nombre de composantes retenues"
+    ).set_value(1)
+    click("Ajuster le modèle ACP")
+    click("Utiliser pour la surveillance")
+    click("Ouvrir Surveillance")
+    model = next(w for w in app.selectbox if w.label == "Modèle ACP de l’analyse")
+    assert model.options == ["ACP transférée"]
+    assert any(w.label == "Seuil supérieur · SPE" for w in app.metric)
+    assert app.code[0].value.count("def surveiller(") == 1
+
+    click("Ouvrir les réglages ACP")
+    assert len(list_sheets(workspace(app))) == 2
+
+    directory = workspace(app)
+    sheet = get_active_sheet(directory)
+    save_layout(
+        directory,
+        sheet.id,
+        SheetLayout(blocks=[SheetBlock(kind="pca_spe", title="Indicateur SPE")]),
+    )
+    open_view(app, "Surveillance")
+    click("Ouvrir les réglages ACP")
+    assert get_active_sheet(directory).id == sheet.id
+    setup = next(panel for panel in app.expander if panel.label == "Modèle ACP de la feuille")
+    assert setup.proto.expanded

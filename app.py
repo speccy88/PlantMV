@@ -1505,7 +1505,12 @@ def _process_workspace(destination: str = PROCESS_WORKSPACE) -> None:
             active = get_active_analysis(root) or legacy_analysis(root)
             workspace = active.workspace_root(root)
             enter_analysis(workspace, "sans_source")
-            render_monitoring_formulas(workspace, "sans_source")
+            render_monitoring_formulas(
+                workspace,
+                "sans_source",
+                on_open_pca=lambda: st.session_state.update(workspace_radio=PROCESS_WORKSPACE),
+                has_source=False,
+            )
             return
         st.info(
             "Choisissez une source dans la liste. Pour ajouter un fichier, "
@@ -1605,7 +1610,30 @@ def _process_workspace(destination: str = PROCESS_WORKSPACE) -> None:
             enter_analysis(workspace, f"formulas_{variable_key}", observation_key=source_key)
             source_info.caption(f"Projet « {root.name} » · Analyse « {active.name} »")
             numeric = active.select_columns(full_frame).select_dtypes(include="number")
-            render_monitoring_formulas(workspace, variable_key, numeric.columns.tolist())
+
+            def open_pca_from_monitoring() -> None:
+                from pca_navigation_view import open_monitoring_pca_sheet
+
+                try:
+                    pca_sheet = open_monitoring_pca_sheet(workspace)
+                except (PlantEnergyModelerError, OSError, ValueError) as exc:
+                    st.session_state["monitor_open_pca_error"] = str(exc)
+                    return
+                st.session_state["workspace_radio"] = PROCESS_WORKSPACE
+                st.session_state[_column_widget_key("analysis_section", str(workspace))] = (
+                    "Feuilles"
+                )
+                presentation = pca_sheet.presentation_identity(variable_key)
+                st.session_state[f"sheet_pca_setup_{presentation}"] = True
+
+            if error := st.session_state.pop("monitor_open_pca_error", None):
+                st.error(f"Impossible d’ouvrir la feuille ACP ({error}).")
+            render_monitoring_formulas(
+                workspace,
+                variable_key,
+                numeric.columns.tolist(),
+                on_open_pca=open_pca_from_monitoring,
+            )
             return
 
         if destination == PREDICTION_WORKSPACE:

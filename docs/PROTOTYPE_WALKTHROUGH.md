@@ -206,7 +206,18 @@ Pour comparer la direction du déplacement de deux groupes, choisissez-les sous 
 
 Le sélecteur **Choisir une analyse selon l’objectif** ouvre directement le graphique ou l’outil adapté à la question. Les observations sélectionnées conservent leurs identifiants. Sur une autre feuille de l’analyse, **Ouvrir l’inspecteur ACP pour la sélection** reprend l’étape de préparation affichée. Si aucune feuille de diagnostic n’existe, PlantMV en crée une.
 
-Pour reproduire l’ajustement dans une autre session, utilisez **Enregistrer l’analyse ACP dans le projet**, puis **Bibliothèque des analyses ACP**. Pour reprendre les seuils du modèle, cliquez sur **Utiliser pour la surveillance**. Dans la barre latérale, ouvrez **Surveillance**, choisissez **SPE** ou **T²**, puis **ACP transférée**. Une ACP enregistrée dans cette analyse peut aussi être choisie directement après la réouverture du projet.
+**Obtenir les coefficients et les seuils depuis Surveillance.**
+
+1. Dans **Surveillance**, choisissez **SPE** ou **T²**. Dans **Ajuster ou transférer une ACP**, cliquez sur **Ouvrir les réglages ACP**. PlantMV ouvre une feuille ACP de l’analyse active ou crée une feuille **Diagnostics ACP** s’il en faut une.
+
+![Bouton Ouvrir les réglages ACP et étapes pour un premier transfert.](images/espace-surveillance-ouvrir-acp.png)
+
+2. Dans une feuille composée, ouvrez **Modèle ACP de la feuille**. Choisissez les **Mesures du modèle ACP** et les **Observations d’apprentissage**, puis cliquez sur **Ajuster le modèle ACP**.
+3. Dépliez **Transférer le modèle à la surveillance**, cliquez sur **Utiliser pour la surveillance**, puis sur **Ouvrir Surveillance**. Choisissez **SPE** ou **T²** puis **ACP transférée** sous **Modèle ACP de l’analyse**. Le code Python contient les moyennes, les échelles, les coefficients et, quand il est disponible, le seuil de l’indicateur choisi.
+
+![Deux actions de la feuille ACP pour transférer le modèle puis ouvrir Surveillance.](images/acp-transfert-surveillance.png)
+
+Pour retrouver le modèle dans une autre session, dépliez **Enregistrer l’analyse ACP dans le projet**, donnez-lui un nom, puis cliquez sur **Enregistrer l’analyse ACP**. Vous retrouverez le modèle sous **Modèle ACP de l’analyse** dans **Surveillance** et sous **Bibliothèque des analyses ACP** dans la feuille, en reprenant la même analyse et la même source.
 
 **Appliquer une formule à une observation.** Choisissez SPE pour une combinaison de mesures mal reconstruite, ou T² pour un déplacement dans les composantes retenues. Relevez le seuil et sa calibration. Cliquez sur **Télécharger la formule Python**, importez la fonction dans votre environnement NumPy et appelez `surveiller(observation)` avec un dictionnaire dont les clés sont les noms de variables du modèle. Fournissez les mesures avec les unités et les transformations de l’apprentissage. La fonction renvoie la valeur et le dépassement. Un résultat indéterminé demande de vérifier les entrées ou la disponibilité du seuil.
 

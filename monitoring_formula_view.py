@@ -1,6 +1,7 @@
 # ruff: noqa: RUF001
 """Show how to evaluate a monitoring rule for one observation outside PlantMV."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 import streamlit as st
@@ -11,7 +12,12 @@ from plant_energy_modeler.pca_library import SavedPCA
 
 
 def render_monitoring_formulas(
-    root: Path, source_key: str, variables: list[str] | None = None
+    root: Path,
+    source_key: str,
+    variables: list[str] | None = None,
+    *,
+    on_open_pca: Callable[[], None],
+    has_source: bool = True,
 ) -> None:
     st.write("Choisissez la quantité à calculer pour chaque nouvelle observation.")
     metric = st.radio(
@@ -100,18 +106,6 @@ def render_monitoring_formulas(
         else "Le T² de Hotelling mesure la distance à la référence dans les composantes retenues. "
         "Il peut signaler une combinaison extrême de mesures qui restent cohérentes entre elles."
     )
-    st.latex(r"z_j=(x_j-\mu_j)/s_j,\qquad t=P^\top z")
-    st.latex(
-        r"\mathrm{SPE}=\sum_j (z_j-(Pt)_j)^2"
-        if metric == "SPE"
-        else r"T^2=\sum_{a=1}^{k} t_a^2/\lambda_a"
-    )
-    st.caption(
-        "Centrez et réduisez les mesures avec les moyennes μ et les échelles s "
-        "d’apprentissage. P contient les vecteurs propres retenus, t les scores et λ "
-        "les valeurs propres correspondantes. Signalez une valeur supérieure au seuil "
-        "de calibration de l’indicateur."
-    )
     options = {}
     payload = st.session_state.get("monitor_pending_pca")
     context = st.session_state.get("monitor_pending_context", (source_key, ()))
@@ -137,11 +131,41 @@ def render_monitoring_formulas(
                 record.protocol,
                 record.preparation_steps,
             )
+    setup = st.expander("Ajuster ou transférer une ACP", expanded=not options)
+    with setup:
+        if has_source:
+            st.button("Ouvrir les réglages ACP", type="primary", on_click=on_open_pca)
+            st.markdown(
+                "1. Dans **Analyse multivariée → Feuilles**, le bouton ouvre une feuille ACP "
+                "de l’analyse active ou crée une feuille **Diagnostics ACP**. Dans une "
+                "feuille composée, les réglages sont sous **Modèle ACP de la feuille**.\n"
+                "2. Choisissez les **Mesures du modèle ACP** et les **Observations "
+                "d’apprentissage**, puis cliquez sur **Ajuster le modèle ACP**.\n"
+                "3. Dépliez **Transférer le modèle à la surveillance** et cliquez sur "
+                "**Utiliser pour la surveillance**, puis **Ouvrir Surveillance**. Choisissez "
+                "**ACP transférée** sous **Modèle ACP de l’analyse**."
+            )
+            st.caption(
+                "Pour retrouver le modèle après la fermeture du projet, utilisez aussi "
+                "Enregistrer l’analyse ACP dans le projet sur la feuille ACP. Son nom "
+                "apparaîtra dans le sélecteur de Surveillance pour cette analyse."
+            )
+        else:
+            st.info("Choisissez d’abord une source de données dans Analyse multivariée.")
+            st.button("Ouvrir Analyse multivariée", on_click=on_open_pca)
+    st.latex(r"z_j=(x_j-\mu_j)/s_j,\qquad t=P^\top z")
+    st.latex(
+        r"\mathrm{SPE}=\sum_j (z_j-(Pt)_j)^2"
+        if metric == "SPE"
+        else r"T^2=\sum_{a=1}^{k} t_a^2/\lambda_a"
+    )
+    st.caption(
+        "Centrez et réduisez les mesures avec les moyennes μ et les échelles s "
+        "d’apprentissage. P contient les vecteurs propres retenus, t les scores et λ "
+        "les valeurs propres correspondantes. Signalez une valeur supérieure au seuil "
+        "de calibration de l’indicateur."
+    )
     if not options:
-        st.info(
-            "Pour obtenir vos coefficients, ajustez une ACP dans Analyse multivariée. "
-            "Cliquez sur Utiliser pour la surveillance ou enregistrez l’ACP dans cette analyse."
-        )
         return
     picked = st.selectbox(
         "Modèle ACP de l’analyse", list(options), format_func=lambda k: options[k][0]
