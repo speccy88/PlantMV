@@ -49,8 +49,8 @@ def test_additive_quadratic_and_signed_profiles() -> None:
 
 
 def test_contributions_rank_without_losing_decreases_or_source_order() -> None:
-    values = pd.DataFrame([[20, 3, 14], [19, 28, 2]], columns=["a", "b", "c"])
-    expected = ["acb", "cab", "bac", "bca", "abc"]
+    values = pd.DataFrame([[-20, 3, 14], [-19, 28, 2]], columns=["a", "b", "c"])
+    expected = ["acb", "abc", "cba", "cab", "bac", "bca", "abc"]
     for mode, order in zip(RANKINGS, expected, strict=True):
         result = compare_contributions(values, pd.Index([0]), pd.Index([1]), mode)
         assert "".join(result.index) == order

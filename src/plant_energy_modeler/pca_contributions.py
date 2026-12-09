@@ -7,12 +7,18 @@ import pandas as pd
 
 from plant_energy_modeler.exercise_pca import DiagnosticProjection, ExploratoryPCA
 
+ASCENDING = "Valeur ascendante"
+DESCENDING = "Valeur descendante"
+SOURCE_ORDER = "Ordre des variables dans la source"
+
 RANKINGS = (
     "Plus grandes contributions absolues",
+    ASCENDING,
+    DESCENDING,
     "Plus grandes augmentations",
     "Plus grandes diminutions",
     "Plus grandes différences absolues",
-    "Ordre des variables dans la source",
+    SOURCE_ORDER,
 )
 
 
@@ -47,15 +53,19 @@ def compare_contributions(
     )
     diff = table["Profil examiné"] - table["Comparaison"]
     table["Différence"] = diff
-    if order == RANKINGS[4]:
+    focus_mean = table["Profil examiné"]
+    if order == SOURCE_ORDER:
         return table
     sort = {
-        RANKINGS[0]: table["Profil examiné"].abs(),
-        RANKINGS[1]: diff,
-        RANKINGS[2]: -diff,
-        RANKINGS[3]: diff.abs(),
+        ASCENDING: focus_mean,
+        DESCENDING: focus_mean,
+        "Plus grandes contributions absolues": focus_mean.abs(),
+        "Plus grandes augmentations": diff,
+        "Plus grandes diminutions": -diff,
+        "Plus grandes différences absolues": diff.abs(),
     }
-    return table.loc[sort[order].sort_values(ascending=False, kind="stable").index]
+    ordered = sort[order].sort_values(ascending=order == ASCENDING, kind="stable")
+    return table.loc[ordered.index]
 
 
 def measurement_profile(

@@ -16,6 +16,14 @@ Dans **Contributions et mesures**, choisissez le **Profil à examiner** et le **
 
 Sélectionnez la question qui correspond à l’écart observé. Utilisez **Classement des barres** pour examiner en premier la plus grande contribution du profil, la plus grande hausse, la plus grande baisse ou la plus grande différence en valeur absolue. **Ordre des variables dans la source** reprend l’ordre des colonnes du tableau source. La colonne **Différence** est la valeur du profil examiné moins celle de la comparaison.
 
+### Classer les contributions signées de deux groupes
+
+1. Dans **Profil à examiner**, choisissez le groupe dont vous voulez classer les contributions. Dans **Profil de comparaison**, choisissez le second groupe.
+2. Dans **Question à examiner**, choisissez **Dans quelle direction se produit le déplacement pondéré ? · T² signé** pour voir le sens du déplacement. Le **T² quadratique** indique son amplitude et ses barres sont positives ou nulles.
+3. Dans **Classement des barres**, choisissez **Valeur ascendante** pour placer à gauche les contributions moyennes les plus négatives du premier groupe. **Valeur descendante** place les plus positives à gauche. Les deux barres de chaque variable restent côte à côte dans les deux classements.
+
+![Comparaison de deux groupes simulés avec les contributions T² signées en ordre ascendant.](images/acp-contributions-tri-signe.png)
+
 | Question | Quantité affichée | Interprétation |
 |---|---|---|
 | Quelles variables expliquent l’erreur de reconstruction ? | Contribution SPE | Carré du résidu standardisé. La somme donne le SPE. Le Pareto trie les variables par part décroissante du SPE et affiche le cumul. |

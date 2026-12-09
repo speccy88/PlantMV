@@ -67,6 +67,13 @@ def test_group_training_diagnostics_and_model_transfer(tmp_path: Path, monkeypat
     assert app.selectbox(key=f"diag_target_{key}").value == "Sélection active"
     assert any("Horodatages" in e.label for e in app.expander)
     app.selectbox(key=f"diag_contrib_{key}").set_value("T² signé").run()
+    for ranking in ("Valeur ascendante", "Valeur descendante"):
+        app.selectbox(key=f"diag_rank_contrib_{key}").set_value(ranking).run()
+        bars = next(c for c in app.get("plotly_chart") if "diag_bars_" in c.proto.id)
+        figure = json.loads(bars.proto.spec)
+        focus, other = figure["data"]
+        assert focus["y"] == sorted(focus["y"], reverse=ranking == "Valeur descendante")
+        assert focus["x"] == other["x"] == figure["layout"]["xaxis"]["categoryarray"]
     app.selectbox(key=f"diag_measure_{key}").set_value("B").run()
     app.button(key=f"diag_monitor_{key}").click().run()
     assert not app.exception

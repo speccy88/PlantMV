@@ -13,6 +13,7 @@ from observation_view import ObservationView, add_observation_points, draw_selec
 from plant_energy_modeler.exercise_pca import DiagnosticProjection, ExploratoryPCA
 from plant_energy_modeler.pca_contributions import (
     RANKINGS,
+    SOURCE_ORDER,
     compare_contributions,
     contribution_values,
     measurement_profile,
@@ -115,7 +116,9 @@ def render_contributions(
     )
     questions = {
         "SPE": "Quelles variables expliquent l’erreur de reconstruction ? · SPE",
-        "T² quadratique": "Quelles variables expliquent le déplacement dans le modèle ? · T²",
+        "T² quadratique": (
+            "Quelles variables expliquent le déplacement dans le modèle ? · T² quadratique"
+        ),
         "T² signé": "Dans quelle direction se produit le déplacement pondéré ? · T² signé",
         "T² par composante": "Quelles composantes expliquent le déplacement ? · T² par composante",
         "Écart centré-réduit": "Quelles mesures sont plus hautes ou plus basses ? · Écart réduit",
@@ -131,11 +134,17 @@ def render_contributions(
         format_func=questions.get,
         key=f"diag_contrib_{view.key}",
     )
-    order = st.selectbox("Classement des barres", RANKINGS, key=f"diag_rank_contrib_{view.key}")
+    order = st.selectbox(
+        "Classement des barres",
+        RANKINGS,
+        key=f"diag_rank_contrib_{view.key}",
+        help="Valeur ascendante et Valeur descendante trient les moyennes du profil à examiner. "
+        "Le profil de comparaison suit le même ordre.",
+    )
     values = contribution_values(
         model, proj, "Écart centré-réduit" if metric == "Profils" else metric
     )
-    if order == RANKINGS[4] and metric != "T² par composante":
+    if order == SOURCE_ORDER and metric != "T² par composante":
         values = values.reindex(columns=frame.columns.intersection(values.columns, sort=False))
     means = compare_contributions(values, focus, other, order)
     chart = go.Figure()
@@ -146,14 +155,22 @@ def render_contributions(
     ]:
         chart.add_bar(
             x=means.index,
-            y=means[col],
+            y=means[col].tolist(),
             name=f"{name} ({len(indices)})",
             marker_color=colors.get(name, color),
         )
     chart.update_layout(
-        height=370,
+        height=460 if len(means) > 15 else 370,
         barmode="group",
-        xaxis_type="category",
+        legend={"orientation": "h", "y": 1.02, "yanchor": "bottom"},
+        xaxis={
+            "type": "category",
+            "categoryorder": "array",
+            "categoryarray": means.index.tolist(),
+            "tickangle": -90 if len(means) > 15 else None,
+            "automargin": True,
+        },
+        yaxis={"zeroline": True, "zerolinecolor": "#606d7b", "rangemode": "tozero"},
         yaxis_title="Écart centré-réduit" if metric == "Profils" else metric,
     )
     display_plotly(chart, key=f"diag_bars_{view.key}", width="stretch")
@@ -188,12 +205,19 @@ def render_contributions(
             "consultez le T² quadratique. L’écart centré-réduit indique le sens de la mesure."
         )
         diagnostic_table(
-            compare_contributions(proj.t2_contributions, focus, other, order).rename(
+            compare_contributions(proj.t2_contributions, focus, other, SOURCE_ORDER)
+            .loc[means.index]
+            .rename(
                 columns={
                     "Profil examiné": "T² quadratique moyen du profil",
                     "Comparaison": "T² quadratique moyen de comparaison",
                 }
             )
+        )
+    elif metric == "T² quadratique":
+        st.caption(
+            "La somme des contributions non négatives donne le T² moyen de chaque profil. "
+            "Pour voir le sens du déplacement, choisissez T² signé dans Question à examiner."
         )
     elif metric.startswith("T²"):
         st.caption("La somme des contributions non négatives donne le T² moyen de chaque profil.")

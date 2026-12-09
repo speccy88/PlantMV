@@ -81,8 +81,8 @@ Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le proj
 *Exercices ACP*, p. 14 à 16. Utilisez `Chaudiere-BLRB-Detection.xlsx`, feuille `Data`, et l’horodatage `Time`.
 
 1. Dans **Séries temporelles**, repérez les arrêts sur `FIC_LiqueurNoire`. Rognez les arrêts confirmés et consignez le motif dans **Prétraitement → Rognage**. Dans **Synthèse**, vérifiez les corrélations des mesures retenues.
-2. Sur le tracé de `AI_SO2Chem`, sélectionnez le plateau de valeurs hautes du mois d’août et enregistrez le groupe « Plateau SO₂ ».
-3. Dans **Diagnostics ACP**, ajustez l’ACP sur les variables de procédé et retirez `Equipe` de la sélection. Dans **Contributions et mesures**, choisissez « Plateau SO₂ » comme **Profil à examiner** et comparez-le à la référence. Examinez les autres capteurs sur la même période avant d’attribuer la hausse à la sonde.
+2. Sur le tracé de `AI_SO2Chem`, sélectionnez le plateau de valeurs hautes du mois d’août et enregistrez le groupe « Plateau SO₂ ». Sur le même tracé, sélectionnez une période de fonctionnement qui précède le plateau et créez le groupe « Avant le plateau ».
+3. Dans **Diagnostics ACP**, ajustez l’ACP sur les variables de procédé et retirez `Equipe` de la sélection. Dans **Contributions et mesures**, choisissez « Plateau SO₂ » comme **Profil à examiner** et comparez-le à la référence. Pour comparer deux groupes, choisissez « Avant le plateau » comme **Profil de comparaison**. Dans **Question à examiner**, choisissez **T² signé**, puis **Classement des barres → Valeur ascendante**. Repérez la variable la plus négative à gauche, puis passez à **Valeur descendante** pour examiner la plus positive. Examinez les autres capteurs sur la même période avant d’attribuer la hausse à la sonde.
 
 ### Prédiction du SO₂ par PLS et réseau de neurones
 

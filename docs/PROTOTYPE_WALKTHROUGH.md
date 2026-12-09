@@ -187,6 +187,10 @@ Dans **Exercices de formation → Fonctions de PlantMV**, choisissez **Mener une
 
 ![Mesures, reconstructions et contributions d’une observation dans l’inspecteur ACP.](images/acp-inspecteur.png)
 
+Pour comparer la direction du déplacement de deux groupes, choisissez-les sous **Profil à examiner** et **Profil de comparaison**. Sous **Question à examiner**, choisissez **T² signé**. Sous **Classement des barres**, choisissez **Valeur ascendante** ou **Valeur descendante**. Les variables suivent la valeur moyenne du premier groupe et chaque paire de barres compare les deux groupes pour la même variable.
+
+![Deux profils de groupe avec les contributions T² signées classées par valeur ascendante.](images/acp-contributions-tri-signe.png)
+
 5. Sous **Reconstruction des mesures**, sélectionnez une variable et alternez entre **Reconstruction ACP classique** et **Estimation à partir des autres variables**. Comparez mesure et estimation sur le même repère. Consultez l’erreur obtenue sur la validation pour juger de la précision habituelle de cette estimation.
 
 ![Reconstruction d’une mesure masquée à partir des autres mesures du jeu synthétique.](images/acp-reconstruction-masquee.png)
