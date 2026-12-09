@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,7 +14,7 @@ from observation_view import ObservationView
 from other_sheet_panels import OTHER_PANEL_TYPES, render_other_panel
 from pca_sheet_panels import PCA_PANELS, prepare_sheet_pca, render_pca_panel
 from plant_energy_modeler.errors import PlantEnergyModelerError
-from plant_energy_modeler.preprocessing import PreparedObservations, PreprocessingStep
+from plant_energy_modeler.preprocessing import PreparedObservations
 from plant_energy_modeler.sheet_layout import SheetLayout
 from plot_view import bind_plot_view
 from series_sheet_panels import SERIES_PANELS, render_series_panel
@@ -60,8 +59,6 @@ def legacy_panel_kinds(kind: str, mode: str, display: AnalysisDisplayStore) -> l
             "Nuage de points X/Y": "scatter",
             "Diagramme de quartiles": "quartiles",
             "Synthèse": "summary",
-            "Modélisation prédictive": "predictive",
-            "Surveillance": "monitoring",
         }.get(mode, kind)
     ]
 
@@ -76,10 +73,8 @@ def render_composed_sheet(
     project_frame: pd.DataFrame,
     raw_frame: pd.DataFrame,
     data_key: object,
-    steps: list[PreprocessingStep],
     source_label: str,
     preferred_time: str | None,
-    live_loader: Callable[[], pd.DataFrame] | None,
 ) -> None:
     rows = layout.rows()
     if not rows:
@@ -149,10 +144,6 @@ def render_composed_sheet(
                                 root=workspace,
                                 raw_frame=raw_frame,
                                 prepared=prepared,
-                                included=included,
-                                data_key=data_key,
-                                steps=steps,
-                                live_loader=live_loader,
                             )
                     except (PlantEnergyModelerError, ValueError, OSError) as exc:
                         st.error(f"Impossible d’afficher ce panneau ({exc}).")

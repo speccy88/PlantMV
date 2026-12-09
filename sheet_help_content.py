@@ -102,18 +102,6 @@ SHEET_HELP: dict[SheetKind, SheetHelp] = {
         "retrouver les mesures, leurs contributions et leurs groupes.",
         "Indicateurs de diagnostic T² et SPE d’un modèle ACP.",
     ),
-    "predictive": SheetHelp(
-        "Avec quelle précision peut-on estimer une mesure du procédé ou prévoir son évolution ?",
-        "Comparez les prévisions, examinez l’apport des mesures du procédé ou estimez un capteur "
-        "pendant des coupures simulées.",
-        "Comparaison des valeurs mesurées et prédites pour une sortie du procédé.",
-    ),
-    "monitoring": SheetHelp(
-        "Quand le procédé dépasse-t-il les limites de fonctionnement choisies ?",
-        "Suivez les signaux et les alarmes, ou comparez un indicateur à sa valeur attendue "
-        "dans les conditions de fonctionnement sain.",
-        "Suivi de signaux du procédé avec leurs limites de surveillance.",
-    ),
 }
 
 
@@ -167,13 +155,6 @@ PANEL_SECTIONS: dict[str, tuple[str, ...]] = {
         "pca_standardized",
         "pca_score_table",
     ),
-    "Prédiction et surveillance": (
-        "predictive",
-        "forecast",
-        "monitoring",
-        "monitoring_run",
-        "maintenance",
-    ),
 }
 
 PANEL_HELP: dict[str, str] = {
@@ -212,9 +193,4 @@ PANEL_HELP: dict[str, str] = {
     "pca_eigenvectors": "Lisez les coefficients des variables pour chaque composante retenue.",
     "pca_standardized": "Consultez les mesures après centrage et réduction sur la référence.",
     "pca_score_table": "Retrouvez les coordonnées de chaque observation sur les composantes.",
-    "predictive": "Estimez une variable à partir des autres mesures et évaluez les prédictions.",
-    "forecast": "Utilisez les mesures passées pour prévoir les valeurs futures d’une série.",
-    "monitoring": "Choisissez les signaux, limites et règles d’alarme d’une vue de surveillance.",
-    "monitoring_run": "Affichez les signaux et alarmes d’une vue de surveillance enregistrée.",
-    "maintenance": "Comparez un indicateur à sa valeur attendue en fonctionnement sain.",
 }

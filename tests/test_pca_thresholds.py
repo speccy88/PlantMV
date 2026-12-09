@@ -160,13 +160,13 @@ def test_protocol_app_freezes_groups_calibration_and_manual_zero(tmp_path: Path,
     app.button(key=f"diag_monitor_{key}").click().run()
     open_view(app, "Surveillance")
     assert not app.exception
-    widget(app.text_input, "Nom de la vue de surveillance").set_value("Essai")
-    widget(app.button, "Préparer la vue de surveillance").click().run()
-    assert not app.exception and not app.error
-    draft = app.session_state[f"monitor_{key}_draft"]
-    assert {
-        limit.signal: limit.upper for limit in draft.limits
-    } == snapshot.protocol.limits.to_dict()
+    for metric, limit in snapshot.protocol.limits.items():
+        widget(app.radio, "Indicateur à surveiller").set_value(metric).run()
+        assert not app.exception and not app.error
+        assert float(widget(app.metric, f"Seuil supérieur · {metric}").value) == pytest.approx(
+            limit
+        )
+        assert app.get("download_button")
 
 
 def test_period_and_categorical_cohorts_keep_preparation_row_ids(monkeypatch):

@@ -642,6 +642,8 @@ def test_project_home_creates_reopens_and_cancels_in_the_catalog(
     assert menu.value == "Analyse multivariée"
     assert set(menu.options) == {
         "Analyse multivariée",
+        "Modélisation prédictive",
+        "Surveillance",
         "Analyse énergétique",
     }
     assert any(item.value == name for item in app.sidebar.text)

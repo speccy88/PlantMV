@@ -116,7 +116,7 @@ def select_stage(
             intermediate_label=None,
             intermediate=1,
             stage_notice=f"L’étape enregistrée « {missing} » a été supprimée. "
-            "Cette feuille affiche les données brutes. Vous pouvez choisir une autre étape.",
+            "Les données brutes sont affichées. Vous pouvez choisir une autre étape.",
         )
         chosen = RAW
     stages = [RAW, PREPARED]
@@ -128,7 +128,7 @@ def select_stage(
         if chosen == INTERMEDIATE:
             display.save(
                 stage_notice="La préparation ne contient plus d’étape. "
-                "Cette feuille affiche les données brutes."
+                "Les données brutes sont affichées."
             )
         chosen = RAW
 
@@ -141,7 +141,7 @@ def select_stage(
         index=stages.index(chosen),
         key=stage_key,
         help=(
-            "Ce choix détermine les données utilisées pour afficher la feuille et effectuer "
+            "Ce choix détermine les données utilisées pour l’affichage et pour "
             "ses calculs, y compris l’ACP. **Brutes** reprend les mesures de la source. "
             "**Préparées** rejoue toutes les transformations et les rognages actifs "
             "dans leur ordre enregistré. **Étape intermédiaire** s’arrête après l’étape choisie. "
@@ -209,7 +209,7 @@ def select_stage(
         )
         if not option.active:
             st.info(
-                "Ce rognage est désactivé. Cette feuille conserve sa position et applique "
+                "Ce rognage est désactivé. Le calcul conserve cette position et applique "
                 "uniquement les opérations actives qui le précèdent."
             )
         return stage, position
@@ -218,7 +218,7 @@ def select_stage(
             (i for i, opt in enumerate(options, start=1) if opt.trim and opt.active), default=0
         )
         if not last:
-            st.info("Aucun rognage actif. Cette feuille affiche les données brutes.")
+            st.info("Aucun rognage actif. Les données brutes sont affichées.")
         return stage, last
     return stage, len(options) if stage == PREPARED else 0
 
@@ -259,7 +259,7 @@ def explain_stage(
     if options:
         applied = sum(item.active for item in options[:count])
         active_trims = sum(item.active and item.trim for item in options[:count])
-        with st.expander("Opérations incluses dans cette feuille"):
+        with st.expander("Opérations incluses à cette étape"):
             st.caption(
                 f"Opérations appliquées ({applied}), dont rognages actifs ({active_trims}) · "
                 f"Rognages désactivés ignorés à cette étape ({count - applied}) · "

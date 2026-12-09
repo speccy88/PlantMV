@@ -15,7 +15,7 @@ from plant_energy_modeler.analysis_sheets import (
     open_sheet,
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
-from plant_energy_modeler.sheet_layout import find_panel_sheet
+from plant_energy_modeler.sheet_layout import find_panel_sheet, load_layout
 from sheet_help_view import render_sheet_help
 
 
@@ -51,7 +51,20 @@ def render_group_grid_link(workspace: Path, *, key: str) -> None:
 
 def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
     active = get_active_sheet(workspace)
-    names = {sheet.id: sheet.name for sheet in list_sheets(workspace)}
+    available = {}
+    for sheet in list_sheets(workspace):
+        if sheet.kind not in SHEET_LABELS:
+            layout = load_layout(workspace, sheet.id)
+            if layout is None or all(b.belongs_to_workspace for b in layout.blocks):
+                continue
+            sheet = sheet.model_copy(update={"kind": "custom"})
+        available[sheet.id] = sheet
+    if active.id not in available:
+        open_sheet(workspace, "main")
+        active = available["main"]
+    else:
+        active = available[active.id]
+    names = {sheet.id: sheet.name for sheet in available.values()}
     selection = f"sheet_active_{key}"
     last_active = f"sheet_last_active_{key}"
     new_sheet = f"sheet_new_{key}"
@@ -75,7 +88,8 @@ def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
     )
     if selected_id in names and selected_id != active.id:
         try:
-            active = open_sheet(workspace, selected_id)
+            open_sheet(workspace, selected_id)
+            active = available[selected_id]
         except (PlantEnergyModelerError, OSError, ValueError) as exc:
             st.session_state[open_error] = str(exc)
             st.session_state.pop(last_active, None)

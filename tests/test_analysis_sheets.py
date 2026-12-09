@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001
 """Persistence, migration-free primary views and isolation of sheet display settings."""
 
 from concurrent.futures import ThreadPoolExecutor
@@ -87,3 +88,37 @@ def test_concurrent_sheet_creation_preserves_all_project_views(tmp_path: Path) -
     assert set(s.kind for s in list_sheets(tmp_path) if not s.is_primary) == set(SHEET_LABELS)
     assert len({s.id for s in list_sheets(tmp_path)}) == len(expected) + 1
     assert get_active_sheet(tmp_path) in expected
+
+
+def test_legacy_prediction_blocks_preserve_composed_analysis_content(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from plant_energy_modeler.sheet_layout import SheetBlock, SheetLayout, load_layout, save_layout
+    from plant_energy_modeler.workbench import save_source_snapshot
+
+    save_source_snapshot(tmp_path, "capteurs.csv", b"A,B\n1,2\n2,5\n3,1\n")
+    with pytest.raises(ConfigurationError, match="espace"):
+        create_sheet(tmp_path, "Prédictions", "predictive")
+    legacy = create_sheet(tmp_path, "Essais historiques", "custom")
+    catalog = tmp_path / "sheets" / "catalog.json"
+    catalog.write_text(catalog.read_text().replace('"custom"', '"predictive"'))
+    layout = SheetLayout(
+        blocks=[
+            SheetBlock(kind="forecast", title="Ancienne prévision"),
+            SheetBlock(kind="data", title="Mesures de l’essai"),
+        ]
+    )
+    save_layout(tmp_path, legacy.id, layout)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+    app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
+    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    assert not app.exception and not app.error
+    assert any(w.value == "Mesures de l’essai" for w in app.subheader)
+    assert not any(w.value == "Ancienne prévision" for w in app.subheader)
+    assert not any(w.label == "Ancienne prévision" for w in app.checkbox)
+    assert len(load_layout(tmp_path, legacy.id).blocks) == 2
+    app.radio(key="workspace_radio").set_value("Modélisation prédictive").run()
+    assert not any(w.label == "Feuille active" for w in app.selectbox)
+    next(w for w in app.radio if w.label == "Quel est votre objectif ?").set_value("energy").run()
+    next(w for w in app.button if w.label == "Ouvrir l’analyse énergétique").click().run()
+    assert app.radio(key="workspace_radio").value == "Analyse énergétique"

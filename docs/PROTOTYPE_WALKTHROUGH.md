@@ -25,7 +25,9 @@ L’accueil s’affiche au démarrage lorsqu’aucun projet n’est ouvert.
 
 La barre latérale affiche **Espace de travail** une fois le projet ouvert.
 
-- **Analyse multivariée** donne accès aux séries temporelles, à l’ACP, à la modélisation prédictive et à la surveillance.
+- **Analyse multivariée** regroupe les feuilles, le prétraitement, les séries temporelles et les diagnostics ACP.
+- **Modélisation prédictive** guide le choix entre capteur logiciel, prévision future, modèle énergétique et suivi d’efficacité.
+- **Surveillance** donne les formules à appliquer à une observation et les paramètres du modèle sélectionné.
 - **Analyse énergétique** regroupe **Données et préparation**, **Modèles OLS et PLS**, **Résultats et export** et **Modèle énergétique figé**.
 
 Le lien **Exercices de formation**, dans la barre latérale, ouvre le tutoriel dans une fenêtre séparée. Vous pouvez y consulter le guide pendant que vous travaillez dans votre projet. Les exercices sur les jeux de données installés s’exécutent dans un atelier temporaire. [Guide des exercices](EXERCICES_FORMATION.md)
@@ -203,7 +205,13 @@ Pour comparer la direction du déplacement de deux groupes, choisissez-les sous 
 
 Le sélecteur **Choisir une analyse selon l’objectif** ouvre directement le graphique ou l’outil adapté à la question. Les observations sélectionnées conservent leurs identifiants. Sur une autre feuille de l’analyse, **Ouvrir l’inspecteur ACP pour la sélection** reprend l’étape de préparation affichée. Si aucune feuille de diagnostic n’existe, PlantMV en crée une.
 
-Pour reproduire l’ajustement dans une autre session, utilisez **Enregistrer l’analyse ACP dans le projet**, puis **Bibliothèque des analyses ACP**. Pour transmettre les limites à la feuille **Surveillance**, cliquez sur **Utiliser pour la surveillance**, sélectionnez **Modèle de l’analyse ACP** et conservez **Utiliser les seuils supérieurs figés des diagnostics ACP**.
+Pour reproduire l’ajustement dans une autre session, utilisez **Enregistrer l’analyse ACP dans le projet**, puis **Bibliothèque des analyses ACP**. Pour reprendre les seuils du modèle, cliquez sur **Utiliser pour la surveillance**. Dans la barre latérale, ouvrez **Surveillance**, choisissez **SPE** ou **T²**, puis **ACP transférée**. Une ACP enregistrée dans cette analyse peut aussi être choisie directement après la réouverture du projet.
+
+**Appliquer une formule à une observation.** Choisissez SPE pour une combinaison de mesures mal reconstruite, ou T² pour un déplacement dans les composantes retenues. Relevez le seuil et sa calibration. Cliquez sur **Télécharger la formule Python**, importez la fonction dans votre environnement NumPy et appelez `surveiller(observation)` avec un dictionnaire dont les clés sont les noms de variables du modèle. Fournissez les mesures avec les unités et les transformations de l’apprentissage. La fonction renvoie la valeur et le dépassement. Un résultat indéterminé demande de vérifier les entrées ou la disponibilité du seuil.
+
+![Espace Surveillance avec la formule de Hotelling et le seuil de calibration d’une ACP simulée.](images/espace-surveillance-formule.png)
+
+Pour surveiller directement une pression ou une température, choisissez **Mesure individuelle** et renseignez une ou deux limites de procédé. **Résidu de prédiction** exprime l’écart entre une mesure et la valeur attendue au même instant. Pour une consommation, un résidu positif traduit un dépassement de la consommation prévue dans ces conditions.
 
 ## Séries temporelles
 
@@ -302,7 +310,7 @@ Le tableau **Statistiques de toutes les variables** donne une ligne par variable
 | Distributions | Cochez **Distribution** pour tracer un histogramme et régler le **Nombre de classes**. |
 | Résumé du modèle | Dans **Diagnostics ACP → Projections et validation**, examinez la variance expliquée et les résultats de validation par composante. Après un ajustement prédictif, **Modélisation prédictive** permet de comparer les erreurs sur les observations réservées à la validation. |
 | Scores, Loadings | Cochez **Projection des observations (scores)** et **Projection des variables (loadings)**. Les contrôles des axes permettent de choisir les composantes de chaque graphique. |
-| Indicateur T², Indicateur SPE | Cochez **Indicateur T² de Hotelling** ou **Indicateur SPE** pour examiner un indicateur par observation. **Indicateurs T² et SPE** montre aussi leur relation et les dépassements conjoints. **Surveillance** permet de définir des avertissements et des alarmes. |
+| Indicateur T², Indicateur SPE | Cochez **Indicateur T² de Hotelling** ou **Indicateur SPE** pour examiner un indicateur par observation. **Indicateurs T² et SPE** montre aussi leur relation et les dépassements conjoints. **Surveillance** fournit leurs formules et les seuils du modèle pour évaluer une observation. |
 | Contributions | **Diagnostics ACP → Contributions et mesures** compare les contributions des variables pour une observation ou un groupe. |
 | Projection double | Cochez **Biplot des observations et des variables** pour examiner les scores et les directions des variables dans le même plan. |
 | Coefficients de régression, IVP | Après un ajustement PSL dans **Modélisation prédictive**, examinez les coefficients normalisés et l’importance des variables en projection. **Coefficients physiques et loadings PSL** donne également les coefficients en unités physiques. |
@@ -429,7 +437,19 @@ Le parcours **Formation EXPLORE dans PlantMV → Prétraitement de la chaudière
 
 ## Régression tabulaire et prévision de séries temporelles
 
-Dans **Analyse multivariée**, ouvrez l’analyse contenant les mesures. Sous **Espace de l’analyse → Feuilles**, créez une feuille **Modélisation prédictive** ou rouvrez-la dans **Feuille active**. Pour reproduire les exemples ci-dessous, choisissez **Données à afficher → Brutes** et **Toutes les observations** sous **Observations pour l’ajustement**.
+Dans la barre latérale du projet, ouvrez **Modélisation prédictive**. Sous **Quel est votre objectif ?**, choisissez votre usage. **Estimer une mesure actuelle** ouvre le capteur logiciel. **Prévoir une valeur future** ouvre les prévisions à horizon choisi. **Créer un modèle énergétique** donne accès à la préparation et à la validation d’une référence de consommation. **Suivre l’efficacité ou un écart de fonctionnement** ouvre l’évaluation d’une référence saine à charge comparable.
+
+![Choix de l’objectif et guide des méthodes dans l’espace Modélisation prédictive.](images/espace-predictif-objectifs.png)
+
+Pour un capteur logiciel, OLS fournit une équation linéaire, Ridge stabilise ses coefficients et PLS résume les capteurs corrélés. XGBoost ou un réseau neuronal peuvent saisir des relations non linéaires. Comparez leurs erreurs et leur biais sur les mêmes dates de validation. Pour une prévision future, comparez les méthodes à la persistance ou à une référence saisonnière sur chaque horizon.
+
+**Lire les deux graphiques du PSL.** Un coefficient normalisé de −0,4 indique qu’une hausse de X d’un écart-type correspond à une baisse de 0,4 écart-type de la prédiction de Y, les autres entrées étant fixes. L’IVP (VIP) indique le poids de X dans les composantes qui expliquent les sorties. Une IVP élevée peut accompagner un faible coefficient lorsque plusieurs capteurs portent une information commune. Dans un modèle à plusieurs sorties, les coefficients concernent la sortie affichée et l’IVP est commune aux sorties.
+
+![Coefficients normalisés et IVP de trois capteurs pour une consommation simulée.](images/predictif-interpretation-psl.png)
+
+Sur cet exemple simulé, la pression a le coefficient positif le plus élevé et l’IVP la plus forte. Le débit a un coefficient proche de zéro. Pour évaluer son utilité, comparez les erreurs de validation avant et après son retrait.
+
+Pour reproduire les exemples ci-dessous, choisissez **Données à afficher → Brutes** et **Toutes les observations** sous **Observations pour l’ajustement**.
 
 | Question | Parcours | Données utilisées pour une estimation |
 | --- | --- | --- |
@@ -438,7 +458,7 @@ Dans **Analyse multivariée**, ouvrez l’analyse contenant les mesures. Sous **
 
 #### Comparer les régressions sur une même période
 
-1. Ouvrez `Distillation.xlsx`, onglet `Données`. Dans la feuille **Modélisation prédictive**, choisissez **Estimation tabulaire**, puis **Comparer les modèles** sous **Objectif**.
+1. Ouvrez `Distillation.xlsx`, onglet `Données`. Dans l’espace **Modélisation prédictive**, choisissez **Estimation tabulaire**, puis **Comparer les modèles** sous **Objectif**.
 2. Choisissez `xD` dans **Variables à prédire (Y)**, puis `DateHeure` dans **Colonne de temps**. Dans **Variables explicatives (X)**, retenez uniquement `Température Top` et `Pression condenseur`. PlantMV écarte `xDcalc`, qui contient l’estimation de l’ancien modèle de distillation.
 3. Choisissez **Régression linéaire (OLS)** et **Régression Ridge** dans **Méthodes à comparer**. Ajoutez XGBoost si sa bibliothèque est installée. Réglez **Validation chronologique (%)** sur **20** et cliquez sur **Comparer les estimations**.
 
@@ -572,7 +592,7 @@ Dans l’exemple illustré, Ridge donne à six heures une MAE de 3,98 unités de
 
 ## Surveiller les écarts à une référence de fonctionnement sain
 
-Une pompe peut vibrer davantage lorsque sa charge augmente. Pour examiner les écarts qui subsistent après prise en compte des conditions d’exploitation, ouvrez une feuille **Surveillance**, puis **Espace de surveillance → Référence de fonctionnement sain**.
+Une pompe peut vibrer davantage lorsque sa charge augmente. Pour examiner les écarts qui subsistent après prise en compte des conditions d’exploitation, ouvrez **Modélisation prédictive** et choisissez **Suivre l’efficacité ou un écart de fonctionnement**.
 
 1. Sous **Colonnes et états du procédé**, choisissez l’horodatage, l’actif, l’identifiant de campagne et la colonne de période. Pour des dates locales, indiquez le fuseau. Associez les valeurs de la colonne de période à l’apprentissage, la calibration et le test, dans cet ordre chronologique. Indiquez les colonnes et les valeurs correspondant à un état sain vérifié, une bonne qualité des mesures et une marche stable.
 2. Dans **Indicateurs de condition (Y)**, choisissez les mesures à surveiller. Dans **Covariables de fonctionnement (X)**, choisissez les mesures disponibles au même instant qui expliquent leur variation en fonctionnement normal. Une régression Ridge ajuste la valeur attendue sur la première période saine. Le résidu est la mesure moins la valeur attendue.

@@ -206,9 +206,9 @@ def test_streamlit_condition_screen_computes_both_methods_and_exports(tmp_path: 
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(root / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    open_view(app, "Surveillance")
-    next(w for w in app.radio if w.label == "Espace de surveillance").set_value(
-        "Référence de fonctionnement sain"
+    open_view(app, "Modélisation prédictive")
+    next(w for w in app.radio if w.label == "Quel est votre objectif ?").set_value(
+        "maintenance"
     ).run()
     assert not app.exception and not app.error
     next(w for w in app.button if w.label == "Calculer les scores de surveillance").click().run()

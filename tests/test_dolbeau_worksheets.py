@@ -8,7 +8,6 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from plant_energy_modeler.analysis_catalog import create_analysis
-from plant_energy_modeler.analysis_sheets import create_sheet
 from plant_energy_modeler.workbench import save_source_snapshot
 
 
@@ -27,11 +26,10 @@ def test_outage_and_multichannel_worksheet_navigation(tmp_path, monkeypatch):
         }
     )
     source = save_source_snapshot(tmp_path, "capteurs.parquet", frame.to_parquet(index=False))
-    analysis = create_analysis(tmp_path, "Prédictif", source=source)
-    create_sheet(analysis.workspace_root(tmp_path), "Essais", "predictive")
+    create_analysis(tmp_path, "Prédictif", source=source)
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=45).run()
-    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    app.radio(key="workspace_radio").set_value("Modélisation prédictive").run()
     field(app.radio, "Objectif").set_value("Simuler une panne de capteur").run()
     field(app.selectbox, "Capteur en panne").set_value("Température").run()
     field(app.multiselect, "Capteurs disponibles pendant la panne").set_value(
@@ -43,6 +41,7 @@ def test_outage_and_multichannel_worksheet_navigation(tmp_path, monkeypatch):
     assert table["Coupures simulées"].min() >= 1
     field(app.selectbox, "Durée de panne à examiner (pas)").set_value(1).run()
     assert not app.exception and not app.error
+    field(app.radio, "Quel est votre objectif ?").set_value("forecast").run()
     field(app.radio, "Informations utilisées").set_value(
         "Historiques multicanaux avec Granite TTM"
     ).run()

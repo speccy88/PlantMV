@@ -266,6 +266,18 @@ def _interpret(result: PredictiveResult, target: str, key: str) -> None:
             "Les coefficients correspondent à la sortie affichée. "
             "L’IVP combine la variation expliquée de toutes les sorties du modèle PSL."
         )
+    st.markdown(
+        "**Coefficient normalisé.** Une hausse d’un écart-type de X fait varier la prédiction "
+        "de Y du coefficient indiqué, en écarts-types de Y, les autres entrées étant fixes. "
+        "Le signe donne le sens de la variation prédite. Vérifiez les coefficients physiques "
+        "pour écrire l’équation dans les unités du procédé."
+    )
+    st.markdown(
+        "**Influence des variables sur la projection (IVP, ou VIP).** Cet indice positif ou nul "
+        "résume le poids de chaque entrée dans les composantes, pondéré par la variation de Y "
+        "expliquée. Des capteurs corrélés peuvent avoir une IVP élevée et un coefficient "
+        "faible. Vérifiez sur la validation l’effet du retrait d’un capteur."
+    )
     left, right = st.columns(2)
     for area, metric in [(left, "Coefficient normalisé"), (right, "IVP")]:
         with area:
@@ -395,7 +407,9 @@ def _export(result: PredictiveResult, target: str, key: str) -> None:
         st.session_state["monitor_pending_predictions"] = {
             name: model.model_dump_json() for name, model in result.artifacts.items()
         }
-        st.success("Le modèle est disponible dans la configuration de surveillance.")
+        st.success(
+            "Dans l’espace Surveillance, choisissez Résidu de prédiction pour examiner la formule."
+        )
 
 
 def _save_result(result: PredictiveResult, root: Path, key: str, source_key: str) -> None:
@@ -495,7 +509,7 @@ def _library(root: Path, data: pd.DataFrame, key: str) -> None:
             st.session_state["monitor_pending_predictions"] = {
                 model.target: model.model_dump_json() for model in artifacts
             }
-            st.success("Les sorties du modèle sont disponibles en surveillance.")
+            st.success("Les cibles sont disponibles sous Surveillance → Résidu de prédiction.")
 
 
 def render_predictive(

@@ -29,8 +29,7 @@ for instance in ("first", "second"):
                                    series_key=instance, named=True)
     bind_plot_view(root, instance)
     render_other_panel(kind, frame, view, display, project_frame=frame, root=root,
-                       raw_frame=frame, prepared=prepared, included=frame.index,
-                       data_key="sample", steps=[])
+                       raw_frame=frame, prepared=prepared)
 """
     return AppTest.from_string(
         f"from pathlib import Path\nroot = Path({str(tmp_path)!r})\nkind = {kind!r}\n" + code,
@@ -48,11 +47,6 @@ for instance in ("first", "second"):
         "scatter",
         "quartiles",
         "summary",
-        "predictive",
-        "forecast",
-        "monitoring",
-        "monitoring_run",
-        "maintenance",
     ],
 )
 def test_duplicate_panel_instances(kind, tmp_path, monkeypatch):

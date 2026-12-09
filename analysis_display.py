@@ -290,6 +290,7 @@ def enter_analysis(workspace: Path, identity: str, *, observation_key: str | Non
             "monitor_pending_prediction",
             "monitor_pending_predictions",
             "monitor_pending_pca",
+            "monitor_pending_context",
             "monitor_pending_limits",
         )
         store = st.session_state.setdefault("_process_view_handoffs", {})

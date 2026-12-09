@@ -150,7 +150,7 @@ def _order_and_settings(
     scope: str,
     key: str,
 ) -> None:
-    visible_indices = [i for i, item in enumerate(layout.blocks) if item.enabled]
+    visible_indices = [i for i, item in enumerate(layout.blocks) if item.visible_in_sheet]
     if not visible_indices:
         return
     st.markdown("**Ordre et disposition**")
@@ -249,6 +249,11 @@ def render_sheet_composer(
         if saved is not None
         else SheetLayout.from_defaults(sheet.id, default_kinds, catalog)
     )
+    if any(block.belongs_to_workspace for block in layout.blocks):
+        st.caption(
+            "Les anciens éléments de prédiction et de surveillance sont accessibles "
+            "depuis les espaces Modélisation prédictive et Surveillance dans la barre latérale."
+        )
     if saved is None and sheet_display is not None:
         settings = sheet_display.settings
         variable = settings.pca_color
@@ -265,7 +270,7 @@ def render_sheet_composer(
                 )
     key = f"compose_{scope}_{layout.revision}"
     with st.expander(
-        "Composer la feuille", expanded=not any(block.enabled for block in layout.blocks)
+        "Composer la feuille", expanded=not any(block.visible_in_sheet for block in layout.blocks)
     ):
         try:
             _catalog(workspace, sheet.id, source_key, layout, catalog, variables, groups, key)

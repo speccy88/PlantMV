@@ -18,6 +18,8 @@ def workspace(app):
 
 
 def open_view(app, label):
+    if label in {"Modélisation prédictive", "Surveillance"}:
+        return app.radio(key="workspace_radio").set_value(label).run()
     directory = workspace(app)
     kind = {"Séries temporelles": "grid", "Statistiques des variables": "statistics"}.get(label)
     if kind is None:

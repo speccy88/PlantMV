@@ -567,7 +567,7 @@ def _validation(
         st.caption(
             "La PLS construit des composantes liées à la cible. La PCR utilise les "
             "directions de variance des entrées. Les quatre modèles sont évalués sur "
-            "les mêmes observations complètes. La feuille « Modélisation prédictive » "
+            "les mêmes observations complètes. L’espace « Modélisation prédictive » "
             "permet aussi d’enregistrer un modèle et de l’utiliser en surveillance."
         )
         target = st.selectbox("Cible supervisée", numeric, key=key + "target")

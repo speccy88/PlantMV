@@ -1,10 +1,10 @@
-"""Live monitoring must replay the effective prefix selected on its worksheet."""
+"""The prediction workspace uses its selected preprocessing prefix."""
 
 from pathlib import Path
 
 import pandas as pd
 from streamlit.testing.v1 import AppTest
-from worksheet_navigation import open_view, sheet_key
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.exploration import ObservationGroups
 from plant_energy_modeler.exploration_transforms import CalculatedMeasurement, TimeShift
@@ -16,11 +16,10 @@ from plant_energy_modeler.workbench import (
 )
 
 
-def test_monitoring_replays_through_last_active_trim_and_follows_state(tmp_path, monkeypatch):
+def test_prediction_respects_selected_preparation_stage(tmp_path, monkeypatch):
     app_root = Path(__file__).parents[1]
     monkeypatch.syspath_prepend(str(app_root))
-    import monitoring_view
-    import sqlite_view
+    import predictive_view
 
     snapshot = pd.DataFrame(
         {
@@ -41,47 +40,36 @@ def test_monitoring_replays_through_last_active_trim_and_follows_state(tmp_path,
     save_observation_groups(tmp_path, key, groups)
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
 
-    # This refresh starts one minute later: a manual trim must follow its timestamp.
-    fresh = snapshot.iloc[1:].reset_index(drop=True)
-    monkeypatch.setattr(sqlite_view, "sqlite_live_loader", lambda *_: lambda: fresh.copy())
     observed = {}
 
-    def capture(root, frame, *, source_key, live_loader, source_rows, selected_rows):
-        observed["history"] = frame.iloc[source_rows].copy()
-        observed["live"] = live_loader() if live_loader else None
+    def capture(frame, included, view, **kwargs):
+        observed["history"] = frame.iloc[view.visible].copy()
 
-    monkeypatch.setattr(monitoring_view, "render_monitoring", capture)
+    monkeypatch.setattr(predictive_view, "render_predictive", capture)
     app = AppTest.from_file(str(app_root / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    open_view(app, "Surveillance")
+    open_view(app, "Modélisation prédictive")
 
     def select(name):
-        app.radio(key=f"exploration_stage_{sheet_key(app, key)}").set_value(name).run()
+        app.radio(key=f"exploration_stage_prediction_{key}").set_value(name).run()
         assert not app.exception and not app.error
 
     select("Après le dernier rognage actif")
     assert observed["history"]["A"].tolist() == [1, 3, 4]
-    assert observed["live"]["A"].tolist() == [3, 4]
-    assert observed["live"]["Delta"].tolist() == [-1, 1]
     assert "Avance" not in observed["history"]
-    assert "Avance" not in observed["live"]
     assert not app.warning
     select("Préparées")
-    assert observed["live"] is None
     assert "Avance" in observed["history"]
-    assert any("rétrospective" in message.value for message in app.warning)
+    assert any("mesures futures" in message.value for message in app.warning)
     select("Après le dernier rognage actif")
     groups = groups.set_trim_active(last.trim_id, False)
     save_observation_groups(tmp_path, key, groups)
     app.run()
-    assert observed["live"]["A"].tolist() == [3, 4, 5, 6]
-    assert "Delta" not in observed["live"]
     groups = groups.set_trim_active(first.trim_id, False)
     save_observation_groups(tmp_path, key, groups)
     app.run()
     assert not app.exception and not app.error
     assert observed["history"].equals(snapshot)
-    assert observed["live"].equals(fresh)
     assert any("Aucun rognage actif" in m.value for m in app.info)
 
 

@@ -780,13 +780,14 @@ def prepare_sheet_pca(
             mime="application/json",
         )
         if right.button("Utiliser pour la surveillance", key=f"diag_monitor_{view.key}"):
+            st.session_state["monitor_pending_context"] = data_key
             st.session_state["monitor_pending_pca"] = payload
             st.session_state["monitor_pending_limits"] = (
                 payload,
                 protocol,
                 len(projection.indicators.index.intersection(protocol.calibration_rows)),
             )
-            st.success("Modèle disponible dans Surveillance, sous Modèle de l’analyse.")
+            st.success("Dans l’espace Surveillance, choisissez SPE ou T² puis ACP transférée.")
     try:
         axis, label = _time_axis(series, f"diag_dates_{view.key}")
     except PlantEnergyModelerError as exc:

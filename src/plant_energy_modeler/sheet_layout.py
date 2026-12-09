@@ -41,6 +41,20 @@ class SheetBlock(StrictModel):
             raise ValueError("Saisissez un titre sur une seule ligne.")
         return value
 
+    @property
+    def belongs_to_workspace(self) -> bool:
+        return self.kind in {
+            "predictive",
+            "forecast",
+            "monitoring",
+            "monitoring_run",
+            "maintenance",
+        }
+
+    @property
+    def visible_in_sheet(self) -> bool:
+        return self.enabled and not self.belongs_to_workspace
+
     def score_style(self, source_key: str) -> ScoreStyle:
         return self.score_styles.get(source_key, ScoreStyle())
 
@@ -74,7 +88,7 @@ class SheetLayout(StrictModel):
     def rows(self) -> list[list[SheetBlock]]:
         rows: list[list[SheetBlock]] = []
         for block in self.blocks:
-            if block.enabled:
+            if block.visible_in_sheet:
                 if block.beside_previous and rows and len(rows[-1]) == 1:
                     rows[-1].append(block)
                 else:

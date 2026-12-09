@@ -143,7 +143,9 @@ def test_neural_predictions_without_clock_and_invalid_channels() -> None:
         MonitoringView.model_validate({**monitor.model_dump(), "panels": ["unknown"]})
 
 
-def test_monitoring_app_saves_view_and_opens_episode(tmp_path: Path, monkeypatch) -> None:
+def test_monitoring_workspace_exports_formulas_matching_pca_indicators(
+    tmp_path: Path, monkeypatch
+) -> None:
     from streamlit.testing.v1 import AppTest
 
     from plant_energy_modeler.workbench import save_source_snapshot
@@ -159,30 +161,15 @@ def test_monitoring_app_saves_view_and_opens_episode(tmp_path: Path, monkeypatch
     app.session_state["monitor_pending_pca"] = transfer.pca.model_dump_json()
     app.session_state["monitor_pending_prediction"] = transfer.predictions[0].model_dump_json()
     open_view(app, "Surveillance")
-    next(w for w in app.text_input if w.label == "Nom de la vue de surveillance").set_value(
-        "Atelier"
-    )
-    next(w for w in app.button if w.label == "Préparer la vue de surveillance").click().run()
-    next(w for w in app.button if w.label == "Enregistrer la vue").click().run()
-    assert saved_monitoring(tmp_path)[0].name == "Atelier"
-
-    next(w for w in app.radio if w.label == "Espace de surveillance").set_value(
-        "Démarrer une vue"
-    ).run()
-    next(w for w in app.toggle if w.label == "Démarrer la surveillance").set_value(True).run()
-    assert not app.exception and not app.error
-    assert any("8 prévisions" in w.value for w in app.caption)
-    event = next(w for w in app.selectbox if w.label == "Examiner une alarme")
-    event.set_value(0).run()
-    assert any("Observation extrême" in w.value for w in app.caption)
-    next(w for w in app.checkbox if w.label.startswith("Tracer uniquement")).set_value(True).run()
-    assert any("Observation extrême" in w.value for w in app.caption)
-    assert not app.exception and not app.error
-
-    next(w for w in app.radio if w.label == "Mode de lecture").set_value(
-        "Simulation historique"
-    ).run()
-    cursor = next(w for w in app.slider if w.label == "Dernière observation simulée")
-    cursor.set_value(3).run()
-    assert any("à 3 sur 9" in w.value for w in app.caption)
-    assert not app.exception and not app.error
+    assert not app.exception and all(w.key == "source_upload" for w in app.file_uploader)
+    for metric in ("SPE", "T²"):
+        next(w for w in app.radio if w.label == "Indicateur à surveiller").set_value(metric).run()
+        namespace = {}
+        exec(app.code[0].value, namespace)
+        expected = transfer.pca.project(records).indicators[metric]
+        for row, value in expected.items():
+            actual, alarm = namespace["surveiller"](records.loc[row].to_dict())
+            assert actual == pytest.approx(value)
+            assert alarm is None
+        assert namespace["surveiller"]({}) == (None, None)
+    assert not app.get("plotly_chart") and not app.toggle

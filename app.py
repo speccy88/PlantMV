@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-from collections.abc import Callable
 from datetime import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -49,7 +48,6 @@ from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exploration_transforms import FillMissing, TimeShift
 from plant_energy_modeler.frozen_energy_archive import saved_energy_archive
 from plant_energy_modeler.ingestion import read_source_frame, read_xlsx_variables
-from plant_energy_modeler.live_preparation import live_preparation_reader
 from plant_energy_modeler.model_config import ChronologicalSplit
 from plant_energy_modeler.multivariate import COMPONENTS, PcaProjection, project_pca
 from plant_energy_modeler.preprocessing import TrimRule, preparation_signature
@@ -113,6 +111,8 @@ st.markdown(
 
 
 PROCESS_WORKSPACE = "Analyse multivariée"
+PREDICTION_WORKSPACE = "Modélisation prédictive"
+MONITOR_WORKSPACE = "Surveillance"
 ENERGY_WORKSPACE = "Analyse énergétique"
 ENERGY_DATA = "Données et préparation"
 ENERGY_MODELS = "Modèles OLS et PLS"
@@ -349,7 +349,7 @@ def _sidebar() -> str | None:
             st.divider()
             workspace = st.radio(
                 "Espace de travail",
-                (PROCESS_WORKSPACE, ENERGY_WORKSPACE),
+                (PROCESS_WORKSPACE, PREDICTION_WORKSPACE, MONITOR_WORKSPACE, ENERGY_WORKSPACE),
                 key="workspace_radio",
             )
             destination = workspace
@@ -1437,7 +1437,7 @@ def _render_score_contributions(projection: PcaProjection, view: ObservationView
         )
 
 
-def _multivariate_workspace() -> None:
+def _process_workspace(destination: str = PROCESS_WORKSPACE) -> None:
     from analysis_display import (
         AnalysisDisplay,
         AnalysisDisplayStore,
@@ -1464,10 +1464,22 @@ def _multivariate_workspace() -> None:
     )
     from sheet_composer import render_sheet_composer
     from sheet_view import render_sheet_picker
-    from sqlite_view import sqlite_live_loader
 
     root = _project_root()
-    st.title("Analyse multivariée")
+    st.title(destination)
+    if destination == PREDICTION_WORKSPACE:
+        from predictive_guidance import choose_prediction_goal
+
+        task = choose_prediction_goal()
+        if task == "energy":
+            st.button(
+                "Ouvrir l’analyse énergétique",
+                type="primary",
+                on_click=lambda: st.session_state.update(
+                    workspace_radio=ENERGY_WORKSPACE, energy_step=ENERGY_DATA
+                ),
+            )
+            return
     source_info = st.empty()
     project_source = st.container()
     series_navigation = st.container()
@@ -1486,6 +1498,14 @@ def _multivariate_workspace() -> None:
     with import_area:
         project_input = _select_source(root, recipe.data.path if recipe else None, key="pca_source")
     if project_input is None:
+        if destination == MONITOR_WORKSPACE:
+            from monitoring_formula_view import render_monitoring_formulas
+
+            active = get_active_analysis(root) or legacy_analysis(root)
+            workspace = active.workspace_root(root)
+            enter_analysis(workspace, "sans_source")
+            render_monitoring_formulas(workspace, "sans_source")
+            return
         st.info(
             "Choisissez une source dans la liste. Pour ajouter un fichier, "
             "ouvrez Bibliothèque de données."
@@ -1578,54 +1598,73 @@ def _multivariate_workspace() -> None:
             render_analysis_picker(
                 root, project_input, sheet, full_frame, workbook_key, on_switch_source=restore_sheet
             )
-        section_key = _column_widget_key("analysis_section", str(workspace))
-        section = series_navigation.radio(
-            "Espace de l’analyse",
-            ["Feuilles", "Prétraitement"],
-            key=section_key,
-            horizontal=True,
-            help=(
-                "Les feuilles affichent les résultats. Le prétraitement permet de modifier "
-                "les opérations partagées par les feuilles de cette analyse."
-            ),
-        )
-        if section == "Feuilles":
-            series_navigation.caption(
-                "L’analyse regroupe les variables, les groupes et le prétraitement. Chaque feuille "
-                "conserve sa composition, la disposition des graphiques et leurs réglages."
+        if destination == MONITOR_WORKSPACE:
+            from monitoring_formula_view import render_monitoring_formulas
+
+            enter_analysis(workspace, f"formulas_{variable_key}", observation_key=source_key)
+            source_info.caption(f"Projet « {root.name} » · Analyse « {active.name} »")
+            numeric = active.select_columns(full_frame).select_dtypes(include="number")
+            render_monitoring_formulas(workspace, variable_key, numeric.columns.tolist())
+            return
+
+        if destination == PREDICTION_WORKSPACE:
+            section = destination
+            presentation_id = f"prediction_{variable_key}"
+            stage_identity = presentation_id
+            enter_analysis(workspace, presentation_id, observation_key=source_key)
+            display = AnalysisDisplayStore(
+                workspace, presentation_id, observation_key=source_key, named=True
             )
-            with sheet_navigation:
-                work_sheet = render_sheet_picker(
-                    workspace, key=_column_widget_key("sheets", str(workspace))
+        else:
+            section_key = _column_widget_key("analysis_section", str(workspace))
+            section = series_navigation.radio(
+                "Espace de l’analyse",
+                ["Feuilles", "Prétraitement"],
+                key=section_key,
+                horizontal=True,
+                help=(
+                    "Les feuilles affichent les résultats. Le prétraitement permet de modifier "
+                    "les opérations partagées par les feuilles de cette analyse."
+                ),
+            )
+            if section == "Feuilles":
+                series_navigation.caption(
+                    "L’analyse regroupe variables, groupes et prétraitement. Chaque feuille "
+                    "conserve sa composition, la disposition des graphiques et leurs réglages."
                 )
-        else:
-            work_sheet = get_active_sheet(workspace)
-        presentation_id = work_sheet.presentation_identity(variable_key)
-        bind_plot_view(workspace, presentation_id)
-        sheet_layouts = {
-            "detail": "Vue détaillée",
-            "grid": "Grille des variables",
-            "overlay": "Superposer les variables (axe Y commun)",
-        }
-        if work_sheet.kind in sheet_layouts:
-            initial_mode = "Séries temporelles"
-        elif work_sheet.kind in {"statistics", "group_statistics"}:
-            initial_mode = "Statistiques des variables"
-        else:
-            initial_mode = SHEET_LABELS[work_sheet.kind]
-        enter_analysis(workspace, presentation_id, observation_key=source_key)
-        display = AnalysisDisplayStore(
-            workspace,
-            presentation_id,
-            observation_key=source_key,
-            named=active.id != "historique" or not work_sheet.is_primary,
-            series_key=None if work_sheet.is_primary else presentation_id,
-            defaults=AnalysisDisplay(
-                mode=initial_mode,
-                layout=sheet_layouts.get(work_sheet.kind, "Grille des variables"),
-                statistics_by_group=work_sheet.kind == "group_statistics",
-            ),
-        )
+                with sheet_navigation:
+                    work_sheet = render_sheet_picker(
+                        workspace, key=_column_widget_key("sheets", str(workspace))
+                    )
+            else:
+                work_sheet = get_active_sheet(workspace)
+            presentation_id = work_sheet.presentation_identity(variable_key)
+            bind_plot_view(workspace, presentation_id)
+            sheet_layouts = {
+                "detail": "Vue détaillée",
+                "grid": "Grille des variables",
+                "overlay": "Superposer les variables (axe Y commun)",
+            }
+            if work_sheet.kind in sheet_layouts:
+                initial_mode = "Séries temporelles"
+            elif work_sheet.kind in {"statistics", "group_statistics"}:
+                initial_mode = "Statistiques des variables"
+            else:
+                initial_mode = SHEET_LABELS.get(work_sheet.kind, "Composition libre")
+            enter_analysis(workspace, presentation_id, observation_key=source_key)
+            display = AnalysisDisplayStore(
+                workspace,
+                presentation_id,
+                observation_key=source_key,
+                named=active.id != "historique" or not work_sheet.is_primary,
+                series_key=None if work_sheet.is_primary else presentation_id,
+                defaults=AnalysisDisplay(
+                    mode=initial_mode,
+                    layout=sheet_layouts.get(work_sheet.kind, "Grille des variables"),
+                    statistics_by_group=work_sheet.kind == "group_statistics",
+                ),
+            )
+            stage_identity = work_sheet.presentation_identity(source_key)
         clocks = (
             time_columns(full_frame, saved_source.timestamp_column if saved_source else None)
             if active.columns is not None
@@ -1636,7 +1675,6 @@ def _multivariate_workspace() -> None:
             raw_frame = raw_frame.loc[:, list(dict.fromkeys([*clocks, *raw_frame.columns]))]
         groups = load_observation_groups(workspace, source_key)
         pending_stage_key = f"prepared_next_{source_key}"
-        stage_identity = work_sheet.presentation_identity(source_key)
         project_context = f"Projet « {root.name} »  ›  Analyse « {active.name} »"
         source_label = project_input.name if sheet is None else f"{source.name} · onglet {sheet}"
         if section == "Prétraitement":
@@ -1692,7 +1730,10 @@ def _multivariate_workspace() -> None:
                 options,
                 display,
                 stage_identity,
-                added_step=st.session_state.pop(pending_stage_key, False),
+                added_step=(
+                    destination == PROCESS_WORKSPACE
+                    and st.session_state.pop(pending_stage_key, False)
+                ),
             )
         selected_steps = groups.steps[:step_count]
         active_steps = [s for s in selected_steps if not isinstance(s, TrimRule) or s.active]
@@ -1714,6 +1755,40 @@ def _multivariate_workspace() -> None:
             else selected_preparation
         )
         frame, included = active_preparation.frame, active_preparation.rows
+        if destination == PREDICTION_WORKSPACE:
+            from predictive_view import render_predictive
+
+            source_info.caption(f"{project_context} · Source {source_label}")
+            with stage_panel:
+                view = observation_controls(source_key, frame, groups, included, root=workspace)
+                explain_stage(stage, options, step_count, selected_preparation, len(view.visible))
+            if any(
+                (isinstance(op, TimeShift) and op.minutes < 0)
+                or (isinstance(op, FillMissing) and op.method == "linear")
+                for op in active_steps
+            ):
+                st.warning(
+                    "Cette préparation utilise des mesures futures. Pour évaluer une prévision "
+                    "prospective, choisissez une étape qui utilise uniquement le passé."
+                )
+            if task == "maintenance":
+                from maintenance_view import render_maintenance
+
+                render_maintenance(frame, view.visible, key=presentation_id, show_title=True)
+            else:
+                render_predictive(
+                    frame,
+                    included,
+                    view,
+                    data_key=data_key,
+                    root=workspace,
+                    presentation_id=presentation_id,
+                    measured_source=raw_frame,
+                    steps=active_steps,
+                    section=task,
+                )
+            return
+
         analysis = initial_mode
         with sheet_navigation:
             layout = render_sheet_composer(
@@ -1733,7 +1808,7 @@ def _multivariate_workspace() -> None:
             f"{project_context}  ›  Feuille « {work_sheet.name} » · {sheet_type}  \n"
             f"Source {source_label} · Groupes de cette analyse : {len(groups.groups)}"
         )
-        if layout is not None and not any(block.enabled for block in layout.blocks):
+        if layout is not None and not any(block.visible_in_sheet for block in layout.blocks):
             st.info(
                 "Feuille vide. Dans « Composer la feuille », cochez les éléments à afficher "
                 "puis cliquez sur « Appliquer à la feuille »."
@@ -1789,34 +1864,8 @@ def _multivariate_workspace() -> None:
         if dictionary is not None:
             frame.attrs["plantmv_units"] = dictionary[1]
             frame.attrs["plantmv_descriptions"] = dictionary[2]
-    retrospective = any(
-        (isinstance(op, TimeShift) and op.minutes < 0)
-        or (isinstance(op, FillMissing) and op.method == "linear")
-        for op in active_steps
-    )
-
-    def monitoring_reader() -> Callable[[], pd.DataFrame] | None:
-        reader = None if retrospective else sqlite_live_loader(root, source)
-        if reader is not None:
-            st.caption(
-                "La relecture utilise les observations retenues après les filtres communs. "
-                "L’actualisation SQLite rejoue les opérations actives de l’étape choisie "
-                "sur les mesures de la fenêtre courante."
-            )
-        if reader is not None and active_steps:
-            reader = live_preparation_reader(reader, full_frame, active_steps)
-        if reader is not None and active.columns is not None:
-            read_all = reader
-            selected_columns = frame.columns.tolist()
-
-            def reader() -> pd.DataFrame:
-                return read_all().loc[:, selected_columns]
-
-        return reader
-
     if layout is not None:
         visible_kinds = {b.kind for row in layout.rows() for b in row}
-        reader = monitoring_reader() if visible_kinds & {"monitoring", "monitoring_run"} else None
         with series_content:
             render_composed_sheet(
                 layout,
@@ -1827,10 +1876,8 @@ def _multivariate_workspace() -> None:
                 project_frame=project_frame,
                 raw_frame=raw_frame,
                 data_key=data_key,
-                steps=active_steps,
                 source_label=source_label,
                 preferred_time=saved_source.timestamp_column if saved_source else None,
-                live_loader=reader,
             )
         if visible_kinds:
             with stage_panel:
@@ -1908,40 +1955,6 @@ def _multivariate_workspace() -> None:
             data_key=data_key,
             display=display,
             source_label=source_label,
-        )
-        return
-    if retrospective and analysis in {"Modélisation prédictive", "Surveillance"}:
-        st.warning(
-            "Une étape utilise des mesures ultérieures. Les résultats de cette branche "
-            "s’interprètent en rétrospective. Pour évaluer une prévision ou utiliser la "
-            "surveillance directe, choisissez les données brutes ou une préparation qui "
-            "utilise seulement les mesures disponibles à la date de prévision."
-        )
-    if analysis == "Modélisation prédictive":
-        from predictive_view import render_predictive
-
-        render_predictive(
-            frame,
-            included,
-            view,
-            data_key=data_key,
-            root=workspace,
-            presentation_id=presentation_id,
-            measured_source=raw_frame,
-            steps=active_steps,
-        )
-        return
-    if analysis == "Surveillance":
-        from monitoring_view import render_monitoring
-
-        reader = monitoring_reader()
-        render_monitoring(
-            workspace,
-            frame,
-            source_key=source_key,
-            live_loader=reader,
-            source_rows=view.visible,
-            selected_rows=view.selection,
         )
         return
     if analysis == "Synthèse":
@@ -2505,7 +2518,21 @@ def _tutorial_workspace() -> None:
                 on_click=lambda: st.session_state.update(_tutorial_view="guide"),
                 width="stretch",
             )
-        _multivariate_workspace()
+        if "workspace_radio" not in st.session_state:
+            st.session_state["workspace_radio"] = st.session_state.get(
+                "_tutorial_destination", PROCESS_WORKSPACE
+            )
+        destination = st.sidebar.radio(
+            "Espace de travail",
+            [PROCESS_WORKSPACE, PREDICTION_WORKSPACE, MONITOR_WORKSPACE, ENERGY_WORKSPACE],
+            key="workspace_radio",
+        )
+        st.session_state["_tutorial_destination"] = destination
+        if destination == ENERGY_WORKSPACE:
+            energy = st.sidebar.radio("Étape", ENERGY_STEPS, key="energy_step")
+            _show_workspace(energy)
+        else:
+            _process_workspace(destination)
         return
     if "_tutorial_view" in st.session_state:
         st.sidebar.button(
@@ -2524,28 +2551,30 @@ def _tutorial_workspace() -> None:
 
         analysis = set_active_analysis(root, legacy_analysis(root).id)
         workspace = analysis.workspace_root(root)
-        kind = {
-            "Séries temporelles": "grid",
-            "Diagnostics ACP": "diagnostics",
-            "Modélisation prédictive": "predictive",
-            "Surveillance": "monitoring",
-        }[mode]
-        sheets = list_sheets(workspace)
-        dest = next(
-            (s for s in sheets if s.kind == kind and load_layout(workspace, s.id) is None), None
+        destination = (
+            mode if mode in {PREDICTION_WORKSPACE, MONITOR_WORKSPACE} else PROCESS_WORKSPACE
         )
-        if dest:
-            open_sheet(workspace, dest.id)
-        else:
-            names = {s.name.casefold() for s in sheets}
-            name = base = f"Atelier · {mode}"
-            suffix = 2
-            while name.casefold() in names:
-                name = f"{base} ({suffix})"
-                suffix += 1
-            create_sheet(workspace, name, kind)
+        if destination == PROCESS_WORKSPACE:
+            kind = {
+                "Séries temporelles": "grid",
+                "Diagnostics ACP": "diagnostics",
+            }[mode]
+            sheets = list_sheets(workspace)
+            dest = next(
+                (s for s in sheets if s.kind == kind and load_layout(workspace, s.id) is None), None
+            )
+            if dest:
+                open_sheet(workspace, dest.id)
+            else:
+                names = {s.name.casefold() for s in sheets}
+                name = base = f"Atelier · {mode}"
+                suffix = 2
+                while name.casefold() in names:
+                    name = f"{base} ({suffix})"
+                    suffix += 1
+                create_sheet(workspace, name, kind)
         st.session_state["_tutorial_view"] = "atelier"
-        _queue_project_activation(root, source_path=source, workspace=PROCESS_WORKSPACE)
+        _queue_project_activation(root, source_path=source, workspace=destination)
         st.rerun()
 
     render_training(root, data_directory(), start_exercise)
@@ -2567,6 +2596,10 @@ def main() -> None:
             "ou **Ouvrir** pour reprendre un projet existant."
         )
         return
+    _show_workspace(workspace)
+
+
+def _show_workspace(workspace: str) -> None:
     if workspace == ENERGY_DATA:
         _data_workspace()
     elif workspace == ENERGY_MODELS:
@@ -2578,7 +2611,7 @@ def main() -> None:
 
         render_frozen_energy(_project_root())
     else:
-        _multivariate_workspace()
+        _process_workspace(workspace)
 
 
 if __name__ == "__main__":

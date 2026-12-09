@@ -50,8 +50,6 @@ SHEET_LABELS: dict[SheetKind, str] = {
     "pca": "ACP",
     "summary": "Synthèse",
     "diagnostics": "Diagnostics ACP",
-    "predictive": "Modélisation prédictive",
-    "monitoring": "Surveillance",
 }
 MAIN_SHEET_ID = "main"
 _MAIN_NAME = "Feuille principale"
@@ -142,6 +140,8 @@ def get_active_sheet(workspace: Path) -> AnalysisSheet:
 
 def create_sheet(workspace: Path, name: str, kind: SheetKind) -> AnalysisSheet:
     """Persist and activate the new sheet together, without copying source data or groups."""
+    if kind in {"predictive", "monitoring"}:
+        raise ConfigurationError("Choisissez l'espace Modélisation prédictive ou Surveillance.")
     try:
         sheet = AnalysisSheet(id=uuid4().hex, name=name, kind=kind)
     except ValueError as exc:

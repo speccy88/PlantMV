@@ -8,7 +8,6 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from plant_energy_modeler.analysis_catalog import create_analysis
-from plant_energy_modeler.analysis_sheets import create_sheet
 from plant_energy_modeler.workbench import save_source_snapshot
 
 _APP = Path(__file__).parents[1] / "app.py"
@@ -18,18 +17,18 @@ def _field(controls, label):
     return next(control for control in controls if control.label == label)
 
 
-def _open(tmp_path, monkeypatch, *, dated=True, size=100):
+def _open(tmp_path, monkeypatch, *, dated=True, size=100, goal="forecast"):
     i = np.arange(size)
     frame = pd.DataFrame({"X": i, "Y": 4 * i + 50})
     if dated:
         dates = pd.date_range("2025-01-01", periods=len(i), freq="h")
         frame.insert(1, "Date texte", dates.astype(str))
     source = save_source_snapshot(tmp_path, "test.parquet", frame.to_parquet(index=False))
-    analysis = create_analysis(tmp_path, "Four", source=source)
-    create_sheet(analysis.workspace_root(tmp_path), "Prédictions", "predictive")
+    create_analysis(tmp_path, "Four", source=source)
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(_APP), default_timeout=35).run()
-    app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    app.radio(key="workspace_radio").set_value("Modélisation prédictive").run()
+    _field(app.radio, "Quel est votre objectif ?").set_value(goal).run()
     assert not app.exception and not app.error
     return app
 
@@ -39,7 +38,7 @@ def _table(app, cols):
 
 
 def test_compare_and_forecast_on_the_same_worksheet(tmp_path, monkeypatch):
-    app = _open(tmp_path, monkeypatch)
+    app = _open(tmp_path, monkeypatch, goal="predictive")
     assert _field(app.selectbox, "Colonne de temps").options == ["Date texte"]
     _field(app.radio, "Objectif").set_value("Comparer les modèles").run()
     _field(app.button, "Comparer les estimations").click().run()
@@ -51,6 +50,7 @@ def test_compare_and_forecast_on_the_same_worksheet(tmp_path, monkeypatch):
     _field(app.number_input, "Pénalité Ridge (alpha)").set_value(2.0).run()
     assert not any("Méthode" in element.value for element in app.dataframe)
 
+    _field(app.radio, "Quel est votre objectif ?").set_value("forecast").run()
     _field(app.selectbox, "Variable à prévoir").set_value("Y")
     _field(app.number_input, "Longueur du contexte (pas)").set_value(12)
     _field(app.text_input, "Horizons de prévision (pas)").set_value("1, 3")
@@ -113,8 +113,7 @@ def test_chronos_weights_only_download_on_explicit_click(tmp_path, monkeypatch):
 
 
 def test_undated_source_keeps_both_predictive_views_available(tmp_path, monkeypatch):
-    app = _open(tmp_path, monkeypatch, dated=False)
-    assert len(app.tabs) == 2
+    app = _open(tmp_path, monkeypatch, dated=False, goal="predictive")
     assert _field(app.button, "Ajuster le modèle").disabled
     assert any("colonne de dates" in message.value for message in app.info)
     with pytest.raises(StopIteration):
