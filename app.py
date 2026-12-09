@@ -86,6 +86,7 @@ from plant_energy_modeler.workbench import (
     source_format_from_path,
 )
 from preprocessing_view import render_preprocessing, render_summary
+from sheet_help_content import PANEL_HELP
 from timeseries_view import render_time_series
 from training_view import render_training
 from tutorial_window import TUTORIAL_ROUTE, render_tutorial_link
@@ -1373,7 +1374,7 @@ def _render_pca_plots(
 
     left, right = st.columns(2)
     with left:
-        st.subheader("Projection des observations (scores)")
+        st.subheader("Projection des observations (scores)", help=PANEL_HELP["pca_scores"])
         if scores.empty:
             st.info("Aucun score visible avec les filtres actuels.")
         else:
@@ -1382,7 +1383,7 @@ def _render_pca_plots(
             st.caption("Ellipse délimitée par le 95e percentile des distances des scores.")
         render_observation_groups(workspace, view, beside_scores=True)
     with right:
-        st.subheader("Projection des variables (loadings)")
+        st.subheader("Projection des variables (loadings)", help=PANEL_HELP["pca_loadings"])
         loadings = projection.loadings
         extent = 1.2 * float(np.abs(loadings[[cp1, cp2]].to_numpy()).max())
         loading_plot = go.Figure(
@@ -1802,11 +1803,19 @@ def _process_workspace(destination: str = PROCESS_WORKSPACE) -> None:
                 default_kinds=legacy_panel_kinds(work_sheet.kind, analysis, display),
             )
         sheet_type = analysis if work_sheet.is_primary else SHEET_LABELS[work_sheet.kind]
+        sheet_help = PANEL_HELP[work_sheet.kind]
         if layout is not None:
             sheet_type = "Composition libre"
+            titles = [block.title for row in layout.rows() for block in row]
+            sheet_help = (
+                "Éléments affichés dans cette feuille · " + ", ".join(titles)
+                if titles
+                else "Choisissez les graphiques et tableaux dans « Composer la feuille »."
+            )
         source_info.caption(
             f"{project_context}  ›  Feuille « {work_sheet.name} » · {sheet_type}  \n"
-            f"Source {source_label} · Groupes de cette analyse : {len(groups.groups)}"
+            f"Source {source_label} · Groupes de cette analyse : {len(groups.groups)}",
+            help=sheet_help,
         )
         if layout is not None and not any(block.visible_in_sheet for block in layout.blocks):
             st.info(

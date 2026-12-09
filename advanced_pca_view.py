@@ -43,6 +43,7 @@ from plant_energy_modeler.pca_library import DiagnosticPage, PcaDataKey, PcaDisp
 from plant_energy_modeler.pca_thresholds import PcaProtocol, assessment_protocol
 from plant_energy_modeler.timebase import display_timestamps
 from plot_view import collect_report_view, diagnostic_table, display_plotly
+from sheet_help_content import PANEL_HELP
 
 
 def _numeric_candidates(frame: pd.DataFrame) -> list[str]:
@@ -362,12 +363,12 @@ def _projections(
         )
         left, right = st.columns(2)
         with left:
-            st.markdown("#### Projection des observations (scores)")
+            st.markdown("#### Projection des observations (scores)", help=PANEL_HELP["pca_scores"])
             color_column = score_color_variable(frame, display, key="diagnostic_pca")
             render_scores(projection, settings, frame, time, view, color_column)
             group_editor = st.container()
         with right:
-            st.markdown("#### Projection des variables (loadings)")
+            st.markdown("#### Projection des variables (loadings)", help=PANEL_HELP["pca_loadings"])
             variable_projection(
                 model, settings.plane, settings.axes, settings.titles, settings.threshold, view.key
             )
@@ -388,7 +389,7 @@ def _projections(
             hide_index=True,
         )
         group_editor = st.container()
-    st.markdown("#### Résumé du modèle ACP (R² et Q²)")
+    st.markdown("#### Résumé du modèle ACP (R² et Q²)", help=PANEL_HELP["pca_variance"])
     render_variance(validation, view.key)
     if st.checkbox("Examiner une composante", key=f"pca_summary_enabled_{view.key}"):
         render_component_summary(model, projection, reference_rows, time, view, display)

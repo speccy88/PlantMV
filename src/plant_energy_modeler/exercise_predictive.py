@@ -160,6 +160,7 @@ class PredictiveResult:
     cohort: pd.Index
     notes: tuple[str, ...]
     feature_importances: pd.DataFrame = field(default_factory=pd.DataFrame)
+    target_loadings: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def _maximum(x: Matrix) -> int:
@@ -344,10 +345,16 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
     y = train[settings.targets].to_numpy(dtype=float)
     model, xs, ys, notes = _fit_checked(x, y, settings)
     curve = pd.DataFrame()
+    target_loadings = pd.DataFrame()
     coefficient_rows, loading_rows, importances = [], [], []
     if settings.method == "pls":
         vip = calculate_vip(model.x_scores_, model.x_weights_, model.y_loadings_)
         curve = _component_curve(x, y, dated.loc[train.index], settings)
+        target_loadings = pd.DataFrame(
+            model.y_loadings_,
+            index=pd.Index(settings.targets, name="Variable"),
+            columns=pd.RangeIndex(1, settings.components + 1, name="Composante"),
+        )
         loading_rows = [
             {"Variable": v, "Composante": k + 1, "Loading X": model.x_loadings_[j, k]}
             for k in range(settings.components)
@@ -426,6 +433,7 @@ def fit_predictive(frame: pd.DataFrame, settings: PredictiveSettings) -> Predict
         complete.index,
         tuple(notes),
         pd.DataFrame(importances),
+        target_loadings,
     )
 
 

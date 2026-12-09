@@ -165,16 +165,26 @@ PANEL_HELP: dict[str, str] = {
     "reference_correlations": "Classez les variables selon leur corrélation avec une référence.",
     "pca_scores": "Situez chaque observation sur deux composantes. Sélectionnez des points "
     "pour retrouver les mêmes observations dans les graphiques des variables.",
-    "pca_loadings": "Comparez les coefficients des variables sur deux composantes principales.",
+    "pca_loadings": (
+        "Chaque point représente une variable. Son quadrant donne le signe de ses coordonnées "
+        "sur les deux composantes choisies. Près d’un axe, la coordonnée sur l’autre axe est "
+        "faible."
+    ),
     "pca_biplot": "Affichez les observations et les directions des variables sur un même plan.",
     "pca_variance": (
         "Comparez la variance expliquée (R²) et la capacité de reconstruction en validation "
-        "croisée (Q²) pour chaque nombre de composantes retenues."
+        "croisée (Q²) pour chaque nombre de composantes retenues. Si R² augmente tandis que Q² "
+        "stagne ou baisse, les composantes ajoutées améliorent surtout l’ajustement sur la "
+        "référence."
     ),
     "pca_component": "Repérez les variables qui déterminent une composante et examinez ses scores.",
     "pca_validation": "Vérifiez le rang du modèle et la qualité de la reconstruction.",
     "pca_t2": "Repérez les observations éloignées de la référence dans les composantes retenues.",
-    "pca_spe": "Repérez les observations dont les mesures sont mal reconstruites par le modèle.",
+    "pca_spe": (
+        "Le SPE est la somme des carrés des écarts entre les mesures standardisées et leur "
+        "reconstruction par l’ACP. Une valeur élevée signale une observation que les "
+        "composantes retenues représentent mal."
+    ),
     "pca_indicators": "Comparez le T² et le SPE sur les mêmes observations avec leurs seuils.",
     "pca_contributions": "Identifiez les mesures qui contribuent au T² ou au SPE d’une sélection.",
     "pca_inspector": "Examinez les mesures, les scores et les écarts d’une observation.",

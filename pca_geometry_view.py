@@ -26,7 +26,7 @@ from plant_energy_modeler.pca_geometry import (
     spectrum_diagnostics,
     validation_blocks,
 )
-from plot_view import diagnostic_table, display_plotly
+from plot_view import center_loading_axes, diagnostic_table, display_plotly
 
 _MODES = {
     "Symétrique": 0.5,
@@ -123,14 +123,11 @@ def variable_projection(
     if circle:
         fig.update_xaxes(range=[-1.12, 1.12], constrain="domain")
         fig.update_yaxes(range=[-1.12, 1.12], scaleanchor="x", scaleratio=1, constrain="domain")
+        origin = {"zeroline": True, "zerolinewidth": 2, "zerolinecolor": "#58697a"}
+        fig.update_xaxes(**origin)
+        fig.update_yaxes(**origin)
     else:
-        for axis, component in zip(("xaxis", "yaxis"), axes, strict=True):
-            maximum = coordinates[component].abs().max()
-            extent = 1.2 * float(maximum) if pd.notna(maximum) and maximum > 0 else 1.0
-            fig.update_layout({axis: {"range": [-extent, extent]}})
-    origin = {"zeroline": True, "zerolinewidth": 2, "zerolinecolor": "#58697a"}
-    fig.update_xaxes(**origin)
-    fig.update_yaxes(**origin)
+        center_loading_axes(fig, coordinates)
     first, second = axes
     display_plotly(
         fig,

@@ -78,6 +78,23 @@ class ChartViewport(StrictModel):
     numeric_bounds: dict[str, NumericBounds] = Field(default_factory=dict)
 
 
+def center_loading_axes(figure: go.Figure, coordinates: pd.DataFrame) -> None:
+    """Use independent symmetric limits around the origin for a two-component plane."""
+    for axis, component in zip(("xaxis", "yaxis"), coordinates.columns, strict=True):
+        maximum = coordinates[component].abs().max()
+        extent = 1.2 * float(maximum) if pd.notna(maximum) and maximum > 0 else 1.0
+        figure.update_layout(
+            {
+                axis: {
+                    "range": [-extent, extent],
+                    "zeroline": True,
+                    "zerolinewidth": 2,
+                    "zerolinecolor": "#58697a",
+                }
+            }
+        )
+
+
 def bind_plot_view(workspace: Path, presentation_identity: str, *, panel: bool = False) -> None:
     """Associate subsequent selectable figures with the current sheet and data source."""
     st.session_state[_SCOPE] = (str(workspace), presentation_identity)

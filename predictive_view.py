@@ -26,7 +26,7 @@ from plant_energy_modeler.exercise_predictive import (
     save_predictive_model,
 )
 from plant_energy_modeler.preprocessing import PreprocessingStep
-from plot_view import display_plotly
+from plot_view import center_loading_axes, display_plotly
 
 
 def _defaults(columns: list[str]) -> list[str]:
@@ -63,12 +63,35 @@ def _fit_panel(
         st.info("La validation chronologique nécessite une colonne de dates dans cette feuille.")
         return []
     choices = st.columns([2, 1])
-    targets = choices[0].multiselect(
-        "Variables à prédire (Y)", numeric, default=defaults, key=f"targets_{key}"
+    target_box = choices[0].container(key="predictive_target_inputs")
+    st.html("""<style>
+    .st-key-predictive_target_inputs [data-tag] {
+        background-color: #743c90; color: white;
+    }
+    .st-key-predictive_feature_inputs [data-tag] {background-color: #146692; color: white}
+    .st-key-predictive_target_inputs label {
+        border-inline-start: 3px solid #743c90; padding-inline-start: .4rem;
+    }
+    .st-key-predictive_target_inputs [data-tag] svg,
+    .st-key-predictive_feature_inputs [data-tag] svg {color: white}
+    </style>""")
+    targets = target_box.multiselect(
+        "Variables à prédire (Y)",
+        numeric,
+        default=defaults,
+        help=(
+            "Mesures que le modèle doit estimer. Chaque sortie Y est repérée en violet et peut "
+            "être évaluée séparément."
+        ),
+        key=f"targets_{key}",
     )
     clock = choices[1].selectbox(
         "Colonne de temps",
         dates,
+        help=(
+            "Les observations sont ordonnées par cette colonne pour séparer apprentissage et "
+            "validation."
+        ),
         key=f"clock_{key}",
     )
     excluded = {*targets, clock}
@@ -90,10 +113,14 @@ def _fit_panel(
         st.caption("Le modèle d’efficacité exclut le débit de vapeur et les trois débits d’air.")
     available = [c for c in numeric if c not in excluded]
     initial = [c for c in available if c.casefold() not in {"equipe", "équipe"}]
-    features = st.multiselect(
+    features = st.container(key="predictive_feature_inputs").multiselect(
         "Variables explicatives (X)",
         available,
         default=initial,
+        help=(
+            "Mesures fournies au modèle pour estimer Y. Choisissez des capteurs disponibles au "
+            "moment de la prédiction."
+        ),
         key=f"features_{key}_{tuple(targets)}_{clock}",
     )
     if compare:
@@ -110,7 +137,15 @@ def _fit_panel(
     methods = [_METHODS[label] for label in chosen]
     cols = st.columns(3)
     fraction = cols[0].number_input(
-        "Validation chronologique (%)", min_value=5, max_value=70, value=20, key=f"fraction_{key}"
+        "Validation chronologique (%)",
+        min_value=5,
+        max_value=70,
+        value=20,
+        help=(
+            "Part des observations datées et complètes les plus récentes réservée à "
+            "l’évaluation finale. Les dates antérieures servent à ajuster le modèle."
+        ),
+        key=f"fraction_{key}",
     )
     options = {}
     if "pls" in methods:
@@ -119,10 +154,22 @@ def _fit_panel(
             min_value=1,
             max_value=max(1, len(features)),
             value=min(2, max(1, len(features))),
+            help=(
+                "Nombre de combinaisons des entrées X utilisées pour expliquer Y. Comparez R² "
+                "et Q² pour voir si une composante supplémentaire améliore la prédiction."
+            ),
             key=f"components_{key}_{len(features)}",
         )
         folds = cols[2].number_input(
-            "Blocs de validation croisée", min_value=2, max_value=8, value=3, key=f"folds_{key}"
+            "Blocs de validation croisée",
+            min_value=2,
+            max_value=8,
+            value=3,
+            help=(
+                "Nombre de blocs successifs utilisés pour calculer Q² dans la période "
+                "d’apprentissage. Chaque bloc est prédit à partir des dates qui le précèdent."
+            ),
+            key=f"folds_{key}",
         )
         options["pls"] = {"components": components, "folds": folds}
     if "mlp" in methods:
@@ -131,25 +178,75 @@ def _fit_panel(
             min_value=1,
             max_value=256,
             value=min(256, len(features) // 2 + 1),
+            help=(
+                "Nombre d’unités dans la couche intermédiaire du réseau. Une couche plus large "
+                "peut représenter des relations plus complexes et demande davantage de données."
+            ),
             key=f"neurons_{key}_{len(features)}",
         )
         iterations = cols[2].number_input(
-            "Itérations maximales", min_value=1, max_value=5000, value=150, key=f"iterations_{key}"
+            "Itérations maximales",
+            min_value=1,
+            max_value=5000,
+            value=150,
+            help=(
+                "Nombre maximal de passages sur les données d’apprentissage pour ajuster les "
+                "poids du réseau. L’ajustement peut s’arrêter plus tôt si le critère de "
+                "convergence est atteint."
+            ),
+            key=f"iterations_{key}",
         )
         options["mlp"] = {"hidden_neurons": neurons, "iterations": iterations}
     if "ridge" in methods:
         penalty = cols[1].number_input(
-            "Pénalité Ridge (alpha)", min_value=0.01, value=1.0, step=0.1, key=f"ridge_alpha_{key}"
+            "Pénalité Ridge (alpha)",
+            min_value=0.01,
+            value=1.0,
+            step=0.1,
+            help=(
+                "Intensité de la pénalisation des coefficients. Un alpha plus élevé réduit "
+                "davantage leur amplitude, ce qui peut stabiliser un modèle aux entrées "
+                "corrélées."
+            ),
+            key=f"ridge_alpha_{key}",
         )
         options["ridge"] = {"ridge_alpha": penalty}
     if "xgboost" in methods:
         if find_spec("xgboost") is None:
             st.info("Pour utiliser XGBoost, exécutez `uv sync --extra ui --extra xgboost`.")
         a, b, c = st.columns(3)
-        trees = a.number_input("Arbres XGBoost", 1, 2000, 100, key=f"xgb_trees_{key}")
-        depth = b.number_input("Profondeur maximale XGBoost", 1, 12, 3, key=f"xgb_depth_{key}")
+        trees = a.number_input(
+            "Arbres XGBoost",
+            1,
+            2000,
+            100,
+            help=(
+                "Nombre d’arbres ajustés successivement pour corriger les erreurs de "
+                "prédiction. Comparez l’erreur de validation en faisant varier ce nombre."
+            ),
+            key=f"xgb_trees_{key}",
+        )
+        depth = b.number_input(
+            "Profondeur maximale XGBoost",
+            1,
+            12,
+            3,
+            help=(
+                "Nombre maximal de niveaux de décision par arbre. Un arbre plus profond peut "
+                "représenter des interactions plus complexes et accroître le surajustement."
+            ),
+            key=f"xgb_depth_{key}",
+        )
         rate = c.number_input(
-            "Taux d’apprentissage XGBoost", 0.001, 1.0, 0.1, key=f"xgb_rate_{key}"
+            "Taux d’apprentissage XGBoost",
+            0.001,
+            1.0,
+            0.1,
+            help=(
+                "Poids donné à la correction de chaque nouvel arbre. Un taux plus faible "
+                "demande souvent davantage d’arbres."
+            ),
+            key=f"xgb_rate_{key}",
         )
         options["xgboost"] = {
             "xgb_estimators": trees,
@@ -298,6 +395,19 @@ def _interpret(result: PredictiveResult, target: str, key: str) -> None:
         st.caption(f"Constante en unités physiques : {result.artifacts[target].intercept:.6g}")
         st.dataframe(table, hide_index=True, width="stretch")
         pivot = result.loadings.pivot(index="Variable", columns="Composante", values="Loading X")
+        coordinates = pd.concat(
+            [pivot, result.target_loadings],
+            keys=["Prédicteur (X)", "Cible (Y)"],
+            names=["Rôle", "Variable"],
+        )
+        st.markdown(
+            "#### Projection des variables (loadings) PSL",
+            help=(
+                "Chaque point représente une variable. Ses coordonnées sont les loadings X ou Y "
+                "du modèle ajusté sur les données standardisées. Chaque quadrant correspond à une "
+                "combinaison de signes sur les deux composantes."
+            ),
+        )
         if pivot.shape[1] >= 2:
             a, b = st.columns(2)
             first = a.selectbox("Axe horizontal PSL", pivot.columns, key=f"pred_load_x_{key}")
@@ -305,13 +415,41 @@ def _interpret(result: PredictiveResult, target: str, key: str) -> None:
                 "Axe vertical PSL", pivot.columns, index=1, key=f"pred_load_y_{key}"
             )
             if first != second:
-                diagram = pd.DataFrame(
-                    {"Axe X": pivot[first], "Axe Y": pivot[second], "Variable": pivot.index}
+                diagram = coordinates[[first, second]].set_axis(
+                    [f"Composante {first}", f"Composante {second}"], axis=1
                 )
-                fig = px.scatter(diagram, x="Axe X", y="Axe Y", text="Variable")
-                fig.update_traces(textposition="top center")
-                display_plotly(fig, width="stretch", key=f"predict_loadings_{key}_{first}_{second}")
-        st.dataframe(pivot, width="stretch")
+                x, y = diagram.columns
+                fig = px.scatter(
+                    diagram.reset_index(),
+                    x=x,
+                    y=y,
+                    text="Variable",
+                    color="Rôle",
+                    symbol="Rôle",
+                    color_discrete_map={"Prédicteur (X)": "#146692", "Cible (Y)": "#743c90"},
+                    symbol_map={"Prédicteur (X)": "circle", "Cible (Y)": "diamond"},
+                )
+                fig.update_traces(textposition="top center", marker_size=10, cliponaxis=False)
+                fig.update_traces(
+                    selector={"name": "Cible (Y)"},
+                    textposition="bottom center",
+                    marker_size=13,
+                )
+                center_loading_axes(fig, diagram)
+                display_plotly(
+                    fig,
+                    width="stretch",
+                    key=f"predict_loadings_{key}_{first}_{second}",
+                    numeric_axes=(x, y),
+                )
+            else:
+                st.info("Choisissez deux composantes différentes pour afficher le plan.")
+        else:
+            st.caption(
+                "Le plan à quatre quadrants nécessite au moins deux composantes. Le tableau "
+                "présente les loadings sur la première composante."
+            )
+        st.dataframe(coordinates, width="stretch")
 
 
 def _reduce(

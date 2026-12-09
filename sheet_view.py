@@ -84,7 +84,11 @@ def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
         index=None,
         key=selection,
         format_func=names.__getitem__,
-        help="Choisissez la feuille de travail à ouvrir dans cette analyse.",
+        help=(
+            "Chaque feuille conserve ses graphiques, ses tableaux et leurs réglages. Les "
+            "groupes et les étapes de prétraitement sont partagés entre les feuilles de cette "
+            "analyse."
+        ),
     )
     if selected_id in names and selected_id != active.id:
         try:
@@ -105,7 +109,15 @@ def render_sheet_picker(workspace: Path, *, key: str) -> AnalysisSheet:
 
     with st.form(f"sheet_create_{key}"):
         name_field, type_field = st.columns(2)
-        name = name_field.text_input("Nom de la feuille", max_chars=150, key=f"sheet_name_{key}")
+        name = name_field.text_input(
+            "Nom de la feuille",
+            max_chars=150,
+            key=f"sheet_name_{key}",
+            help=(
+                "Ce nom apparaît dans la liste des feuilles de cette analyse. Indiquez la "
+                "question étudiée, la période ou le régime à comparer."
+            ),
+        )
         kind = type_field.selectbox(
             "Type de feuille",
             list(SHEET_LABELS),

@@ -1,5 +1,6 @@
 """Chronological supervised modelling, deployment parity and turbine mass reconciliation."""
 
+import json
 from contextlib import nullcontext
 from io import BytesIO
 from pathlib import Path
@@ -90,6 +91,8 @@ def test_training_artifact_parity_and_missing_targets(method: str, tmp_path: Pat
         assert result.component_metrics["Q² chronologique"].notna().all()
         assert len(result.coefficients) == 6
         assert len(result.loadings) == 6
+        assert result.target_loadings.index.tolist() == spec.targets
+        np.testing.assert_allclose(result.target_loadings, ref.y_loadings_)
     record = save_predictive_model(tmp_path, "sample", "Deux sorties", result)
     (file,) = list((tmp_path / "predictive").glob("*.json"))
     assert SavedPredictiveModel.model_validate_json(file.read_bytes()) == record
@@ -145,6 +148,20 @@ def test_predictive_workspace_reopens_multitarget_artifact(
     ]
     next(b for b in app.button if b.label == "Ajuster le modèle").click().run()
     assert not app.exception and not app.error
+    charts = [json.loads(chart.proto.spec) for chart in app.get("plotly_chart")]
+    loadings = next(
+        fig
+        for fig in charts
+        if fig["layout"].get("legend", {}).get("title", {}).get("text") == "Rôle"
+    )
+    inputs, targets = loadings["data"]
+    assert set(targets["text"]) == {"y6", "y8"}
+    assert inputs["marker"]["color"] != targets["marker"]["color"]
+    assert inputs["marker"]["symbol"] != targets["marker"]["symbol"]
+    for axis in ("xaxis", "yaxis"):
+        limits = loadings["layout"][axis]["range"]
+        assert limits[0] < 0 and limits[1] == -limits[0]
+        assert loadings["layout"][axis]["zeroline"]
     next(b for b in app.button if b.label == "Enregistrer le modèle dans le projet").click().run()
     (path,) = list((tmp_path / "predictive").glob("*.json"))
     app.run()

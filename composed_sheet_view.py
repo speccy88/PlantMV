@@ -18,6 +18,7 @@ from plant_energy_modeler.preprocessing import PreparedObservations
 from plant_energy_modeler.sheet_layout import SheetLayout
 from plot_view import bind_plot_view
 from series_sheet_panels import SERIES_PANELS, render_series_panel
+from sheet_help_content import PANEL_HELP
 from sheet_outline import block_anchor, render_sheet_outline
 
 PANEL_CATALOG = {
@@ -113,7 +114,9 @@ def render_composed_sheet(
                 bind_plot_view(workspace, identity, panel=True)
                 panel_view = replace(view, key=identity, selection_scope=view.key)
                 with cell:
-                    st.subheader(block.title, anchor=block_anchor(block.id))
+                    st.subheader(
+                        block.title, anchor=block_anchor(block.id), help=PANEL_HELP.get(block.kind)
+                    )
                     try:
                         if block.kind in PCA_PANELS:
                             render_pca_panel(
