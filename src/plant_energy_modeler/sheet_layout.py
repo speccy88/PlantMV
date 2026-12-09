@@ -117,6 +117,11 @@ def load_layout(workspace: Path, sheet_id: str) -> SheetLayout | None:
                 block.title += " (scores)"
             elif block.kind == "pca_loadings" and block.title == "Projection des variables":
                 block.title += " (loadings)"
+            elif (
+                block.kind == "pca_variance"
+                and block.title == "Variance expliquée et validation par composante"
+            ):
+                block.title = "Résumé du modèle ACP (R² et Q²)"
         return layout
     except FileNotFoundError:
         return None

@@ -65,7 +65,7 @@ PCA_PANELS = {
     "pca_biplot": "Biplot des observations et des variables",
     "pca_t2": "Indicateur T² de Hotelling",
     "pca_spe": "Indicateur SPE",
-    "pca_variance": "Variance expliquée et validation par composante",
+    "pca_variance": "Résumé du modèle ACP (R² et Q²)",
     "pca_component": "Résumé d’une composante",
     "pca_validation": "Validation du modèle ACP",
     **PCA_TABLE_LABELS,

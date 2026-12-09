@@ -203,12 +203,7 @@ def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
     )
     next(w for w in reopened.button if w.label == "Ajuster le modèle ACP").click().run()
     select(reopened, "Composante horizontale").set_value("CP3").run()
-    # A fresh session starts with a two-component model. Preserve the third-axis
-    # preference so it becomes available again when a three-component model is fitted.
     fresh = launch()
-    assert select(fresh, "Composante horizontale").value == "CP1"
-    next(w for w in fresh.number_input if w.label == "Nombre de composantes retenues").set_value(3)
-    next(w for w in fresh.button if w.label == "Ajuster le modèle ACP").click().run()
     assert select(fresh, "Composante horizontale").value == "CP3"
     low, high = loading(fresh)["layout"]["yaxis"]["range"]
     assert low == -high and high > 0

@@ -271,13 +271,19 @@ def render_scores(
 
 def render_variance(validation: pd.DataFrame, key: str) -> None:
     chart = go.Figure()
-    for name in ("R²", "Q²"):
-        chart.add_bar(x=validation["Composantes"], y=validation[name], name=name)
+    for name, color in (("R²", "#2247ac"), ("Q²", "#739def")):
+        chart.add_bar(
+            x=[f"CP {rank}" for rank in validation["Composantes"]],
+            y=(100 * validation[name]).tolist(),
+            name=name,
+            marker_color=color,
+            hovertemplate="%{x} · %{y:.2f} %<extra>" + name + "</extra>",
+        )
     chart.update_layout(
         height=270,
         barmode="group",
-        xaxis={"title": "Nombre de composantes", "dtick": 1},
-        yaxis_title="Coefficient cumulé",
+        xaxis_title="Composantes retenues",
+        yaxis={"title": "Coefficient cumulé (%)", "rangemode": "tozero"},
         margin={"t": 20, "b": 25},
     )
     display_plotly(chart, key=f"advanced_validation_{key}", width="stretch")
@@ -382,7 +388,7 @@ def _projections(
             hide_index=True,
         )
         group_editor = st.container()
-    st.markdown("#### Variance expliquée et validation par composante")
+    st.markdown("#### Résumé du modèle ACP (R² et Q²)")
     render_variance(validation, view.key)
     if st.checkbox("Examiner une composante", key=f"pca_summary_enabled_{view.key}"):
         render_component_summary(model, projection, reference_rows, time, view, display)
@@ -566,7 +572,7 @@ def prepare_sheet_pca(
     if len(numeric) < 2:
         st.info("La source doit contenir au moins deux variables numériques qui varient.")
         return
-    stored_variables = display.settings.pca_variables if model_key is not None and display else None
+    stored_variables = display.settings.pca_variables if display else None
     preferred = (
         st.session_state.pop(f"diag_origin_variables_{view.key}", None) or stored_variables or []
     )
@@ -635,7 +641,7 @@ def prepare_sheet_pca(
     if notice := st.session_state.pop(f"diag_save_notice_{view.key}", None):
         st.success(f"Analyse « {notice} » enregistrée dans le projet.")
     previous_stamp, previous, revision = st.session_state.get(record_key, (None, None, 0))
-    default_count = 2
+    default_count = min(display.settings.pca_components, len(default)) if display else 2
     origin_index = 0
     if previous_stamp == stamp and previous is not None:
         default = previous.model.variables
@@ -670,8 +676,9 @@ def prepare_sheet_pca(
         choices[analysis_default] = pd.Index(restored.analysis_rows)
     form_key = f"advanced_fit_{view.key}_{revision}"
     rank_hint = f"diag_suggested_rank_{view.key}"
-    if st.session_state.pop(rank_hint, None) == stamp:
-        st.session_state[f"{form_key}_components"] = 1
+    suggestion = st.session_state.pop(rank_hint, None)
+    if suggestion and suggestion[0] == stamp:
+        st.session_state[f"{form_key}_components"] = suggestion[1]
     with st.form(form_key):
         variables = st.multiselect(
             "Mesures du modèle ACP", numeric, default=default, key=f"{form_key}_variables"
@@ -724,7 +731,7 @@ def prepare_sheet_pca(
         try:
             model = fit_exercise_pca(training, variables, int(components), cap_to_rank=not train)
             if not train and len(model.loadings[0]) < int(components):
-                st.session_state[rank_hint] = stamp
+                st.session_state[rank_hint] = (stamp, len(model.loadings[0]))
             projection = model.project(series.loc[included])
             validation = component_validation(training, model)
             protocol = assessment_protocol(
@@ -745,9 +752,9 @@ def prepare_sheet_pca(
         saved = (stamp, model, projection, validation, ref, scope)
         st.session_state[cache_key] = saved
         st.session_state[protocol_key] = protocol
-        if train and model_key is not None and display:
-            display.save(pca_variables=variables)
-        if st.session_state.get(rank_hint) == stamp:
+        if train and display:
+            display.save(pca_components=int(components), pca_variables=variables)
+        if rank_hint in st.session_state:
             st.rerun()
     protocol = st.session_state[protocol_key]
     view = replace(view, visible=view.visible.intersection(protocol.analysis_rows, sort=False))

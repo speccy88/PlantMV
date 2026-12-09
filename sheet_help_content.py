@@ -186,7 +186,10 @@ PANEL_HELP: dict[str, str] = {
     "pour retrouver les mêmes observations dans les graphiques des variables.",
     "pca_loadings": "Comparez les coefficients des variables sur deux composantes principales.",
     "pca_biplot": "Affichez les observations et les directions des variables sur un même plan.",
-    "pca_variance": "Examinez la part de variance expliquée quand on ajoute des composantes.",
+    "pca_variance": (
+        "Comparez la variance expliquée (R²) et la capacité de reconstruction en validation "
+        "croisée (Q²) pour chaque nombre de composantes retenues."
+    ),
     "pca_component": "Repérez les variables qui déterminent une composante et examinez ses scores.",
     "pca_validation": "Vérifiez le rang du modèle et la qualité de la reconstruction.",
     "pca_t2": "Repérez les observations éloignées de la référence dans les composantes retenues.",

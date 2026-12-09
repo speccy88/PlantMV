@@ -133,6 +133,18 @@ Le calcul centre et réduit les variables sélectionnées et utilise leurs obser
 avec des valeurs finies. L’ellipse est délimitée par le 95e percentile des distances des scores
 standardisés. Elle apparaît lorsque la projection comporte deux dimensions de variance non nulle.
 
+#### Choisir le nombre de composantes et comparer R² et Q²
+
+1. Dans **Composer la feuille**, sous **Projections et validation ACP**, cochez **Résumé du modèle ACP (R² et Q²)**, puis cliquez sur **Appliquer à la feuille**.
+2. Ouvrez **Modèle ACP de la feuille**, choisissez les **Mesures du modèle ACP**, réglez le **Nombre de composantes retenues** et cliquez sur **Ajuster le modèle ACP**. Les graphiques ACP de cette feuille utilisent le même modèle. La feuille conserve le nombre choisi à sa réouverture.
+
+![Réglage du nombre de composantes et bouton Ajuster le modèle ACP dans une feuille.](images/acp-nombre-composantes.png)
+
+3. Lisez les barres par paire. Par exemple, **CP 3** décrit le modèle qui utilise CP1, CP2 et CP3 ensemble. **R²** indique le pourcentage de variance expliquée sur les observations d’apprentissage. **Q²** évalue dans quelle mesure les autres variables permettent de reconstruire une mesure masquée sur des observations tenues à l’écart.
+4. Comparez les gains successifs. Sur l’exemple simulé ci-dessous, R² atteint presque 100 % dès CP3 et Q² diminue avec CP4. Les données de validation sont ici mieux reconstruites avec trois composantes qu’avec quatre. Un Q² négatif signifie que la moyenne d’apprentissage reconstruit mieux la mesure. La barre Q² est absente quand le calcul est indéterminé.
+
+![Résumé du modèle ACP sur dix mesures simulées, avec R² et Q² pour une à cinq composantes.](images/acp-resume-r2-q2.png)
+
 #### Régler les axes de la projection des variables
 
 La vue initiale centre les deux axes sur zéro et montre toutes les variables retenues. Une variable à droite de la croix a un coefficient positif sur la composante horizontale. Au-dessus de la croix, son coefficient est positif sur la composante verticale. Un quadrant vide indique qu’aucune variable affichée ne présente cette combinaison de signes.

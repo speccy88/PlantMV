@@ -89,6 +89,7 @@ class AnalysisDisplay(StrictModel):
     intermediate_label: str | None = None
     stage_notice: str | None = None
     indicator_normalized: bool = False
+    pca_components: int = Field(default=2, ge=1)
     pca_variables: list[str] | None = None
     pca_color_mode: Literal["Par groupe", "Par valeur de variable"] | None = None
     pca_color: str | None = None

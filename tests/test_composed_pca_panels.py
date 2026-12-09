@@ -148,3 +148,25 @@ def test_reopening_keeps_loading_coordinates_and_biplot_scale(tmp_path):
     assert again.slider(key="pca_plane_threshold_exemple1").value == 0.25
     assert again.selectbox(key="pca_scaling_exemple2").value == "Distances des observations"
     assert again.multiselect(key="pca_vectors_exemple2_CP1_CP2").value == ["Débit"]
+
+
+def test_model_summary_keeps_rank_and_percentages_after_reopening(tmp_path):
+    def launch():
+        return AppTest.from_function(
+            _sheet, args=(str(tmp_path), True, ("pca_variance",)), default_timeout=20
+        ).run()
+
+    app = launch()
+    app.number_input(key="advanced_fit_exemple_0_components").set_value(3)
+    next(w for w in app.button if w.label == "Ajuster le modèle ACP").click().run()
+    for page in (app, launch()):
+        assert not page.exception
+        assert page.number_input(key="advanced_fit_exemple_0_components").value == 3
+        chart = json.loads(page.get("plotly_chart")[0].proto.spec)
+        assert chart["layout"]["barmode"] == "group"
+        explained, validated = chart["data"]
+        assert (explained["name"], validated["name"]) == ("R²", "Q²")
+        assert explained["x"] == validated["x"] == ["CP 1", "CP 2", "CP 3"]
+        assert 0 < explained["y"][0] <= explained["y"][1] < 100
+        assert abs(explained["y"][2] - 100) < 1e-8
+        assert validated["y"][0] is not None and validated["y"][2] is None

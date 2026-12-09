@@ -35,3 +35,20 @@ def test_pca_rejects_constant_variables_and_handles_a_rank_one_projection() -> N
     result = project_pca(frame, ["a", "b"])
     assert result.explained_variance_percent == pytest.approx((100, 0))
     assert result.ellipse.empty
+
+
+def test_component_count_controls_scores_and_summary_without_changing_first_plane():
+    from plant_energy_modeler.exercise_pca import component_curve
+
+    data = pd.DataFrame(np.random.default_rng(172).normal(size=(30, 4)), columns=list("ABCD"))
+    plane = project_pca(data, list(data))
+    for count in (1, 3, 4):
+        result = project_pca(data, list(data), n_components=count)
+        assert result.scores.shape == (30, count)
+        assert result.loadings.shape == (4, count)
+        if count >= 2:
+            np.testing.assert_allclose(result.ellipse, plane.ellipse)
+        curve = component_curve(data.to_numpy(), np.cumsum(result.explained_variance_percent) / 100)
+        assert len(curve) == count and curve["R²"].is_monotonic_increasing
+        if count == 4:
+            assert pd.isna(curve["Q²"].iloc[-1])

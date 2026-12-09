@@ -1330,7 +1330,7 @@ def _render_pca_plots(
     from plot_view import display_plotly
 
     cp1, cp2 = COMPONENTS
-    variance1, variance2 = projection.explained_variance_percent
+    variance1, variance2 = projection.explained_variance_percent[:2]
     x_title = f"{cp1} ({variance1:.1f} %)"
     y_title = f"{cp2} ({variance2:.1f} %)"
     scores = projection.scores.loc[projection.scores.index.isin(view.visible)]
@@ -1384,7 +1384,7 @@ def _render_pca_plots(
     with right:
         st.subheader("Projection des variables (loadings)")
         loadings = projection.loadings
-        extent = 1.2 * float(np.abs(loadings.to_numpy()).max())
+        extent = 1.2 * float(np.abs(loadings[[cp1, cp2]].to_numpy()).max())
         loading_plot = go.Figure(
             go.Scatter(
                 x=loadings[cp1].tolist(),
@@ -1996,8 +1996,19 @@ def _multivariate_workspace() -> None:
         st.info("Sélectionnez au moins deux variables pour afficher les projections.")
         render_observation_groups(workspace, view)
         return
+    components = st.number_input(
+        "Nombre de composantes retenues",
+        1,
+        len(variables),
+        value=min(display.settings.pca_components, len(variables)),
+        key=display.widget("simple_pca_components"),
+    )
+    if components != display.settings.pca_components:
+        display.save(pca_components=components)
     try:
-        projection = project_pca(frame.iloc[included], variables, source_rows=included)
+        projection = project_pca(
+            frame.iloc[included], variables, source_rows=included, n_components=components
+        )
     except (PlantEnergyModelerError, ValueError) as exc:
         st.error(str(exc))
         render_observation_groups(workspace, view)
@@ -2007,12 +2018,26 @@ def _multivariate_workspace() -> None:
     summary = st.columns(3)
     summary[0].metric("Observations analysées", retained)
     summary[1].metric("Lignes exclues", projection.source_rows - retained)
-    summary[2].metric("Variance expliquée par CP1 et CP2", f"{variance:.1f} %")
+    summary[2].metric("Variance expliquée cumulée", f"{variance:.1f} %")
     st.caption(
         "« Lignes exclues » compte, parmi les observations présentes à l’étape choisie, "
         "celles qui ont une valeur manquante ou non finie pour au moins une variable de l’ACP."
     )
-    _render_pca_plots(projection, frame, color, view, workspace)
+    with st.expander(
+        "Résumé du modèle ACP (R² et Q²)", expanded=components == 1, on_change="rerun"
+    ) as overview:
+        if overview.open:
+            from advanced_pca_view import render_variance
+            from plant_energy_modeler.exercise_pca import component_curve
+
+            data = frame.iloc[projection.scores.index][variables].to_numpy(dtype=float)
+            r2 = np.cumsum(projection.explained_variance_percent) / 100
+            render_variance(component_curve(data, r2), f"simple_{view.key}")
+    if components >= 2:
+        _render_pca_plots(projection, frame, color, view, workspace)
+    else:
+        st.info("Choisissez au moins deux composantes pour afficher les projections en plan.")
+        render_observation_groups(workspace, view)
     _render_score_contributions(projection, view)
 
 

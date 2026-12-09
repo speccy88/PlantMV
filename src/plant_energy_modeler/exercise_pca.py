@@ -177,10 +177,18 @@ def component_validation(
     """
 
     data = _complete(frame, model.variables).to_numpy()
-    n, p = data.shape
     k = len(model.loadings[0])
     spectrum = np.asarray(model.eigenvalues)
     r2 = np.cumsum(spectrum)[:k] / spectrum.sum()
+    return component_curve(data, r2, blocks=blocks)
+
+
+def component_curve(
+    data: np.ndarray, r2: np.ndarray, *, blocks: list[tuple[np.ndarray, np.ndarray]] | None = None
+) -> pd.DataFrame:
+    """Pair cumulative explained variance with masked-variable cross-validation by rank."""
+    n, p = data.shape
+    k = len(r2)
     press = np.zeros(k)
     baseline = 0.0
     row_numbers = np.arange(n)
