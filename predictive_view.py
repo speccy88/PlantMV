@@ -323,39 +323,55 @@ def _reduce(
     source_key: str,
 ) -> None:
     with st.expander("Réduire le modèle et comparer"):
-        a, b, c = st.columns(3)
-        coef = a.number_input(
-            "Minimum du coefficient normalisé absolu",
-            min_value=0.0,
-            value=0.1,
-            step=0.05,
-            key=f"predict_co_{key}",
-        )
-        vip = b.number_input(
-            "IVP minimale", min_value=0.0, value=0.8, step=0.1, key=f"predict_vip_{key}"
-        )
-        logic = c.selectbox("Combiner les critères", ["ET", "OU"], key=f"pred_logic_{key}")
-        table = result.coefficients.query("Sortie == @target")
-        cond1 = table["Coefficient normalisé"].abs().ge(coef)
-        cond2 = table["IVP"].ge(vip)
-        suggested = table.loc[
-            (cond1 & cond2) if logic == "ET" else (cond1 | cond2), "Variable"
-        ].tolist()
+        from plant_energy_modeler.predictor_reduction import predictor_evidence
+        from predictor_reduction_view import review_table
+
+        if result.settings.method == "mlp" and not st.checkbox(
+            "Évaluer les prédicteurs par permutation", key=f"pred_permutation_{key}"
+        ):
+            return
+        evidence_key = f"pred_reduction_evidence_{key}"
+        if evidence_key not in st.session_state:
+            st.session_state[evidence_key] = predictor_evidence(result, frame)
+        evidence = st.session_state[evidence_key]
+        if len(result.settings.targets) > 1:
+            st.caption(
+                "Le guide utilise l’importance maximale sur les sorties du modèle. "
+                "Examinez les erreurs de chaque sortie après le réajustement."
+            )
+        suggested = review_table(evidence, f"pred_review_terms_{key}")
+        selection_key = sha256(repr(suggested).encode()).hexdigest()[:16]
         reduced = st.multiselect(
             "Variables conservées après révision",
             result.settings.predictors,
             default=suggested,
-            key=f"pred_keep_{key}_{coef}_{vip}_{logic}",
+            key=f"pred_keep_{key}_{selection_key}",
         )
-        k = st.number_input(
-            "Composantes du modèle réduit",
-            min_value=1,
-            max_value=max(1, len(reduced)),
-            value=max(1, min(result.settings.components, len(reduced))),
-            key=f"pred_reduced_k_{key}_{len(reduced)}",
-        )
+        if reduced and len(reduced) < len(result.settings.predictors):
+            finite = np.isfinite(
+                frame[result.settings.predictors].apply(pd.to_numeric, errors="coerce")
+            )
+            available = int(finite[reduced].all(axis=1).sum())
+            initial = int(finite.all(axis=1).sum())
+            st.caption(
+                f"Observations avec toutes les entrées disponibles dans le périmètre choisi "
+                f"· modèle initial {initial} sur {len(frame)} · sélection {available} sur "
+                f"{len(frame)}. La comparaison des erreurs conserve la cohorte initiale."
+            )
+        k = result.settings.components
+        if result.settings.method == "pls":
+            k = st.number_input(
+                "Composantes du modèle réduit",
+                min_value=1,
+                max_value=max(1, len(reduced)),
+                value=max(1, min(k, len(reduced))),
+                key=f"pred_reduced_k_{key}_{len(reduced)}",
+            )
         if st.button(
-            "Reconstruire le modèle réduit", disabled=not reduced, key=f"pred_reduce_{key}"
+            "Reconstruire le modèle réduit",
+            disabled=not reduced
+            or (reduced == result.settings.predictors and k == result.settings.components),
+            key=f"pred_reduce_{key}",
         ):
             try:
                 refit = fit_predictive(
@@ -373,7 +389,9 @@ def _reduce(
             refit = None
         if refit is not None:
             st.caption(
-                "Les deux ajustements utilisent les mêmes lignes et la même date de séparation."
+                "Les deux ajustements utilisent les mêmes lignes et la même date de séparation. "
+                "Comparez la MAE, la RMSE et le biais, sortie par sortie. Si la validation a servi "
+                "à choisir les prédicteurs, confirmez le choix sur une période indépendante."
             )
             st.write("Entrées du modèle réduit", refit.settings.predictors)
             st.dataframe(
@@ -734,7 +752,6 @@ def _estimate(
         )
     if settings.method == "pls":
         _interpret(result, target, detail_key)
-        _reduce(result, data, target, detail_key, root, view.key)
     elif settings.method in {"ols", "ridge"}:
         st.markdown("#### Coefficients de régression")
         st.dataframe(
@@ -745,6 +762,7 @@ def _estimate(
         st.dataframe(
             result.feature_importances.query("Sortie == @target"), hide_index=True, width="stretch"
         )
+    _reduce(result, data, target, detail_key, root, view.key)
     _save_result(result, root, detail_key, view.key)
     _export(result, target, detail_key)
     st.download_button(

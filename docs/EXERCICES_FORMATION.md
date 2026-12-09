@@ -100,7 +100,8 @@ Pour conserver l’ajustement, ouvrez **Enregistrer l’analyse ACP dans le proj
 1. Examinez les séries puis les diagnostics ACP. Excluez `xDcalc` du calcul. Le graphique SPE en fonction de T² permet d’examiner ensemble les écarts de reconstruction et les observations éloignées dans le modèle. Justifiez chaque rognage.
 2. Dans **Modélisation prédictive → Estimation tabulaire**, choisissez **Objectif → Ajuster un capteur logiciel**, puis `xD` comme Y. PlantMV écarte alors `xDcalc` des X, car cette colonne contient la sortie de l’ancien modèle empirique. Utilisez `DateHeure` pour réaliser une validation chronologique.
 3. Comparez les valeurs mesurées et prédites, les résidus et les indicateurs de validation. Consultez les coefficients PSL et l’importance des variables en projection (IVP, également appelée VIP).
-4. Dans **Réduire le modèle et comparer**, la capture de la p. 13 illustre une réduction par coefficient normalisé absolu d’au moins 0,1 **et** IVP d’au moins 0,8. Réajustez le modèle réduit et comparez sa précision à celle du modèle complet sur les mêmes observations de validation.
+4. Dans **Réduire le modèle et comparer**, la capture de la p. 13 illustre une réduction par coefficient normalisé absolu d’au moins 0,1 **et** IVP d’au moins 0,8. Lisez la colonne **Motif** pour repérer le seuil qui motive chaque proposition.
+5. Dans **Variables conservées après révision**, testez le retrait d’un capteur. Notez le nombre d’observations où toutes les entrées sont disponibles. Cliquez sur **Reconstruire le modèle réduit** et comparez la RMSE et le biais de validation pour `xD` sur les mêmes observations. Conservez le capteur si son retrait dégrade la précision au-delà de la tolérance du procédé.
 
 Pour tester la tenue du capteur logiciel pendant une indisponibilité de `xD`, consultez **Fonctions de PlantMV → Reconstituer un capteur pendant une panne simulée**. Utilisez des mesures indépendantes de `xD` restées disponibles pendant la coupure.
 

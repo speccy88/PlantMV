@@ -2428,6 +2428,9 @@ def _results_workspace() -> None:
     )
     visual_cols[1].markdown("**VIP PLS (importance, pas une p-value)**")
     visual_cols[1].bar_chart(view.charts.vip.set_index("term")["vip"], height=320)
+    from predictor_reduction_view import review_energy_predictors
+
+    review_energy_predictors(view, candidate.candidate_id)
     component_values = sorted(view.charts.loadings["component"].astype(int).unique().tolist())
     selected_component = st.selectbox(
         "Composante PLS pour les chargements",

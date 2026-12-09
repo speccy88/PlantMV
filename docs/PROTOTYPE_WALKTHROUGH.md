@@ -119,6 +119,7 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 1. Comparez un ou plusieurs candidats sauvegardés. Cette table lit l’historique et ne réajuste pas.
 2. Sélectionnez un candidat pour les diagnostics complets.
 3. Consultez les lignes de comparaison OLS et PLS pour les périodes d’apprentissage et de validation, les mesures prédites, les résidus et l’audit des filtres. Téléchargez le rapport HTML autonome ou le classeur XLSX.
+4. Ouvrez **Quels termes X tester au retrait ?** et choisissez OLS ou PLS. Le tableau indique pour chaque terme son coefficient normalisé absolu et, pour PLS, son IVP. Pour essayer un retrait, revenez dans **Modèles OLS et PLS → Termes X** et ajustez un nouveau candidat. Gardez la même cible, les mêmes filtres et les mêmes périodes. Vérifiez que les deux candidats ont utilisé les mêmes observations avant de comparer leurs erreurs.
 
 ## Analyse en composantes principales
 
@@ -448,6 +449,15 @@ Pour un capteur logiciel, OLS fournit une équation linéaire, Ridge stabilise s
 ![Coefficients normalisés et IVP de trois capteurs pour une consommation simulée.](images/predictif-interpretation-psl.png)
 
 Sur cet exemple simulé, la pression a le coefficient positif le plus élevé et l’IVP la plus forte. Le débit a un coefficient proche de zéro. Pour évaluer son utilité, comparez les erreurs de validation avant et après son retrait.
+
+**Choisir les prédicteurs à tester au retrait.** Après l’ajustement, ouvrez **Réduire le modèle et comparer**.
+
+![Tableau des prédicteurs de la pompe simulée avec le motif de chaque proposition et le choix des variables conservées.](images/guide-retrait-predicteurs.png)
+
+1. Lisez le motif de chaque proposition. Pour OLS et Ridge, le guide utilise la valeur absolue du coefficient normalisé. Pour PLS, les seuils proposés sont 0,1 pour ce coefficient et 0,8 pour l’IVP. Avec **ET**, le prédicteur doit atteindre les deux seuils pour être conservé. Avec **OU**, atteindre l’un des deux suffit. Vous pouvez ajuster les seuils.
+2. Pour XGBoost, examinez le gain que les arbres attribuent au prédicteur. Pour le réseau neuronal, cochez **Évaluer les prédicteurs par permutation**. Une faible hausse de l’erreur lorsque les valeurs du capteur sont mélangées en fait un candidat au retrait. Les deux indicateurs sont calculés sur les données d’apprentissage.
+3. Sous **Variables conservées après révision**, essayez d’abord de retirer un seul capteur, surtout si deux capteurs sont corrélés. Le compteur indique sur combien d’observations toutes les entrées retenues sont disponibles. Cliquez sur **Reconstruire le modèle réduit**.
+4. Comparez la MAE, la RMSE et le biais sur les mêmes observations de validation, pour chaque sortie. Si le retrait améliore la disponibilité tout en respectant la précision requise pour le procédé, vous pouvez enregistrer le modèle réduit. Si vous avez testé plusieurs retraits sur cette validation, confirmez votre choix sur une autre période.
 
 Pour reproduire les exemples ci-dessous, choisissez **Données à afficher → Brutes** et **Toutes les observations** sous **Observations pour l’ajustement**.
 
