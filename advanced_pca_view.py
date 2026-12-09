@@ -356,12 +356,12 @@ def _projections(
         )
         left, right = st.columns(2)
         with left:
-            st.markdown("#### Projection des observations")
+            st.markdown("#### Projection des observations (scores)")
             color_column = score_color_variable(frame, display, key="diagnostic_pca")
             render_scores(projection, settings, frame, time, view, color_column)
             group_editor = st.container()
         with right:
-            st.markdown("#### Projection des variables")
+            st.markdown("#### Projection des variables (loadings)")
             variable_projection(
                 model, settings.plane, settings.axes, settings.titles, settings.threshold, view.key
             )

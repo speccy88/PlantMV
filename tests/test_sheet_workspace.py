@@ -173,7 +173,7 @@ def test_named_sheets_share_observations_and_restore_distinct_presentations(
     assert _widget(reopened.datetime_input, "Fin").value == datetime(2025, 3, 1, 5)
     assert _widget(reopened.number_input, "Nombre de classes").value == 10
     _switch_sheet(reopened, scores)
-    assert any(h.value == "Projection des observations" for h in reopened.subheader)
+    assert any(h.value == "Projection des observations (scores)" for h in reopened.subheader)
 
 
 def _point_rows(app):

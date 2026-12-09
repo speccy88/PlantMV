@@ -129,6 +129,14 @@ def test_reopening_keeps_loading_coordinates_and_biplot_scale(tmp_path):
         ).run()
 
     app = launch()
+    figure = json.loads(app.get("plotly_chart")[0].proto.spec)
+    model = app.session_state["advanced_model_exemple"][1]
+    assert set(figure["data"][-1]["text"]) == set(model.variables)
+    for index, axis in enumerate(("xaxis", "yaxis")):
+        low, high = figure["layout"][axis]["range"]
+        assert low == -high and high > 0
+        assert all(low < row[index] < high for row in model.loadings)
+        assert figure["layout"][axis]["zeroline"]
     app.radio(key="pca_vcoords_exemple1").set_value("Cercle des corrélations").run()
     app.slider(key="pca_plane_threshold_exemple1").set_value(0.25).run()
     app.selectbox(key="pca_scaling_exemple2").set_value("Distances des observations").run()

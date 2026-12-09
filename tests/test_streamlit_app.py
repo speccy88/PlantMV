@@ -194,8 +194,8 @@ def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypat
     assert len(app.error) == 0
     assert app.selectbox(key="pca_sheet").value == "Data"
     assert {item.value for item in app.subheader} >= {
-        "Projection des observations",
-        "Projection des variables",
+        "Projection des observations (scores)",
+        "Projection des variables (loadings)",
     }
     assert len(app.get("plotly_chart")) == 2
     assert not (project / "project.json").exists()

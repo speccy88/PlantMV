@@ -14,7 +14,7 @@ from plant_energy_modeler.sheet_layout import (
     save_layout,
 )
 
-CATALOG = {"pca_scores": "Projection des observations", "data": "Tableau des données"}
+CATALOG = {"pca_scores": "Projection des observations (scores)", "data": "Tableau des données"}
 
 
 def test_legacy_defaults_are_stable_until_an_explicit_save(tmp_path: Path) -> None:
@@ -121,10 +121,10 @@ render_sheet_composer(
     assert load_layout(tmp_path, "main").blocks[0].score_style("source") == ScoreStyle(
         color_mode="value", color_variable="Puissance"
     )
-    widget(app.checkbox, "Projection des observations").uncheck()
+    widget(app.checkbox, "Projection des observations (scores)").uncheck()
     apply()
     assert load_layout(tmp_path, "main").rows() == []
-    widget(app.checkbox, "Projection des observations").check()
+    widget(app.checkbox, "Projection des observations (scores)").check()
     widget(app.radio, "Coloration").set_value("group")
     widget(app.checkbox, "Tous les groupes de l'analyse").uncheck()
     widget(app.multiselect, "Groupes à afficher").set_value(["Nuit"])

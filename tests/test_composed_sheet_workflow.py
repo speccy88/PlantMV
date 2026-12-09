@@ -125,7 +125,7 @@ def test_build_hide_and_reorder_score_panels_with_independent_group_settings(tmp
     app = _launch()
     sheet = _new_blank(app)
     _check(app, "Tableau des données")
-    _check(app, "Projection des observations")
+    _check(app, "Projection des observations (scores)")
     _check(app, "Tous les groupes de l'analyse", False)
     _widget(app.multiselect, "Groupes à afficher").set_value(["Marche"])
     _click(app, "Appliquer à la feuille")

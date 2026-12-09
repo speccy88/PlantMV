@@ -111,7 +111,13 @@ def _path(workspace: Path, sheet_id: str) -> Path:
 def load_layout(workspace: Path, sheet_id: str) -> SheetLayout | None:
     path = _path(workspace, sheet_id)
     try:
-        return SheetLayout.model_validate_json(path.read_bytes())
+        layout = SheetLayout.model_validate_json(path.read_bytes())
+        for block in layout.blocks:
+            if block.kind == "pca_scores" and block.title == "Projection des observations":
+                block.title += " (scores)"
+            elif block.kind == "pca_loadings" and block.title == "Projection des variables":
+                block.title += " (loadings)"
+        return layout
     except FileNotFoundError:
         return None
     except (ValueError, OSError) as exc:

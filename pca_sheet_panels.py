@@ -60,8 +60,8 @@ _DIAGNOSTICS = {
 }
 
 PCA_PANELS = {
-    "pca_scores": "Projection des observations",
-    "pca_loadings": "Projection des variables",
+    "pca_scores": "Projection des observations (scores)",
+    "pca_loadings": "Projection des variables (loadings)",
     "pca_biplot": "Biplot des observations et des variables",
     "pca_t2": "Indicateur T² de Hotelling",
     "pca_spe": "Indicateur SPE",

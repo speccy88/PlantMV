@@ -182,11 +182,12 @@ def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
     path = tmp_path / "exploration" / "zoom" / f"{host}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     title = layout["xaxis"]["title"]["text"]
-    signature = json.dumps([None, None, None, title, []], ensure_ascii=False)
+    signature = json.dumps([layout["xaxis"]["range"], None, None, title, []], ensure_ascii=False)
     path.write_text(json.dumps({"axes": {"xaxis": {"baseline": signature, "limits": [-0.2, 0.3]}}}))
     second = select(first, "Feuille active").set_value(second_sheet.id).run()
     assert select(second, "Composante horizontale").value == "CP1"
-    assert "range" not in loading(second)["layout"]["xaxis"]
+    low, high = loading(second)["layout"]["xaxis"]["range"]
+    assert low == -high and high > 0
 
     open_sheet(tmp_path, first_sheet.id)
     reopened = launch()
@@ -209,7 +210,8 @@ def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
     next(w for w in fresh.number_input if w.label == "Nombre de composantes retenues").set_value(3)
     next(w for w in fresh.button if w.label == "Ajuster le modèle ACP").click().run()
     assert select(fresh, "Composante horizontale").value == "CP3"
-    assert "range" not in loading(fresh)["layout"]["yaxis"]
+    low, high = loading(fresh)["layout"]["yaxis"]["range"]
+    assert low == -high and high > 0
     select(fresh, "Composante horizontale").set_value("CP2").run()
     assert loading(fresh)["layout"]["yaxis"]["range"] == [-0.1, 0.4]
     assert not fresh.error and not fresh.exception
@@ -258,7 +260,7 @@ def test_diagnostic_score_editor_and_color_use_the_shared_source_rows(tmp_path, 
     score_column = next(
         column
         for column in app.get("column")
-        if any(m.value == "#### Projection des observations" for m in column.markdown)
+        if any(m.value == "#### Projection des observations (scores)" for m in column.markdown)
     )
     assert score_column.selectbox(key=f"observation_group_edit_{key}").value is None
     field(app.multiselect, "Mesures du modèle ACP").set_value(["A", "B", "C"])

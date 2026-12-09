@@ -1373,7 +1373,7 @@ def _render_pca_plots(
 
     left, right = st.columns(2)
     with left:
-        st.subheader("Projection des observations")
+        st.subheader("Projection des observations (scores)")
         if scores.empty:
             st.info("Aucun score visible avec les filtres actuels.")
         else:
@@ -1382,7 +1382,7 @@ def _render_pca_plots(
             st.caption("Ellipse délimitée par le 95e percentile des distances des scores.")
         render_observation_groups(workspace, view, beside_scores=True)
     with right:
-        st.subheader("Projection des variables")
+        st.subheader("Projection des variables (loadings)")
         loadings = projection.loadings
         extent = 1.2 * float(np.abs(loadings.to_numpy()).max())
         loading_plot = go.Figure(
@@ -1405,7 +1405,7 @@ def _render_pca_plots(
             height=420,
             margin={"l": 45, "r": 20, "t": 20, "b": 45},
         )
-        origin = {"color": "#83919b", "width": 1, "dash": "dash"}
+        origin = {"color": "#58697a", "width": 2}
         loading_plot.add_hline(y=0, line=origin, layer="below")
         loading_plot.add_vline(x=0, line=origin, layer="below")
         display_plotly(loading_plot, key="pca_loadings", numeric_axes=(cp1, cp2))
