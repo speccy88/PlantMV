@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view, sheet_kind
 
 from plant_energy_modeler.analysis_catalog import (
     analysis_observation_key,
@@ -17,6 +18,7 @@ from plant_energy_modeler.analysis_catalog import (
     get_project_source,
     set_active_analysis,
 )
+from plant_energy_modeler.dataset_library import import_dataset
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
 from plant_energy_modeler.exploration_transforms import CalculatedMeasurement
 from plant_energy_modeler.workbench import (
@@ -78,16 +80,18 @@ def test_named_analyses_share_source_with_distinct_measures_and_saved_views(
 
     app = launch()
     assert not app.exception and not app.error
+    open_view(app, "ACP")
     assert field(app.multiselect, "Variables de l’ACP").options == ["Vapeur", "Air"]
     assert "Régime A" in field(app.multiselect, "Groupes masqués").options
     field(app.radio, "Données à afficher").set_value("Préparées").run()
     assert field(app.multiselect, "Variables de l’ACP").options == ["Vapeur", "Air", "Rapport"]
     field(app.multiselect, "Variables de l’ACP").set_value(["Vapeur", "Rapport"]).run()
-    field(app.radio, "Vue de la feuille principale").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
+    field(app.radio, "Données à afficher").set_value("Préparées").run()
     assert field(app.selectbox, "Colonne d’horodatage").value == "Heure"
     assert field(app.multiselect, "Variables à tracer").options == ["Vapeur", "Air", "Rapport"]
     assert field(app.radio, "Présentation").value == "Grille des variables"
-    assert field(app.multiselect, "Variables à tracer").value == ["Vapeur", "Air", "Rapport"]
+    assert field(app.multiselect, "Variables à tracer").value == ["Vapeur", "Air"]
     field(app.multiselect, "Variables à tracer").set_value(["Air", "Rapport"]).run()
     field(app.selectbox, "Tri de la grille").set_value("Ordre alphabétique").run()
     field(app.radio, "Présentation").set_value("Vue détaillée").run()
@@ -103,19 +107,20 @@ def test_named_analyses_share_source_with_distinct_measures_and_saved_views(
     switch(app, second)
     assert get_project_source(tmp_path) == source
     assert field(app.selectbox, "Feuille XLSX").value == "Pression"
-    assert field(app.radio, "Vue de la feuille principale").value == "ACP"
+    assert sheet_kind(app) == "custom"
+    open_view(app, "ACP")
     assert field(app.multiselect, "Variables de l’ACP").options == ["Niveau", "Aux"]
     assert "Régime A" not in field(app.multiselect, "Groupes masqués").options
     assert "monitor_pending_pca" not in app.session_state
     switch(app, first)
-    assert field(app.radio, "Vue de la feuille principale").value == "Séries temporelles"
+    assert sheet_kind(app) == "grid"
     assert field(app.radio, "Données à afficher").value == "Préparées"
     assert field(app.multiselect, "Variables à tracer").value == ["Air", "Rapport"]
     assert app.session_state["monitor_pending_pca"] == "transfer-a"
     reopened = launch()
     assert not reopened.exception and not reopened.error
     assert field(reopened.selectbox, "Feuille XLSX").value == "Data"
-    assert field(reopened.radio, "Vue de la feuille principale").value == "Séries temporelles"
+    assert sheet_kind(reopened) == "grid"
     assert field(reopened.multiselect, "Variables à tracer").value == ["Air", "Rapport"]
     assert field(reopened.radio, "Présentation").value == "Vue détaillée"
     assert field(reopened.selectbox, "Variable affichée").value == "Rapport"
@@ -145,8 +150,7 @@ def test_time_column_detection_requires_valid_dates(monkeypatch: pytest.MonkeyPa
 
 def test_switching_the_project_source_applies_to_all_named_analyses(tmp_path, monkeypatch):
     time = pd.date_range("2025-01-01", periods=12, freq="h")
-    a = save_source_snapshot(
-        tmp_path,
+    a = import_dataset(
         "a.csv",
         pd.DataFrame(
             {
@@ -159,8 +163,7 @@ def test_switching_the_project_source_applies_to_all_named_analyses(tmp_path, mo
         .to_csv(index=False)
         .encode(),
     )
-    b = save_source_snapshot(
-        tmp_path,
+    b = import_dataset(
         "b.csv",
         pd.DataFrame(
             {"Horodatage": time, "Température": np.arange(12), "Pression": np.sin(np.arange(12))}
@@ -175,6 +178,8 @@ def test_switching_the_project_source_applies_to_all_named_analyses(tmp_path, mo
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
 
     def variables():
+        if sheet_kind(app) == "custom":
+            open_view(app, "ACP")
         assert not app.exception and not app.error
         return next(e for e in app.multiselect if e.label == "Variables de l’ACP").options
 
@@ -215,10 +220,10 @@ def test_primary_time_calendar_histogram_and_detail_persist_without_catalog_migr
         return next(w for w in widgets if w.label == label)
 
     app = open_project()
-    assert app.radio(key="analysis_kind").value == "ACP"
+    assert sheet_kind(app) == "custom"
     assert not (tmp_path / "analyses" / "catalog.json").exists()
     assert not list((tmp_path / "exploration").glob("display-*.json"))
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     new_start = pd.Timestamp("2025-02-01 08:00").to_pydatetime()
     find(app.datetime_input, "Début").set_value(new_start).run()
     find(app.number_input, "Nombre de classes").set_value(15).run()
@@ -227,7 +232,7 @@ def test_primary_time_calendar_histogram_and_detail_persist_without_catalog_migr
     find(app.selectbox, "Variable affichée").set_value("Pression").run()
     reopened = open_project()
     assert not reopened.exception and not reopened.error
-    assert reopened.radio(key="analysis_kind").value == "Séries temporelles"
+    assert sheet_kind(reopened) == "grid"
     assert find(reopened.selectbox, "Variable affichée").value == "Pression"
     assert find(reopened.datetime_input, "Début").value == new_start
     assert find(reopened.number_input, "Nombre de classes").value == 15
@@ -250,6 +255,8 @@ def test_creating_analysis_on_identical_source_starts_without_groups(tmp_path, m
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
 
     def group_names():
+        if sheet_kind(app) == "custom":
+            open_view(app, "Tableau des données")
         assert not app.exception and not app.error
         return next(w for w in app.multiselect if w.label == "Groupes masqués").options
 

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
@@ -119,7 +120,7 @@ def test_protocol_app_freezes_groups_calibration_and_manual_zero(tmp_path: Path,
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=40).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+    open_view(app, "Diagnostics ACP")
 
     def widget(collection, label):
         return next(w for w in collection if w.label == label)
@@ -157,7 +158,7 @@ def test_protocol_app_freezes_groups_calibration_and_manual_zero(tmp_path: Path,
     assert snapshot.protocol.t2_limit == 0.0
     assert snapshot.protocol.calibration_rows == list(range(10, 20))
     app.button(key=f"diag_monitor_{key}").click().run()
-    app.radio(key="analysis_kind").set_value("Surveillance").run()
+    open_view(app, "Surveillance")
     assert not app.exception
     widget(app.text_input, "Nom de la vue de surveillance").set_value("Essai")
     widget(app.button, "Préparer la vue de surveillance").click().run()

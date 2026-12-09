@@ -10,7 +10,10 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
+from plant_energy_modeler.analysis_catalog import set_project_source
+from plant_energy_modeler.dataset_library import import_dataset
 from plant_energy_modeler.display_filters import load_display_filters
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
 from plant_energy_modeler.preprocessing import SelectionTrim
@@ -18,7 +21,6 @@ from plant_energy_modeler.workbench import (
     load_observation_groups,
     observation_source_key,
     save_observation_groups,
-    save_source_snapshot,
 )
 
 
@@ -61,11 +63,13 @@ def workspace(tmp_path, monkeypatch):
     with pd.ExcelWriter(book, engine="openpyxl") as writer:
         data.to_excel(writer, sheet_name="Data", index=False)
         data.assign(Air=data.Air + 2).to_excel(writer, sheet_name="Four 2", index=False)
-    source = save_source_snapshot(tmp_path, "Mesures.xlsx", book.getvalue())
+    source = import_dataset("Mesures.xlsx", book.getvalue())
+    set_project_source(tmp_path, source)
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=40).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
     assert not app.exception and not app.error
+    open_view(app, "ACP")
     return app, source
 
 
@@ -82,7 +86,7 @@ def test_draft_survives_selection_and_switch_to_sheet_without_group_editor(works
     _widget(app.button, "Créer la feuille").click().run()
     assert not app.exception
     assert all(field.label != "Nom du nouveau groupe" for field in app.text_input)
-    _widget(app.selectbox, "Feuille active").set_value("main").run()
+    open_view(app, "ACP")
     assert _name(app).value == "Vapeur stable"
 
 
@@ -91,6 +95,7 @@ def test_drafts_are_isolated_by_analysis_and_source_sheet(workspace):
     _name(app).set_value("Régime principal").run()
     _widget(app.text_input, "Nom de l’analyse").set_value("Comparaison")
     _widget(app.button, "Créer l’analyse").click().run()
+    open_view(app, "ACP")
     assert _name(app).value == ""
     _name(app).set_value("Régime secondaire").run()
     _widget(app.selectbox, "Feuille XLSX").set_value("Four 2").run()
@@ -132,7 +137,7 @@ def test_duplicate_keeps_draft_and_success_clears_it_with_current_selection(work
 def test_returning_to_a_source_file_restores_its_draft(workspace, tmp_path):
     app, workbook = workspace
     _name(app).set_value("Régime du classeur").run()
-    second = save_source_snapshot(tmp_path, "second.csv", b"Air,Eau\n1,3\n2,1\n3,2\n")
+    second = import_dataset("second.csv", b"Air,Eau\n1,3\n2,1\n3,2\n")
     app.run()
     _widget(app.selectbox, "Source du projet").set_value(str(second)).run()
     assert _name(app).value == ""
@@ -211,5 +216,5 @@ def test_delete_group_is_confirmed_shared_and_preserves_its_saved_trim(workspace
     )
     assert load_display_filters(tmp_path, key).hidden == [other.name]
     assert _widget(app.selectbox, "Groupe à modifier").value is None
-    _widget(app.radio, "Vue de la feuille principale").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     assert _widget(app.multiselect, "Groupes masqués").options == ["Sans groupe", other.name]

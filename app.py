@@ -38,10 +38,17 @@ from plant_energy_modeler.config import (
     TargetConfig,
     TimeConfig,
 )
+from plant_energy_modeler.dataset_library import (
+    data_directory,
+    import_dataset,
+    library_catalog,
+    library_reference,
+)
+from plant_energy_modeler.dataset_validation import SQLITE_FORMATS, check_dataset, require_dataset
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exploration_transforms import FillMissing, TimeShift
 from plant_energy_modeler.frozen_energy_archive import saved_energy_archive
-from plant_energy_modeler.ingestion import list_xlsx_sheets, read_source_frame, read_xlsx_variables
+from plant_energy_modeler.ingestion import read_source_frame, read_xlsx_variables
 from plant_energy_modeler.live_preparation import live_preparation_reader
 from plant_energy_modeler.model_config import ChronologicalSplit
 from plant_energy_modeler.multivariate import COMPONENTS, PcaProjection, project_pca
@@ -78,7 +85,6 @@ from plant_energy_modeler.workbench import (
     run_features_and_filters,
     run_preparation,
     save_candidate,
-    save_source_snapshot,
     source_format_from_path,
 )
 from preprocessing_view import render_preprocessing, render_summary
@@ -193,7 +199,7 @@ def _activate_pending_project(*, preserve: tuple[str, ...] = ()) -> None:
     switching = st.session_state.get("active_project_root") != str(root)
     keep = {"_project_session_initialized", *preserve}
     if not switching:
-        keep.update({"workspace_radio", "energy_step", "analysis_kind", "open_sqlite_import"})
+        keep.update({"workspace_radio", "energy_step"})
         keep.update(key for key in st.session_state if key.startswith(GROUP_NAME_DRAFT_PREFIX))
     for key in list(st.session_state):
         if key not in keep:
@@ -354,7 +360,7 @@ def _sidebar() -> str | None:
                     st.caption("Dossier du projet")
                     st.text(active)
                     state = discover_project(Path(active))
-                    st.write(f"Sources importées · {len(list_source_snapshots(Path(active)))}")
+                    st.caption("Les jeux de données communs se trouvent dans PlantMV/data.")
                     candidate_count = len({item.candidate_id for item in state.history})
                     st.write(f"Candidats énergétiques · {candidate_count}")
                     st.caption(f"PlantMV {__version__}")
@@ -371,6 +377,8 @@ def _sidebar() -> str | None:
                         "**Validation.** Les périodes de validation suivent l’apprentissage. "
                         "Indiquez si la validation a servi au choix du modèle."
                     )
+        with st.expander("Bibliothèque de données"):
+            _render_source_import()
         render_tutorial_link()
     if new:
         st.session_state["project_dialog"] = "new"
@@ -410,6 +418,7 @@ def _render_preparation_form(root: Path, source_path: Path) -> str | None:
     st.markdown("### 1.2 Mapper et préparer")
     if source_format == ".csv":
         saved_csv = existing.data.csv_options if existing is not None else None
+        saved_csv = saved_csv or require_dataset(source_path).csv_options()
         csv_columns = st.columns(4)
         delimiter = csv_columns[0].text_input(
             "Séparateur CSV",
@@ -445,7 +454,7 @@ def _render_preparation_form(root: Path, source_path: Path) -> str | None:
         csv_options = None
     sheet = None
     if source_format == ".xlsx":
-        sheet_options = list(list_xlsx_sheets(source_path))
+        sheet_options = list(require_dataset(source_path).sheets)
         sheet = st.selectbox(
             "Feuille XLSX",
             sheet_options,
@@ -1166,107 +1175,110 @@ def _render_feature_workbench(root: Path) -> None:
         st.line_chart(chart[chart_columns], height=280)
 
 
-def _render_source_import(root: Path, workspace: str) -> None:
-    def import_source(name: str, read_content: Callable[[], bytes]) -> None:
-        def save() -> None:
-            source = save_source_snapshot(root, name, read_content())
-            _queue_project_activation(root, source_path=source, workspace=workspace)
-
-        if _safe_action(save):
-            st.rerun()
-
+def _render_source_import() -> None:
+    st.caption("Les fichiers validés dans PlantMV/data sont disponibles pour tous les projets.")
     upload = st.file_uploader(
-        "CSV, XLSX ou Parquet",
-        type=["csv", "xlsx", "parquet"],
+        "Fichier à importer",
+        type=["csv", "xlsx", "parquet", "db", "sqlite", "sqlite3"],
         key="source_upload",
     )
-    if upload is not None and st.button("Enregistrer la copie locale", key="save_source_button"):
-        import_source(upload.name, upload.getvalue)
-
-    data_dir = (Path(__file__).resolve().parent / "data").resolve()
-    workbooks = sorted(
-        path
-        for path in data_dir.rglob("*")
-        if path.suffix.lower() == ".xlsx"
-        and path.is_file()
-        and path.resolve().is_relative_to(data_dir)
-    )
-    if workbooks:
-        with st.expander("Importer un classeur du dossier data/"):
-            workbook = st.selectbox(
-                "Classeur Excel",
-                workbooks,
-                index=None,
-                format_func=lambda path: str(path.relative_to(data_dir)),
-                key="local_workbook",
+    if st.button(
+        "Valider et importer dans data", key="save_source_button", disabled=upload is None
+    ):
+        assert upload is not None
+        try:
+            source = import_dataset(upload.name, upload.getvalue())
+        except (PlantEnergyModelerError, OSError, ValueError) as exc:
+            st.error(str(exc))
+        else:
+            st.success(
+                f"Disponible dans la liste des sources · {source.relative_to(data_directory())}"
             )
-            if st.button(
-                "Importer le classeur", key="import_local_workbook", disabled=workbook is None
-            ):
-                assert workbook is not None
-                import_source(workbook.name, workbook.read_bytes)
+            for notice in require_dataset(source).notices:
+                st.warning(notice)
 
 
 def _select_source(root: Path, saved_source: Path | None, *, key: str) -> Path | None:
-    sources = list_source_snapshots(root)
-    if saved_source is not None and saved_source not in sources:
-        sources.append(saved_source)
+    with st.spinner("Vérification des jeux de données dans la bibliothèque…"):
+        sources, rejected = library_catalog()
+    if rejected:
+        with st.expander(f"Fichiers à corriger dans data ({len(rejected)})"):
+            for path, reason in rejected.items():
+                st.warning(f"{path.relative_to(data_directory())} — {reason}")
     try:
-        shared_source = get_project_source(root)
+        current = get_project_source(root)
     except PlantEnergyModelerError as exc:
         st.warning(str(exc))
-        shared_source = None
-    if shared_source is not None and shared_source not in sources:
-        sources.append(shared_source)
-    if not sources:
-        return None
-    if len(sources) == 1:
-        source = sources[0]
-        if not source.is_relative_to(root) and source.is_file():
-            st.caption("La configuration existante utilise un fichier externe au projet.")
-            if st.button("Copier la source dans le projet", key=f"{key}_copy_external"):
+        current = None
+    else:
+        if current is None:
+            # Older projects can predate the explicit source pointer.
+            current = saved_source or next(iter(list_source_snapshots(root)), None)
+    options = [str(p) for p in sources]
+    if current is not None and current not in sources:
+        result = check_dataset(current)
+        if result.error:
+            st.warning(f"Source précédente « {current.name} » indisponible. {result.error}")
+            current = None
+        elif library_reference(current) is None:
+            st.caption(f"Source historique en cours · {current.name}")
 
-                def copy_external() -> None:
-                    snapshot = save_source_snapshot(root, source.name, source.read_bytes())
-                    _queue_project_activation(root, source_path=snapshot)
+    def choose() -> None:
+        if selected := st.session_state.get(key):
+            try:
+                path = Path(selected)
+                if library_reference(path) is None:
+                    raise ValueError("Choisissez un fichier dans PlantMV/data.")
+                require_dataset(path)
+                _queue_project_activation(root, source_path=path)
+            except (PlantEnergyModelerError, OSError, ValueError) as exc:
+                st.session_state[key] = None
+                st.session_state["project_source_error"] = str(exc)
+        elif str(current) in options:
+            st.session_state[key] = str(current)
 
-                if _safe_action(copy_external):
-                    st.rerun()
-        return source
-
-    preferred = shared_source or saved_source or sources[0]
-    options = [str(path) for path in sources]
-
-    def change_source() -> None:
-        selected = Path(st.session_state[key])
-        try:
-            if selected not in list_source_snapshots(root):
-                selected = save_source_snapshot(root, selected.name, selected.read_bytes())
-            _queue_project_activation(root, source_path=selected)
-        except (PlantEnergyModelerError, OSError, ValueError) as exc:
-            st.session_state[key] = str(preferred)
-            st.session_state["project_source_error"] = str(exc)
-
-    selected = st.selectbox(
+    st.selectbox(
         "Source du projet",
         options,
-        index=_index(options, str(preferred)),
-        format_func=lambda value: Path(value).name,
+        index=options.index(str(current)) if str(current) in options else None,
+        placeholder="Choisir un jeu de données dans PlantMV/data",
+        format_func=lambda value: str(Path(value).relative_to(data_directory())),
         key=key,
-        on_change=change_source,
-        help="Le choix de la source s’applique à toutes les analyses de ce projet.",
+        on_change=choose,
+        help=(
+            "Toutes les analyses du projet utilisent cette source. "
+            "Pour ajouter un fichier, ouvrez Bibliothèque de données."
+        ),
     )
     if error := st.session_state.pop("project_source_error", None):
         st.error(error)
-        return preferred
-    return Path(selected)
+    if current is not None and current.suffix.lower() == ".xlsx":
+        notes = check_dataset(current).notices
+        if notes:
+            with st.expander("Onglets écartés du classeur"):
+                for note in notes:
+                    st.write(note)
+    return current
+
+
+def _working_source(root: Path, source: Path) -> Path | None:
+    if source.suffix.lower() not in SQLITE_FORMATS:
+        return source
+    from plant_energy_modeler.exercise_sqlite import current_extract
+    from sqlite_view import render_sqlite_import
+
+    extracted = render_sqlite_import(root, source, expanded=current_extract(root, source) is None)
+    if extracted is None:
+        st.info(
+            "Choisissez une table ou configurez une extraction temporelle pour lire cette base."
+        )
+    return extracted
 
 
 def _data_workspace() -> None:
     root = _project_root()
     st.title("Données et préparation")
-    st.markdown("### 1.1 Importer une source")
-    _render_source_import(root, ENERGY_DATA)
+    st.markdown("### 1.1 Choisir la source du projet")
     state = discover_project(root)
     recipe = state.preparation_recipe
     source_path = _select_source(
@@ -1275,7 +1287,10 @@ def _data_workspace() -> None:
     if source_path is None:
         st.info("Importez une source pour préparer les données énergétiques du projet.")
         return
-    st.caption(f"Source active : `{source_path}`")
+    st.caption(f"Source active · `{source_path.name}`")
+    source_path = _working_source(root, source_path)
+    if source_path is None:
+        return
     try:
         sheet = _render_preparation_form(root, source_path)
     except (PlantEnergyModelerError, OSError, ValueError, KeyError) as exc:
@@ -1449,7 +1464,7 @@ def _multivariate_workspace() -> None:
     )
     from sheet_composer import render_sheet_composer
     from sheet_view import render_sheet_picker
-    from sqlite_view import render_sqlite_import, sqlite_live_loader
+    from sqlite_view import sqlite_live_loader
 
     root = _project_root()
     st.title("Analyse multivariée")
@@ -1459,52 +1474,35 @@ def _multivariate_workspace() -> None:
     sheet_navigation = st.container()
     stage_panel = st.container()
     series_content = st.container()
-    opening_historian = bool(st.session_state.get("open_sqlite_import"))
     recipe = discover_project(root).preparation_recipe
-    has_source = bool(list_source_snapshots(root)) or recipe is not None
+    try:
+        has_source = get_project_source(root) is not None
+    except PlantEnergyModelerError:
+        has_source = False
+    has_source = has_source or bool(list_source_snapshots(root)) or recipe is not None
     import_area = (
-        project_source.expander("Changer la source du projet")
-        if has_source and not opening_historian
-        else project_source
+        project_source.expander("Changer la source du projet") if has_source else project_source
     )
     with import_area:
-        if not opening_historian:
-            _render_source_import(root, PROCESS_WORKSPACE)
-        imported = render_sqlite_import(root, expanded=opening_historian)
-        source = _select_source(root, recipe.data.path if recipe else None, key="pca_source")
-    if imported is None and opening_historian:
-        extractions = [
-            item for item in list_source_snapshots(root) if sqlite_live_loader(root, item)
-        ]
-        if extractions:
-            saved = st.selectbox(
-                "Extractions SQLite du projet",
-                extractions,
-                format_func=lambda path: path.name,
-                key="training_sqlite_snapshot",
-            )
-            if st.button("Réutiliser cette extraction"):
-                imported = saved
-        if imported is None:
-            if st.button("Revenir aux sources du projet"):
-                st.session_state.pop("open_sqlite_import", None)
-                st.rerun()
-            return
-    if imported is not None:
-        st.session_state.pop("open_sqlite_import", None)
-        _queue_project_activation(root, source_path=imported, workspace=PROCESS_WORKSPACE)
-        st.rerun()
-    if source is None:
-        st.info("Importez un fichier pour sélectionner les mesures à analyser.")
+        project_input = _select_source(root, recipe.data.path if recipe else None, key="pca_source")
+    if project_input is None:
+        st.info(
+            "Choisissez une source dans la liste. Pour ajouter un fichier, "
+            "ouvrez Bibliothèque de données."
+        )
         return
-    source_info.caption(f"Source active `{source.name}`")
+    source_info.caption(f"Source active `{project_input.name}`")
+    with project_source:
+        source = _working_source(root, project_input)
+    if source is None:
+        return
     try:
         active = get_active_analysis(root) or legacy_analysis(root)
         source_format = source_format_from_path(source)
         saved_source = recipe.data if recipe is not None and recipe.data.path == source else None
         sheet = None
         if source_format.value == "xlsx":
-            sheets = list(list_xlsx_sheets(source))
+            sheets = list(require_dataset(source).sheets)
             default_sheet = active.sheet or (saved_source.sheet if saved_source else None) or "Data"
             sheet_key = (
                 "pca_sheet" if active.id == "historique" else f"pca_sheet_{active.id}_{source}"
@@ -1521,6 +1519,10 @@ def _multivariate_workspace() -> None:
                 on_change=lambda: st.session_state.update({sheet_changed: True}),
             )
         csv_options = saved_source.csv_options if saved_source is not None else None
+        if source.suffix.lower() == ".csv" and csv_options is None:
+            detected = require_dataset(source)
+            if detected.delimiter != "," or detected.decimal != ".":
+                csv_options = detected.csv_options()
         file_stat = source.stat()
         cache_key = (source, sheet, csv_options, file_stat.st_size, file_stat.st_mtime_ns)
         cached = st.session_state.get("analysis_loaded_source")
@@ -1544,7 +1546,7 @@ def _multivariate_workspace() -> None:
         if (
             sheet is not None
             and st.session_state.pop(sheet_changed, False)
-            and source.resolve().is_relative_to(root)
+            and (source.resolve().is_relative_to(root) or library_reference(source) is not None)
         ):
             if get_project_source(root) is None:
                 set_project_source(root, source)
@@ -1574,7 +1576,7 @@ def _multivariate_workspace() -> None:
         )
         with series_navigation.expander("Analyses du projet"):
             render_analysis_picker(
-                root, source, sheet, full_frame, workbook_key, on_switch_source=restore_sheet
+                root, project_input, sheet, full_frame, workbook_key, on_switch_source=restore_sheet
             )
         section_key = _column_widget_key("analysis_section", str(workspace))
         section = series_navigation.radio(
@@ -1636,7 +1638,7 @@ def _multivariate_workspace() -> None:
         pending_stage_key = f"prepared_next_{source_key}"
         stage_identity = work_sheet.presentation_identity(source_key)
         project_context = f"Projet « {root.name} »  ›  Analyse « {active.name} »"
-        source_label = source.name if sheet is None else f"{source.name} · onglet {sheet}"
+        source_label = project_input.name if sheet is None else f"{source.name} · onglet {sheet}"
         if section == "Prétraitement":
             from observation_view import preparation_observations
 
@@ -1712,11 +1714,7 @@ def _multivariate_workspace() -> None:
             else selected_preparation
         )
         frame, included = active_preparation.frame, active_preparation.rows
-        analysis = (
-            st.session_state.get(display.widget("analysis_kind")) or display.settings.mode
-            if work_sheet.is_primary
-            else initial_mode
-        )
+        analysis = initial_mode
         with sheet_navigation:
             layout = render_sheet_composer(
                 workspace,
@@ -1728,31 +1726,6 @@ def _multivariate_workspace() -> None:
                 groups=[group.name for group in groups.groups],
                 default_kinds=legacy_panel_kinds(work_sheet.kind, analysis, display),
             )
-        if layout is None and work_sheet.is_primary:
-            modes = [
-                "ACP",
-                "Séries temporelles",
-                "Statistiques des variables",
-                "Corrélations",
-                "Nuage de points X/Y",
-                "Diagramme de quartiles",
-                "Synthèse",
-                "Diagnostics ACP",
-                "Modélisation prédictive",
-                "Surveillance",
-            ]
-            with sheet_navigation.expander("Affichage classique de la feuille principale"):
-                analysis = st.radio(
-                    "Vue de la feuille principale",
-                    modes,
-                    index=None
-                    if st.session_state.get(display.widget("analysis_kind")) in modes
-                    else _index(modes, display.settings.mode),
-                    horizontal=True,
-                    key=display.widget("analysis_kind"),
-                    help="Ce réglage concerne uniquement la feuille principale de cette analyse.",
-                )
-            display.save(mode=analysis)
         sheet_type = analysis if work_sheet.is_primary else SHEET_LABELS[work_sheet.kind]
         if layout is not None:
             sheet_type = "Composition libre"
@@ -1760,6 +1733,12 @@ def _multivariate_workspace() -> None:
             f"{project_context}  ›  Feuille « {work_sheet.name} » · {sheet_type}  \n"
             f"Source {source_label} · Groupes de cette analyse : {len(groups.groups)}"
         )
+        if layout is not None and not any(block.enabled for block in layout.blocks):
+            st.info(
+                "Feuille vide. Dans « Composer la feuille », cochez les éléments à afficher "
+                "puis cliquez sur « Appliquer à la feuille »."
+            )
+            return
         with stage_panel:
             view = observation_controls(source_key, frame, groups, included, root=workspace)
             explain_stage(stage, options, step_count, selected_preparation, len(view.visible))
@@ -2512,7 +2491,6 @@ def _tutorial_workspace() -> None:
 
     def start_exercise(source: Path | None, mode: str) -> None:
         from plant_energy_modeler.analysis_sheets import (
-            MAIN_SHEET_ID,
             create_sheet,
             list_sheets,
             open_sheet,
@@ -2521,37 +2499,31 @@ def _tutorial_workspace() -> None:
 
         analysis = set_active_analysis(root, legacy_analysis(root).id)
         workspace = analysis.workspace_root(root)
-        if load_layout(workspace, MAIN_SHEET_ID) is None:
-            open_sheet(workspace, MAIN_SHEET_ID)
+        kind = {
+            "Séries temporelles": "grid",
+            "Diagnostics ACP": "diagnostics",
+            "Modélisation prédictive": "predictive",
+            "Surveillance": "monitoring",
+        }[mode]
+        sheets = list_sheets(workspace)
+        dest = next(
+            (s for s in sheets if s.kind == kind and load_layout(workspace, s.id) is None), None
+        )
+        if dest:
+            open_sheet(workspace, dest.id)
         else:
-            # Starting an exercise must preserve a previously composed workshop sheet.
-            kind = {
-                "Séries temporelles": "grid",
-                "Diagnostics ACP": "diagnostics",
-                "Modélisation prédictive": "predictive",
-                "Surveillance": "monitoring",
-            }[mode]
-            sheets = list_sheets(workspace)
-            dest = next(
-                (s for s in sheets if s.kind == kind and load_layout(workspace, s.id) is None), None
-            )
-            if dest:
-                open_sheet(workspace, dest.id)
-            else:
-                names = {s.name.casefold() for s in sheets}
-                name = base = f"Atelier · {mode}"
-                suffix = 2
-                while name.casefold() in names:
-                    name = f"{base} ({suffix})"
-                    suffix += 1
-                create_sheet(workspace, name, kind)
-        st.session_state["analysis_kind"] = mode
-        st.session_state["open_sqlite_import"] = source is None and mode == "Surveillance"
+            names = {s.name.casefold() for s in sheets}
+            name = base = f"Atelier · {mode}"
+            suffix = 2
+            while name.casefold() in names:
+                name = f"{base} ({suffix})"
+                suffix += 1
+            create_sheet(workspace, name, kind)
         st.session_state["_tutorial_view"] = "atelier"
         _queue_project_activation(root, source_path=source, workspace=PROCESS_WORKSPACE)
         st.rerun()
 
-    render_training(root, Path(__file__).resolve().parent / "data", start_exercise)
+    render_training(root, data_directory(), start_exercise)
 
 
 def main() -> None:

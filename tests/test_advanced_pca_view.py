@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view, sheet_key
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.exercise_pca import ExploratoryPCA
@@ -38,7 +39,7 @@ def test_group_training_diagnostics_and_model_transfer(tmp_path: Path, monkeypat
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+    open_view(app, "Diagnostics ACP")
     assert not app.exception
     chart = json.loads(app.get("plotly_chart")[0].proto.spec)
     texts = [point for trace in chart["data"] for point in trace.get("text", [])]
@@ -95,15 +96,15 @@ def test_reopen_saved_analysis_with_frozen_reference_in_fresh_session(
     def launch() -> AppTest:
         app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
         app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-        return app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+        return open_view(app, "Diagnostics ACP")
 
     first = launch()
-    first.radio(key=f"exploration_stage_{key}").set_value("Préparées").run()
+    first.radio(key=f"exploration_stage_{sheet_key(first, key)}").set_value("Préparées").run()
     next(w for w in first.selectbox if w.label.startswith("Observations d")).set_value(
         "Groupe · Référence"
     )
     next(w for w in first.button if w.label == "Ajuster le modèle ACP").click().run()
-    first.selectbox(key=f"diag_axis1_{key}").set_value("CP2").run()
+    first.selectbox(key=f"diag_axis1_{sheet_key(first, key)}").set_value("CP2").run()
     first.text_input(key=f"diag_name_{key}").set_value("Contrôle du procédé")
     first.button(key=f"diag_store_{key}").click().run()
     assert not first.exception and any("enregistrée" in s.value for s in first.success)
@@ -118,10 +119,10 @@ def test_reopen_saved_analysis_with_frozen_reference_in_fresh_session(
     group = group.model_copy(update={"rows": [2, 3, 4]})
     save_observation_groups(tmp_path, key, ObservationGroups(groups=[group], steps=[step]))
     second = launch()
-    second.radio(key=f"exploration_stage_{key}").set_value("Brutes").run()
+    second.radio(key=f"exploration_stage_{sheet_key(second, key)}").set_value("Brutes").run()
     second.button(key=f"diag_restore_{key}").click().run()
     assert not second.exception and any("préparation" in w.value for w in second.error)
-    second.radio(key=f"exploration_stage_{key}").set_value("Préparées").run()
+    second.radio(key=f"exploration_stage_{sheet_key(second, key)}").set_value("Préparées").run()
     # Reopening must project with saved coefficients even if fitting is unavailable.
     import advanced_pca_view
 
@@ -137,7 +138,7 @@ def test_reopen_saved_analysis_with_frozen_reference_in_fresh_session(
     assert model == record.model
     assert reference.tolist() == record.reference_rows
     assert validation["Q²"].tolist() == record.validation_q2
-    assert second.selectbox(key=f"diag_axis1_{key}").value == "CP2"
+    assert second.selectbox(key=f"diag_axis1_{sheet_key(second, key)}").value == "CP2"
 
 
 def test_diagnostic_sheets_restore_their_own_axes_and_loading_zoom(
@@ -236,7 +237,7 @@ def test_diagnostic_score_editor_and_color_use_the_shared_source_rows(tmp_path, 
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+    open_view(app, "Diagnostics ACP")
 
     def field(widgets, label):
         return next(w for w in widgets if w.label == label)
@@ -263,11 +264,11 @@ def test_diagnostic_score_editor_and_color_use_the_shared_source_rows(tmp_path, 
     field(app.multiselect, "Mesures du modèle ACP").set_value(["A", "B", "C"])
     field(app.button, "Ajuster le modèle ACP").click().run()
     expected_model = app.session_state[f"advanced_model_{key}"][1]
-    app.selectbox(key=f"diag_axis1_{key}").set_value("CP2").run()
+    app.selectbox(key=f"diag_axis1_{sheet_key(app, key)}").set_value("CP2").run()
     field(app.radio, "Couleur des observations").set_value("Par valeur de variable").run()
     field(app.selectbox, "Variable de coloration").set_value("FIC_air3").run()
     assert app.session_state[f"advanced_model_{key}"][1] is expected_model
-    assert app.selectbox(key=f"diag_axis1_{key}").value == "CP2"
+    assert app.selectbox(key=f"diag_axis1_{sheet_key(app, key)}").value == "CP2"
     scores = json.loads(app.get("plotly_chart")[0].proto.spec)
     assert scores["layout"]["coloraxis"]["colorbar"]["title"]["text"] == "FIC_air3 (m³/min)"
     markers = [t for t in scores["data"] if "customdata" in t]

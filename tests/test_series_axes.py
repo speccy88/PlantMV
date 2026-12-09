@@ -4,6 +4,7 @@ from pathlib import Path
 import pandas as pd
 import plotly.graph_objects as go
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.workbench import save_source_snapshot
 
@@ -67,7 +68,7 @@ def test_changing_scales_and_reopening_preserves_axes_and_selected_rows(tmp_path
         return json.loads(plot.proto.spec)
 
     app = open_app()
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     widget(app.multiselect, "Variables à tracer").set_value(names).run()
     app.radio(key="series_layout").set_value("Superposer les variables (axe Y commun)").run()
     assert "yaxis2" not in spec(app)["layout"]

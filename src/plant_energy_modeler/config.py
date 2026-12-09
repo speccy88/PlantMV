@@ -346,8 +346,12 @@ class PreparationRecipe(StrictModel):
     def resolved(self, base_directory: Path) -> PreparationRecipe:
         """Return a copy whose relative source path is resolved from a recipe directory."""
 
+        from plant_energy_modeler.dataset_library import LIBRARY_PREFIX, resolve_reference
+
         source_path = self.data.path
-        if not source_path.is_absolute():
+        if source_path.as_posix().startswith(LIBRARY_PREFIX):
+            source_path = resolve_reference(source_path.as_posix())
+        elif not source_path.is_absolute():
             source_path = (base_directory / source_path).resolve()
         return self.model_copy(update={"data": self.data.model_copy(update={"path": source_path})})
 

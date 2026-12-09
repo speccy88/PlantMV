@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
 from plant_energy_modeler.quartiles import summarize_quartiles
@@ -86,7 +87,7 @@ def test_named_and_categorical_boxes_share_outlier_ids_and_leave_assignments_int
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30
     ).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagramme de quartiles").run()
+    open_view(app, "Diagramme de quartiles")
     _widget(app.multiselect, "Variables des diagrammes de quartiles").set_value(
         ["Vapeur", "Température"]
     ).run()

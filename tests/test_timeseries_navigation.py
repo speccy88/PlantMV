@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
 from plant_energy_modeler.workbench import (
@@ -38,7 +39,7 @@ def test_grid_paging_detail_and_return_share_range_styles_and_selection(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30
     ).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     assert _widget(app.multiselect, "Variables à tracer").value == names[:1]
     _widget(app.button, "Toutes les variables").click().run()
     assert _widget(app.multiselect, "Variables à tracer").value == names
@@ -113,7 +114,7 @@ def test_overlay_groups_each_variables_points_and_lines_under_one_legend_entry(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=25
     ).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     _widget(app.multiselect, "Variables à tracer").set_value(variables).run()
     app.radio(key="series_layout").set_value("Superposer les variables (axe Y commun)").run()
     (plot,) = _curves(app)
@@ -182,7 +183,7 @@ def test_saved_group_styles_and_source_rows_in_all_time_series_modes(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=25
     ).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     _widget(app.multiselect, "Variables à tracer").set_value(["Vapeur", "Air"]).run()
 
     def check(traces, *, overlay=False):

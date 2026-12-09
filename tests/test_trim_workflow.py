@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.analysis_catalog import analysis_observation_key, create_analysis
 from plant_energy_modeler.analysis_sheets import create_sheet, open_sheet
@@ -246,6 +247,7 @@ def test_frozen_group_and_lasso_trims_preserve_source_and_stage_identities(tmp_p
     assert set(_points(app)) == all_rows - {1, 6}
     next(b for b in app.button if b.label.startswith("**Témoin**")).click().run()
     _clean(app)
+    open_view(app, "ACP")
     assert set(_points(app)) == all_rows
     next(b for b in app.button if b.label.startswith("**Conduite**")).click().run()
     _clean(app)

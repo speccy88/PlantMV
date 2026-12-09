@@ -105,6 +105,7 @@ def test_named_sheets_share_observations_and_restore_distinct_presentations(
         "mesures.parquet", frame.to_parquet(index=False), "application/octet-stream"
     ).run()
     app.button(key="save_source_button").click().run()
+    app.selectbox(key="pca_source").select_index(0).run()
     _new_analysis(app, "Opération")
     detail = _new_sheet(app, "Sonde vapeur", "detail")
     _widget(app.multiselect, "Variables à tracer").set_value(["Vapeur"]).run()
@@ -141,6 +142,7 @@ def test_named_sheets_share_observations_and_restore_distinct_presentations(
 
     _new_analysis(app, "Témoin")
     assert _widget(app.selectbox, "Feuille active").options == ["Feuille principale"]
+    _new_sheet(app, "Données du témoin", "data")
     assert "Régime haut" not in _widget(app.multiselect, "Groupes masqués").options
 
     reopened = _reopen_project("Chaudière")
@@ -212,6 +214,7 @@ def test_undated_excel_sheets_share_filtered_rows_and_groups_after_reopening(
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ).run()
     app.button(key="save_source_button").click().run()
+    app.selectbox(key="pca_source").select_index(0).run()
     _new_analysis(app, "Qualité des lots")
     scatter = _new_sheet(app, "X et Y", "scatter")
     _widget(app.multiselect, "Variables à filtrer par valeur").set_value(["X"]).run()

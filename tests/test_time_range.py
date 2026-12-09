@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 import pytest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.time_range import brush_window, overview_bins
 from plant_energy_modeler.timeseries import prepare_observed_series
@@ -84,7 +85,7 @@ def test_temporary_empty_calendar_preserves_selected_window(tmp_path, monkeypatc
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
 
     def date(label):
         return next(widget for widget in app.datetime_input if widget.label == label)

@@ -4,6 +4,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.exercise_pca import fit_exercise_pca
@@ -132,7 +133,7 @@ def test_select_an_episode_then_read_the_same_rows_on_the_contribution_map(tmp_p
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=40).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+    open_view(app, "Diagnostics ACP")
     app.radio(key=f"diag_page_{key}").set_value("Épisodes et dérives").run()
     assert not app.exception
     prefix = f"diag_episode_{key}"

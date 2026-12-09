@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from pydantic import ValidationError
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.exercise_monitoring import (
@@ -157,7 +158,7 @@ def test_monitoring_app_saves_view_and_opens_episode(tmp_path: Path, monkeypatch
     assert transfer.pca is not None
     app.session_state["monitor_pending_pca"] = transfer.pca.model_dump_json()
     app.session_state["monitor_pending_prediction"] = transfer.predictions[0].model_dump_json()
-    app.radio(key="analysis_kind").set_value("Surveillance").run()
+    open_view(app, "Surveillance")
     next(w for w in app.text_input if w.label == "Nom de la vue de surveillance").set_value(
         "Atelier"
     )

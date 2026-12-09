@@ -439,6 +439,13 @@ def build_preparation_recipe(
 
 def _recipe_for_storage(recipe: PreparationRecipe, root: Path) -> PreparationRecipe:
     source = recipe.data.path.resolve()
+    from plant_energy_modeler.dataset_library import library_reference
+
+    reference = library_reference(source)
+    if reference:
+        return recipe.model_copy(
+            update={"data": recipe.data.model_copy(update={"path": Path(reference)})}
+        )
     try:
         stored_source = source.relative_to(root.resolve())
     except ValueError:
@@ -454,7 +461,9 @@ def save_project_recipe(project_root: Path, recipe: PreparationRecipe) -> Path:
     layout = ProjectLayout.at(project_root)
     layout.ensure()
     stored = _recipe_for_storage(recipe, layout.root)
-    _atomic_write(layout.project_json, _json_bytes(stored.model_dump(mode="json")))
+    payload = stored.model_dump(mode="json")
+    payload["data"]["path"] = stored.data.path.as_posix()
+    _atomic_write(layout.project_json, _json_bytes(payload))
     return layout.project_json
 
 

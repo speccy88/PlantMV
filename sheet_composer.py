@@ -81,7 +81,6 @@ def _catalog(
 ) -> None:
     with st.form(f"{key}_catalog"):
         st.markdown("**Éléments à afficher**")
-        st.caption("Dépliez une rubrique et cochez les éléments à afficher.")
         sections = dict(PANEL_SECTIONS)
         classified = {kind for kinds in sections.values() for kind in kinds}
         others = tuple(kind for kind in catalog if kind not in classified)
@@ -91,8 +90,8 @@ def _catalog(
         for section, kinds in sections.items():
             available = [kind for kind in kinds if kind in catalog]
             if available:
-                with st.expander(section, expanded=not columns_by_kind):
-                    columns = cycle(st.columns(3))
+                st.markdown(f"**{section}**")
+                columns = cycle(st.columns(3))
                 columns_by_kind.update(dict.fromkeys(available, columns))
         choices: list[tuple[str, SheetBlock | None, bool]] = []
         for kind, label in catalog.items():
@@ -151,31 +150,35 @@ def _order_and_settings(
     scope: str,
     key: str,
 ) -> None:
-    if not layout.blocks:
+    visible_indices = [i for i, item in enumerate(layout.blocks) if item.enabled]
+    if not visible_indices:
         return
     st.markdown("**Ordre et disposition**")
     labels = {
-        item.id: f"{index}. {item.title}" + ("" if item.enabled else " (masqué)")
-        for index, item in enumerate(layout.blocks, 1)
+        layout.blocks[i].id: f"{position}. {layout.blocks[i].title}"
+        for position, i in enumerate(visible_indices, 1)
     }
     selector = f"{scope}_element"
     pending = st.session_state.pop(f"{scope}_select_next", None)
     if pending in labels:
         st.session_state[selector] = pending
+    elif st.session_state.get(selector) not in labels:
+        st.session_state[selector] = next(iter(labels))
     selected = st.selectbox(
         "Élément à modifier", list(labels), format_func=labels.__getitem__, key=selector
     )
-    index = list(labels).index(selected)
+    position = list(labels).index(selected)
+    index = visible_indices[position]
     block = layout.blocks[index]
     item_key = f"{key}_{block.id}"
     up, down = st.columns(2)
-    move_up = up.button("Monter", key=f"{item_key}_up", disabled=index == 0)
+    move_up = up.button("Monter", key=f"{item_key}_up", disabled=position == 0)
     move_down = down.button(
-        "Descendre", key=f"{item_key}_down", disabled=index == len(layout.blocks) - 1
+        "Descendre", key=f"{item_key}_down", disabled=position == len(visible_indices) - 1
     )
     if move_up or move_down:
-        layout.blocks.pop(index)
-        layout.blocks.insert(index + (1 if move_down else -1), block)
+        other = visible_indices[position + (1 if move_down else -1)]
+        layout.blocks[index], layout.blocks[other] = layout.blocks[other], block
         st.session_state[f"{scope}_select_next"] = selected
         _save(workspace, sheet_id, layout)
 
@@ -261,7 +264,9 @@ def render_sheet_composer(
                     else next(iter(variables), None),
                 )
     key = f"compose_{scope}_{layout.revision}"
-    with st.expander("Composer la feuille", expanded=not layout.blocks):
+    with st.expander(
+        "Composer la feuille", expanded=not any(block.enabled for block in layout.blocks)
+    ):
         try:
             _catalog(workspace, sheet.id, source_key, layout, catalog, variables, groups, key)
             _order_and_settings(

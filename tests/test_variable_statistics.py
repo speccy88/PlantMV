@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
 from plant_energy_modeler.variable_statistics import variable_statistics
@@ -62,7 +63,7 @@ def test_statistics_table_switches_population_groups_and_columns(tmp_path, monke
     def launch():
         app = AppTest.from_file(entry, default_timeout=30).run()
         app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-        app.radio(key="analysis_kind").set_value("Statistiques des variables").run()
+        open_view(app, "Statistiques des variables")
         assert not app.exception and not app.error
         return app
 

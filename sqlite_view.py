@@ -10,20 +10,22 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from plant_energy_modeler.dataset_validation import require_dataset
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exercise_sqlite import (
     HistorianCatalog,
     HistorianMapping,
     HistorianQuery,
+    current_extract,
     database_revision,
     historian_catalog,
     historian_tables,
     save_historian_extract,
+    save_table_extract,
 )
 from plant_energy_modeler.exercise_sqlite import (
     historian_live_loader as sqlite_live_loader,
 )
-from plant_energy_modeler.workbench import _atomic_write
 
 __all__ = ["render_sqlite_import", "sqlite_live_loader"]
 
@@ -93,69 +95,32 @@ def _mapping(tables: dict[str, list[str]], key: str) -> HistorianMapping:
     )
 
 
-def _connection(root: Path, key: str) -> Path | None:
-    mode = st.radio(
-        "Emplacement de la base",
-        ["Fichier local", "Téléverser une copie"],
-        horizontal=True,
-        key=key + "/mode",
-    )
-    if mode == "Fichier local":
-        sample = Path(__file__).resolve().parent / "data" / "SimulationDB.db"
-        db = st.text_input(
-            "Chemin du fichier SQLite",
-            value=str(sample) if sample.is_file() else "",
-            key=key + "/path",
-        )
-        path = Path(db).expanduser().resolve() if db.strip() else None
-        source_id = str(path) if path is not None else ""
-    else:
-        uploaded = st.file_uploader(
-            "Fichier SQLite", type=["db", "sqlite", "sqlite3"], key=key + "/upload"
-        )
-        path = None
-        source_id = f"upload:{uploaded.file_id}" if uploaded is not None else ""
-        st.caption(
-            "La surveillance relit cette copie locale. Pour suivre un fichier mis à jour, "
-            "choisissez son chemin local."
-        )
-    saved = st.session_state.get(key + "/connection")
-    if st.button(
-        "Tester la connexion SQLite",
-        disabled=not source_id,
-        key=key + "/connect",
-    ):
-        if mode == "Téléverser une copie" and uploaded is not None:
-            payload = uploaded.getvalue()
-            if not payload.startswith(b"SQLite format 3\x00"):
-                st.error("Le fichier ne contient pas l’en-tête d’une base SQLite.")
-                return None
-            digest = hashlib.sha256(payload).hexdigest()
-            path = (root / "sqlite" / "sources" / (digest + ".db")).resolve()
-            if not path.exists():
-                _atomic_write(path, payload)
-        if path is not None:
-            if not historian_tables(path):
-                st.error("La base ne contient aucune table de mesures accessible.")
-                return None
-            saved = (source_id, path)
-            st.session_state[key + "/connection"] = saved
-    return saved[1] if saved is not None and saved[0] == source_id else None
-
-
-def render_sqlite_import(root: Path, *, expanded: bool = False) -> Path | None:
+def render_sqlite_import(root: Path, database: Path, *, expanded: bool = False) -> Path | None:
     """Return the activated Parquet source after an explicit import."""
-    key = "sqlite/" + str(root.resolve())
+    key = f"sqlite/{root.resolve()}/{database.resolve()}"
+    previous = current_extract(root, database)
     with st.expander("Connexion à une base SQLite", expanded=expanded):
         try:
-            path = _connection(root, key)
-            if path is None:
-                return None
+            path = database
+            tables_available = require_dataset(database).sheets
+            modes = ["Table de données", "Extraction temporelle"]
+            mode = st.radio(
+                "Lecture de la base SQLite",
+                modes,
+                index=int({"Data", "VAR_Description"}.issubset(tables_available)),
+                horizontal=True,
+                key=key + "/mode",
+            )
+            if mode == modes[0]:
+                table = st.selectbox("Table SQLite", tables_available, key=key + "/table")
+                if st.button("Utiliser cette table", key=key + "/use"):
+                    return save_table_extract(root, database, table)
+                return previous
             sig = database_revision(path)
             tables = _inspect(path, sig)
             if not tables:
                 st.error("La base ne contient aucune table accessible.")
-                return None
+                return previous
             st.success(f"Connexion en lecture seule établie · {len(tables)} tables")
             mapping = _mapping(tables, key + str(path))
             catalog = _variables(path, sig, mapping.model_dump_json())
@@ -242,4 +207,4 @@ def render_sqlite_import(root: Path, *, expanded: bool = False) -> Path | None:
                     return snapshot
         except (PlantEnergyModelerError, OSError, ValueError) as exc:
             st.error(str(exc))
-    return None
+    return previous

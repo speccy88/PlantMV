@@ -16,6 +16,9 @@ def test_opening_predictive_sheet_leaves_optional_engines_unloaded(tmp_path: Pat
         {"Time": pd.date_range("2025-01-01", periods=48, freq="h"), "X": range(48), "Y": range(48)}
     )
     save_source_snapshot(tmp_path, "synthetic.parquet", frame.to_parquet(index=False))
+    from plant_energy_modeler.analysis_sheets import create_sheet
+
+    create_sheet(tmp_path, "Prévisions", "predictive")
     script = dedent(
         """
         import os
@@ -27,7 +30,6 @@ def test_opening_predictive_sheet_leaves_optional_engines_unloaded(tmp_path: Pat
         app = AppTest.from_file("app.py", default_timeout=30).run()
         assert not app.exception, list(app.exception)
         app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-        app.radio(key="analysis_kind").set_value("Modélisation prédictive").run()
         assert not app.exception and not app.error, (list(app.exception), list(app.error))
         assert any(h.value == "Modélisation prédictive" for h in app.subheader)
         models = next(w for w in app.multiselect if w.label == "Méthodes de prévision")

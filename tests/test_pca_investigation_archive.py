@@ -7,6 +7,7 @@ from zipfile import ZipFile
 import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.exercise_pca import fit_exercise_pca
 from plant_energy_modeler.investigation import Investigation, save_investigation
@@ -81,11 +82,11 @@ def test_inspection_from_a_different_sheet_keeps_selection_and_saves_report(tmp_
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=40).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+    open_view(app, "Diagnostics ACP")
     app.radio(key=f"diag_page_{key}").set_value("Indicateurs T² et SPE").run()
     app.button(key=f"max_{key}_SPE").click().run()
     selection = app.session_state[f"observation_selection_{key}"]
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     app.button(key=f"open_diagnostic_selection_{key}").click().run()
     assert not app.exception
     assert app.radio(key=f"diag_page_{key}").value == "Inspecteur d’observations"

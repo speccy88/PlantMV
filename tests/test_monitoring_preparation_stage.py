@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view, sheet_key
 
 from plant_energy_modeler.exploration import ObservationGroups
 from plant_energy_modeler.exploration_transforms import CalculatedMeasurement, TimeShift
@@ -52,10 +53,10 @@ def test_monitoring_replays_through_last_active_trim_and_follows_state(tmp_path,
     monkeypatch.setattr(monitoring_view, "render_monitoring", capture)
     app = AppTest.from_file(str(app_root / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Surveillance").run()
+    open_view(app, "Surveillance")
 
     def select(name):
-        app.radio(key=f"exploration_stage_{key}").set_value(name).run()
+        app.radio(key=f"exploration_stage_{sheet_key(app, key)}").set_value(name).run()
         assert not app.exception and not app.error
 
     select("Après le dernier rognage actif")

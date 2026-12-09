@@ -90,6 +90,35 @@ def _projection_traces(figure):
     return {trace["name"]: trace for trace in figure["data"] if trace.get("customdata") is not None}
 
 
+def test_main_sheet_catalog_is_visible_and_only_displayed_items_can_be_edited(
+    tmp_path, monkeypatch
+):
+    from sheet_help_content import PANEL_SECTIONS
+
+    _project(tmp_path)
+    monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
+    app = _launch()
+    assert not _graphs(app)
+    assert not any(item.label in PANEL_SECTIONS for item in app.expander)
+    assert all(
+        any(item.value == f"**{section}**" for item in app.markdown) for section in PANEL_SECTIONS
+    )
+    first, second = "Tableau des données", "Statistiques de toutes les variables"
+    _check(app, first)
+    _check(app, second)
+    _click(app, "Appliquer à la feuille")
+    assert len(_widget(app.selectbox, "Élément à modifier").options) == 2
+    _check(app, first, False)
+    _click(app, "Appliquer à la feuille")
+    assert _widget(app.selectbox, "Élément à modifier").options == [f"1. {second}"]
+    _check(app, second, False)
+    _click(app, "Appliquer à la feuille")
+    assert not any(item.label == "Élément à modifier" for item in app.selectbox)
+    _check(app, first)
+    _click(app, "Appliquer à la feuille")
+    assert _widget(app.selectbox, "Élément à modifier").options == [f"1. {first}"]
+
+
 def test_build_hide_and_reorder_score_panels_with_independent_group_settings(tmp_path, monkeypatch):
     workspace, source_key, groups = _project(tmp_path)
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))

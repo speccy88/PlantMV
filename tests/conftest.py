@@ -157,3 +157,10 @@ def prepared_frame_factory():
         return frame
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def isolated_data_library(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PLANTMV_DATA_DIR", str(tmp_path_factory.mktemp("dataset-library")))

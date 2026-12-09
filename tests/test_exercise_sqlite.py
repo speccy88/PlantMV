@@ -122,13 +122,12 @@ def test_streamlit_can_test_and_import(
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     app = AppTest.from_string(
         f"from pathlib import Path\nfrom sqlite_view import render_sqlite_import\n"
-        f"import streamlit as st\np=render_sqlite_import(Path({str(tmp_path)!r}), expanded=True)\n"
+        f"import streamlit as st\np=render_sqlite_import(Path({str(tmp_path)!r}), "
+        f"Path({str(query.database)!r}), expanded=True)\n"
         "if p: st.success(str(p))"
     ).run()
-    app.text_input[0].set_value(str(query.database))
-    next(b for b in app.button if b.label == "Tester la connexion SQLite").click().run()
     assert not app.exception and not app.error
     assert app.multiselect[0].value == ["Débit", "Oxygène"]
     next(b for b in app.button if b.label == "Importer les mesures SQLite").click().run()
     assert not app.exception and not app.error
-    assert len(list((tmp_path / "source").glob("*.parquet"))) == 1
+    assert len(list((tmp_path / "sqlite/extracts").glob("*.parquet"))) == 1

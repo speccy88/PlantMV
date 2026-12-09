@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.analysis_catalog import get_active_analysis
 from plant_energy_modeler.timeseries import prepare_observed_series
@@ -108,7 +109,7 @@ def test_search_and_batch_selection_in_analysis_and_time_series(
     active = get_active_analysis(tmp_path)
     assert active and active.columns == ["Time", *tags]
 
-    widget(app.radio, "Vue de la feuille principale").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     panel = section("Variables et horodatage")
     visible = widget(panel.multiselect, "Variables à tracer").key
     search = widget(panel.text_input, "Rechercher par nom").key

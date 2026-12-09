@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pandas as pd
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view, sheet_key, sheet_kind
 
+from plant_energy_modeler.dataset_library import data_directory
 from plant_energy_modeler.exploration import ObservationGroups
 from plant_energy_modeler.live_preparation import live_preparation_reader
 from plant_energy_modeler.preprocessing import FixedLimits, SelectionTrim
@@ -42,6 +44,8 @@ def test_prior_preparation_stage_keeps_the_later_recipe(tmp_path: Path, monkeypa
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
+    open_view(app, "ACP")
+    key = sheet_key(app, key)
     app.radio(key=f"exploration_stage_{key}").set_value("Étape intermédiaire").run()
     assert not app.exception
     assert app.selectbox(key=f"intermediate_step_{key}").value == 1
@@ -97,7 +101,7 @@ def test_tutorial_route_launches_an_isolated_exercise_and_can_resume(tmp_path, m
     next(b for b in app.button if b.label == "Pratiquer").click().run()
     assert not app.exception
     assert get_project_source(workshop).name.startswith("cours-")
-    assert app.radio(key="analysis_kind").value == "Séries temporelles"
+    assert sheet_kind(app) == "grid"
     next(b for b in app.button if b.label == "Retour au tutoriel").click().run()
     assert app.session_state["tutorial_navigation"] == {"exercise": "Capteur"}
     next(b for b in app.button if b.label == "Reprendre l’atelier").click().run()
@@ -159,7 +163,7 @@ def test_tutorial_exercises_launch_in_the_workshop_and_keep_their_instructions(
     assert any("03 h 10" in item.value and "G6" in item.value for item in app.markdown)
     app.button(key="course_open").click().run()
     source, mode = app.session_state["activation"]
-    assert source.parent == workshop / "source" and source.read_bytes() == book.read_bytes()
+    assert source.parent == data_directory() and source.read_bytes() == book.read_bytes()
     assert mode == "Diagnostics ACP"
     app.checkbox(key="practice").check().run()
     app.checkbox(key="practice").uncheck().run()
@@ -168,9 +172,8 @@ def test_tutorial_exercises_launch_in_the_workshop_and_keep_their_instructions(
     app.selectbox(key="course_case").set_value(
         "Connexion SQLite et surveillance des échangeurs"
     ).run()
-    app.button(key="course_open").click().run()
-    assert not app.exception
-    assert app.session_state["activation"] == (None, "Surveillance")
+    assert app.button(key="course_open").disabled
+    assert app.file_uploader[0].label == "Base SQLite de cet exercice"
 
 
 def test_tutorial_displays_each_function_and_energy_chapter_without_changing_sources(
@@ -215,5 +218,5 @@ def test_tutorial_displays_each_function_and_energy_chapter_without_changing_sou
     assert not app.button(key="course_open").disabled and not workshop.exists()
     app.button(key="course_open").click().run()
     stored, mode = app.session_state["activation"]
-    assert stored.parent == workshop / "source" and stored.read_bytes() == source.getvalue()
+    assert stored.parent == data_directory() and stored.read_bytes() == source.getvalue()
     assert mode == "Séries temporelles"

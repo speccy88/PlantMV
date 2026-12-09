@@ -4,6 +4,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.analysis_catalog import (
     analysis_observation_key,
@@ -59,6 +60,7 @@ def test_analysis_cards_restore_columns_filters_and_selective_display(tmp_path, 
     assert _widget(app.text_input, "Nom de l’analyse").value == ""
     assert active.columns == ["Time", "Air", "Oxygène"]
     assert "Active" in _card(app, "Fours").label and "2 variables" in _card(app, "Fours").label
+    open_view(app, "Tableau des données")
     _widget(app.multiselect, "Variables à filtrer par valeur").set_value(["Air"]).run()
     _widget(app.number_input, "Minimum de Air").set_value(9.0)
     _widget(app.button, "Sélectionner les observations visibles").click().run()
@@ -71,6 +73,7 @@ def test_analysis_cards_restore_columns_filters_and_selective_display(tmp_path, 
 
     _card(app, "Analyse principale").click().run()
     assert "Active" in _card(app, "Analyse principale").label
+    open_view(app, "Tableau des données")
     assert _widget(app.multiselect, "Variables à filtrer par valeur").value == []
     _widget(app.multiselect, "Variables à filtrer par valeur").set_value(["Vapeur"]).run()
     _widget(app.number_input, "Maximum de Vapeur").set_value(2.0).run()

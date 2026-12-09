@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import StandardScaler
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.maintenance import MaintenanceSettings, evaluate_maintenance
@@ -205,7 +206,7 @@ def test_streamlit_condition_screen_computes_both_methods_and_exports(tmp_path: 
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(root / "app.py"), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Surveillance").run()
+    open_view(app, "Surveillance")
     next(w for w in app.radio if w.label == "Espace de surveillance").set_value(
         "Référence de fonctionnement sain"
     ).run()

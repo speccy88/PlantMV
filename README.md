@@ -82,13 +82,15 @@ On the welcome screen, choose **Nouveau**. In the **Nouveau projet** dialog, ent
 installation directory. To resume work, click **Ouvrir**, select a name in **Projet à ouvrir**
 and click **Ouvrir le projet**.
 
+Use **Bibliothèque de données → Valider et importer dans data** to validate a CSV, XLSX, Parquet or SQLite file. Then choose it under **Source du projet**. Projects reference the file in `PlantMV/data/`. Importing identical content again reuses the existing file. Each project stores its own analysis settings and preparation results. If validation fails, PlantMV reports the cause. **Fichiers à corriger dans data** explains why a file placed directly in the directory is unavailable.
+
 A project can contain several named process analyses. They all use the project’s active data source. For example,
 one analysis can track steam production and another can examine SO₂ emissions from the same boiler
 workbook. In **Analyse multivariée**, open **Analyses du projet → Nouvelle analyse** to choose all variables or a subset.
 Select an analysis card in **Analyses du projet** to return to its variables, groups and filters. The current card is marked **Active**.
 
-Within the analysis, choose **Espace de l’analyse → Feuilles**. Open **Composer la feuille** to select the
-charts, tables and analyses to display on the active sheet. Use **Ordre et disposition** to reorder or
+A new analysis opens with an empty primary sheet. **Composer la feuille** shows the full checklist of
+charts, tables and analyses to display on the active sheet. Apply the selection with **Appliquer à la feuille**. **Élément à modifier** lists only displayed items. Use **Ordre et disposition** to reorder or
 duplicate an item, or place two items side by side. Use **Dans cette feuille** in the sidebar to jump to an item.
 Each instance has its own display settings, so two score plots can show the same observations by group and by
 measurement value. The sheets share the groups and display filters of their analysis.
@@ -125,8 +127,7 @@ Choose **Par variable de référence** to rank correlations against one measurem
 to inspect its paired observations. [Guide illustré](docs/PROTOTYPE_WALKTHROUGH.md#corrélations-par-variable-de-référence)
 
 The sidebar’s **Espace de travail** control offers **Analyse multivariée** and **Analyse énergétique**.
-In **Analyse énergétique**, use **Données et préparation** to import
-data, **Modèles OLS et PLS** to fit models, and **Résultats et export** to compare and export them.
+In **Analyse énergétique**, use **Données et préparation** to select and prepare the project source, **Modèles OLS et PLS** to fit models, and **Résultats et export** to compare and export them.
 [Guide de prise en main](docs/PROTOTYPE_WALKTHROUGH.md)
 
 To test a frozen energy model, open **Analyse énergétique → Modèle énergétique figé** and import the
@@ -135,9 +136,7 @@ the recalculated follow-up savings with the archived results. [Tutoriel en fran�
 
 ### Exercise data
 
-Import your `.xlsx` workbooks through the interface or put them in the repository's `data/` folder
-to make them available in the workbook selector. Put `SimulationDB.db` in the same folder to
-prefill its path in the SQLite connection form. [Guide des exercices](docs/EXERCICES_FORMATION.md)
+Choose a course workbook or `SimulationDB.db` from **Source du projet**. For SQLite, select a table or configure a time range and variables under **Extraction temporelle**. The project keeps the extracted observations under `sqlite/extracts/` and reads the shared database in read-only mode. [Guide des exercices](docs/EXERCICES_FORMATION.md)
 
 ## Current implementation status
 

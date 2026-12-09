@@ -18,6 +18,12 @@ import pyarrow.parquet as pq
 from pydantic import Field, field_validator, model_validator
 
 from plant_energy_modeler.config import CsvOptions, StrictModel
+from plant_energy_modeler.dataset_library import (
+    LIBRARY_PREFIX,
+    library_reference,
+    resolve_reference,
+)
+from plant_energy_modeler.dataset_validation import SQLITE_FORMATS, require_dataset
 from plant_energy_modeler.errors import ConfigurationError, PersistenceError
 from plant_energy_modeler.ingestion import list_xlsx_sheets
 from plant_energy_modeler.project_catalog import _creation_lock
@@ -186,6 +192,13 @@ def _mutating(root: Path) -> Iterator[_Catalog]:
 
 def _resolve_source(root: Path, relative: str) -> Path:
     base = root.expanduser().resolve()
+    if relative.startswith(LIBRARY_PREFIX):
+        path = resolve_reference(relative)
+        if not path.is_file():
+            raise ConfigurationError(
+                f"Jeu de données introuvable dans data · {relative[len(LIBRARY_PREFIX) :]}"
+            )
+        return path
     pointer = (base / _relative_pointer(relative)).resolve()
     if not pointer.is_relative_to(base) or not pointer.is_file():
         raise ConfigurationError(f"La source « {relative} » est introuvable dans le projet.")
@@ -198,8 +211,14 @@ def _source_pointer(root: Path, source: Path) -> str:
     if not candidate.is_absolute():
         candidate = base / candidate
     resolved = candidate.resolve()
+    reference = library_reference(resolved)
+    if reference is not None and resolved.is_file():
+        require_dataset(resolved)
+        return reference
     if not resolved.is_relative_to(base) or not resolved.is_file():
-        raise ConfigurationError("Choisissez un fichier importé dans ce projet.")
+        raise ConfigurationError(
+            "Choisissez un fichier de data ou un fichier déjà importé dans ce projet."
+        )
     source_format_from_path(resolved)
     return _relative_pointer(resolved.relative_to(base).as_posix())
 
@@ -281,7 +300,11 @@ def _selection(
     if pointer and (sheet is not None or columns is not None):
         path = _resolve_source(root, pointer)
         if path.suffix.lower() == ".xlsx":
-            sheets = list_xlsx_sheets(path)
+            sheets = (
+                require_dataset(path).sheets
+                if pointer.startswith(LIBRARY_PREFIX)
+                else list_xlsx_sheets(path)
+            )
             if not sheets or (sheet is not None and sheet not in sheets):
                 raise ConfigurationError("Choisissez une feuille du classeur actif.")
             if sheet is None:
@@ -298,10 +321,23 @@ def _selection(
             if path.suffix.lower() == ".xlsx":
                 header = pd.read_excel(path, sheet_name=sheet if sheet is not None else 0, nrows=0)
                 available_columns = header.columns.map(str)
+            elif path.suffix.lower() in SQLITE_FORMATS:
+                from plant_energy_modeler.exercise_sqlite import current_extract
+
+                extract = current_extract(root, path)
+                if extract is None:
+                    raise ConfigurationError(
+                        "Choisissez la table ou la période à extraire de la base."
+                    )
+                available_columns = pq.read_schema(extract).names
             elif path.suffix.lower() == ".parquet":
                 available_columns = pq.read_schema(path).names
             else:
-                options = csv_options or CsvOptions()
+                options = csv_options or (
+                    require_dataset(path).csv_options()
+                    if pointer.startswith(LIBRARY_PREFIX)
+                    else CsvOptions()
+                )
                 header = pd.read_csv(
                     path,
                     nrows=0,

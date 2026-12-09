@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view, sheet_kind
 
 from plant_energy_modeler.config import (
     CsvOptions,
@@ -18,6 +19,7 @@ from plant_energy_modeler.config import (
     TargetConfig,
     TimeConfig,
 )
+from plant_energy_modeler.dataset_library import data_directory
 from plant_energy_modeler.workbench import (
     build_preparation_recipe,
     discover_project,
@@ -145,13 +147,15 @@ def test_app_accepts_uploaded_csv_and_preserves_inputs(tmp_path: Path, monkeypat
         "text/csv",
     ).run()
     app.button(key="save_source_button").click().run()
+    app.selectbox(key="preparation_source").set_value(str(data_directory() / "small.csv")).run()
 
     assert len(app.exception) == 0
     assert Path(app.session_state["active_project_root"]) == project
     assert app.radio(key="workspace_radio").value == "Analyse énergétique"
     assert app.selectbox(key="timestamp_column").value in {"timestamp", "target", "process"}
     assert len(app.dataframe) >= 1
-    assert list((project / "source").glob("*.csv"))
+    assert not list((project / "source").glob("*.csv"))
+    assert (data_directory() / "small.csv").is_file()
 
 
 def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypatch) -> None:
@@ -182,6 +186,9 @@ def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypat
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ).run()
     app.button(key="save_source_button").click().run()
+    app.selectbox(key="pca_source").set_value(str(data_directory() / "chaudiere.xlsx")).run()
+    assert not app.get("plotly_chart")
+    open_view(app, "ACP")
 
     assert len(app.exception) == 0
     assert len(app.error) == 0
@@ -192,9 +199,13 @@ def test_pca_imports_xlsx_without_energy_configuration(tmp_path: Path, monkeypat
     }
     assert len(app.get("plotly_chart")) == 2
     assert not (project / "project.json").exists()
-    app.multiselect(key="pca_variables").set_value(["FIC_vapeur", "FIC_air2", "PIC_air1"]).run()
-    app.radio(key="pca_color_mode").set_value("Par valeur de variable").run()
-    app.selectbox(key="pca_color").set_value("Efficacité").run()
+    next(w for w in app.multiselect if w.label == "Variables de l’ACP").set_value(
+        ["FIC_vapeur", "FIC_air2", "PIC_air1"]
+    ).run()
+    next(w for w in app.radio if w.key.startswith("pca_color_mode")).set_value(
+        "Par valeur de variable"
+    ).run()
+    next(w for w in app.selectbox if w.key.startswith("pca_color_")).set_value("Efficacité").run()
     assert len(app.exception) == 0
     assert {item.label: item.value for item in app.metric}["Observations analysées"] == "4"
 
@@ -274,7 +285,7 @@ def test_time_windows_axis_limits_and_groups_are_shared_with_scores(
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(project))
     app = AppTest.from_file(str(_app()), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     assert len(app.exception) == 0
     assert len(app.error) == 0
     time_input = next(
@@ -317,7 +328,7 @@ def test_time_windows_axis_limits_and_groups_are_shared_with_scores(
     next(item for item in app.button if item.label == "Enregistrer le groupe").click().run()
     assert len(app.exception) == 0
     assert len(app.error) == 0
-    app.radio(key="analysis_kind").set_value("ACP").run()
+    open_view(app, "ACP")
     scores = json.loads(app.get("plotly_chart")[0].proto.spec)
     group = next(trace for trace in scores["data"] if trace.get("name") == "Régime B")
     assert group["marker"]["color"] == "#1f9861"
@@ -336,7 +347,7 @@ def test_time_series_keeps_the_selecting_chart_and_can_group_its_points(
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(_app()), default_timeout=30).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
     variables = next(w for w in app.multiselect if w.label == "Variables à tracer")
     variables.set_value(["debit", "oxygene"]).run()
     first, second = app.get("plotly_chart")
@@ -709,6 +720,7 @@ def test_named_analyses_keep_independent_settings_after_reopening(
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ).run()
     app.button(key="save_source_button").click().run()
+    app.selectbox(key="pca_source").set_value(str(data_directory() / "chaudiere.xlsx")).run()
 
     def add_analysis(name: str, variables: list[str]) -> None:
         panel = next(item for item in app.expander if item.label == "Nouvelle analyse")
@@ -728,8 +740,8 @@ def test_named_analyses_keep_independent_settings_after_reopening(
     next(w for w in app.button if w.label == "Ajouter les bornes fixes").click().run()
     next(w for w in app.button if w.label == "Revenir à la feuille").click().run()
     assert next(w for w in app.radio if w.label == "Données à afficher").value == "Préparées"
-    mode = next(w for w in app.radio if w.label == "Vue de la feuille principale")
-    mode.set_value("Séries temporelles").run()
+    open_view(app, "Séries temporelles")
+    next(w for w in app.radio if w.label == "Données à afficher").set_value("Préparées").run()
     measure = next(w for w in app.multiselect if w.label == "Variables à tracer")
     measure.set_value(["Vapeur"]).run()
     start = datetime(2025, 4, 1, 1)
@@ -753,7 +765,8 @@ def test_named_analyses_keep_independent_settings_after_reopening(
     next(w for w in app.button if w.label == "Enregistrer le groupe").click().run()
 
     add_analysis("Fumées", ["SO2", "Oxygène"])
-    assert next(w for w in app.radio if w.label == "Vue de la feuille principale").value == "ACP"
+    assert sheet_kind(app) == "custom"
+    open_view(app, "ACP")
     variables = next(w for w in app.multiselect if w.label == "Variables de l’ACP")
     assert set(variables.options) == {"SO2", "Oxygène"}
     assert next(w for w in app.radio if w.label == "Données à afficher").value == "Brutes"
@@ -764,7 +777,7 @@ def test_named_analyses_keep_independent_settings_after_reopening(
         "Débit stable"
         not in next(w for w in app.multiselect if w.label == "Groupes masqués").options
     )
-    assert len(list((catalog / "Chaudière" / "source").glob("*.xlsx"))) == 1
+    assert not list((catalog / "Chaudière" / "source").glob("*.xlsx"))
     next(w for w in app.radio if w.label == "Espace de l’analyse").set_value("Prétraitement").run()
     assert all(w.label != "Rognage à modifier" for w in app.selectbox)
 
@@ -776,10 +789,7 @@ def test_named_analyses_keep_independent_settings_after_reopening(
     assert "Active" in next(w for w in reopened.button if "**Fumées**" in w.label).label
     next(w for w in reopened.button if "**Production**" in w.label).click().run()
     assert not reopened.exception and not reopened.error
-    assert (
-        next(w for w in reopened.radio if w.label == "Vue de la feuille principale").value
-        == "Séries temporelles"
-    )
+    assert sheet_kind(reopened) == "grid"
     assert next(w for w in reopened.radio if w.label == "Données à afficher").value == "Préparées"
     lines = next(w for w in reopened.multiselect if w.label == "Variables à tracer")
     assert lines.value == ["Vapeur"]

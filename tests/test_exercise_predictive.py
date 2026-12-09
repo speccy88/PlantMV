@@ -12,6 +12,7 @@ from sklearn.cross_decomposition import PLSRegression
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.errors import ModelingError
 from plant_energy_modeler.exercise_predictive import (
@@ -137,7 +138,7 @@ def test_predictive_workspace_reopens_multitarget_artifact(
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=40).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Modélisation prédictive").run()
+    open_view(app, "Modélisation prédictive")
     assert next(m for m in app.multiselect if m.label == "Variables à prédire (Y)").value == [
         "y6",
         "y8",

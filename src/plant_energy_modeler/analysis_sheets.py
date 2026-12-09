@@ -83,7 +83,7 @@ class AnalysisSheet(StrictModel):
 
 
 def _main() -> AnalysisSheet:
-    return AnalysisSheet(id=MAIN_SHEET_ID, name=_MAIN_NAME, kind="pca")
+    return AnalysisSheet(id=MAIN_SHEET_ID, name=_MAIN_NAME, kind="custom")
 
 
 class _SheetCatalog(StrictModel):

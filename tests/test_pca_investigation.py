@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
+from worksheet_navigation import open_view
 
 from plant_energy_modeler.exercise_pca import ExploratoryPCA, fit_exercise_pca
 from plant_energy_modeler.pca_contributions import (
@@ -117,7 +118,7 @@ def test_inspection_navigation_uses_selected_source_row(tmp_path, monkeypatch) -
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=35).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+    open_view(app, "Diagnostics ACP")
     app.radio(key=f"diag_page_{key}").set_value("Indicateurs T² et SPE").run()
     app.button(key=f"max_{key}_SPE").click().run()
     chosen = app.session_state[f"observation_selection_{key}"]
@@ -141,7 +142,7 @@ def test_incomplete_observation_and_period_comparison(tmp_path, monkeypatch) -> 
     monkeypatch.setenv("PLANTMV_PROJECT_PATH", str(tmp_path))
     app = AppTest.from_file(str(Path(__file__).parents[1] / "app.py"), default_timeout=35).run()
     app.radio(key="workspace_radio").set_value("Analyse multivariée").run()
-    app.radio(key="analysis_kind").set_value("Diagnostics ACP").run()
+    open_view(app, "Diagnostics ACP")
     app.radio(key=f"diag_page_{key}").set_value("Inspecteur d’observations").run()
     app.selectbox(key=f"inspect_row_{key}").set_value(8).run()
     assert any("Observation incomplète" in info.value for info in app.info)

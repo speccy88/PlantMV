@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Literal
 
 import pandas as pd
-from pydantic import Field, model_validator
+from pydantic import Field, field_serializer, model_validator
 
 from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import IngestionError
-from plant_energy_modeler.workbench import _atomic_write, save_source_snapshot
+from plant_energy_modeler.workbench import _atomic_write, _safe_source_name
 
 
 class HistorianMapping(StrictModel):
@@ -43,6 +43,10 @@ class HistorianQuery(StrictModel):
     method: Literal["native", "nearest", "mean"] = "nearest"
     position: Literal["before", "after"] = "before"
     minutes: int = Field(default=1, ge=1)
+
+    @field_serializer("database", when_used="json")
+    def serialize_database(self, database: Path) -> str:
+        return database.as_posix()
 
     @model_validator(mode="after")
     def validate_selection(self) -> HistorianQuery:
@@ -213,18 +217,66 @@ def read_historian(query: HistorianQuery, *, rolling: bool = False) -> pd.DataFr
     return frame
 
 
+def _active_extract_file(root: Path, database: Path) -> Path:
+    from plant_energy_modeler.dataset_library import library_reference
+
+    ref = library_reference(database) or str(database.resolve())
+    return root / "sqlite" / ("active-" + hashlib.sha256(ref.encode()).hexdigest() + ".txt")
+
+
+def current_extract(root: Path, database: Path) -> Path | None:
+    pointer = _active_extract_file(root, database)
+    if not pointer.is_file():
+        return None
+    name = pointer.read_text(encoding="utf-8")
+    directory = (root / "sqlite" / "extracts").resolve()
+    path = (directory / name).resolve()
+    return path if path.parent == directory and path.is_file() else None
+
+
+def _store_extract(root: Path, name: str, frame: pd.DataFrame) -> Path:
+    buffer = BytesIO()
+    frame.to_parquet(buffer, index=False)
+    payload = buffer.getvalue()
+    path = root / "sqlite" / "extracts" / _safe_source_name(name, payload)
+    if not path.exists():
+        _atomic_write(path, payload)
+    return path
+
+
+def save_table_extract(root: Path, database: Path, table: str) -> Path:
+    with _read(database) as db:
+        if table not in _tables(db):
+            raise IngestionError("Choisissez une table de la base sélectionnée.")
+        frame = pd.read_sql_query(f"SELECT * FROM {_quote(table)}", db)
+    if frame.empty:
+        raise IngestionError("La table est vide.")
+    # SQLite permits several storage types in a single column. Preserve their text
+    # representation when that column cannot be represented as one Parquet type.
+    for column in frame.select_dtypes(include="object"):
+        if frame[column].dropna().map(type).nunique() > 1:
+            frame[column] = frame[column].astype("string")
+    source = _store_extract(root, f"{database.stem}-{table}.parquet", frame)
+    _atomic_write(_active_extract_file(root, database), source.name.encode())
+    return source
+
+
 def save_historian_extract(root: Path, query: HistorianQuery) -> tuple[Path, pd.DataFrame]:
     frame = read_historian(query)
     database = query.database.resolve()
-    if database.is_relative_to(root.resolve()):
+    from plant_energy_modeler.dataset_library import library_reference
+
+    reference = library_reference(database)
+    if reference:
+        database = Path(reference)
+    elif database.is_relative_to(root.resolve()):
         database = database.relative_to(root.resolve())
     stored = query.model_copy(update={"database": database})
     config = stored.model_dump_json(indent=2).encode("utf-8")
     identifier = hashlib.sha256(config).hexdigest()[:12]
-    buffer = BytesIO()
-    frame.to_parquet(buffer, index=False)
-    source = save_source_snapshot(root, f"{database.stem}-{identifier}.parquet", buffer.getvalue())
+    source = _store_extract(root, f"{database.stem}-{identifier}.parquet", frame)
     _atomic_write(root / "sqlite" / f"{source.name}.json", config)
+    _atomic_write(_active_extract_file(root, query.database), source.name.encode())
     return source, frame
 
 
@@ -245,7 +297,10 @@ def database_revision(path: Path) -> tuple[int, ...]:
 def historian_live_loader(root: Path, source: Path) -> Callable[[], pd.DataFrame] | None:
     """Re-read a registered database over a sliding window of the extraction's duration."""
     config = root / "sqlite" / f"{source.name}.json"
-    if not config.is_file() or source.resolve().parent != (root / "source").resolve():
+    if not config.is_file() or source.resolve().parent not in {
+        (root / "source").resolve(),
+        (root / "sqlite/extracts").resolve(),
+    }:
         return None
 
     previous: tuple[bytes, tuple[int, ...]] | None = None
@@ -256,7 +311,14 @@ def historian_live_loader(root: Path, source: Path) -> Callable[[], pd.DataFrame
         try:
             payload = config.read_bytes()
             stored = HistorianQuery.model_validate_json(payload)
-            database = root / stored.database
+            from plant_energy_modeler.dataset_library import LIBRARY_PREFIX, resolve_reference
+
+            pointer = stored.database.as_posix()
+            database = (
+                resolve_reference(pointer)
+                if pointer.startswith(LIBRARY_PREFIX)
+                else root / stored.database
+            )
             revision = (payload, database_revision(database))
         except (OSError, ValueError) as exc:
             raise IngestionError(f"Impossible de relire la configuration SQLite ({exc}).") from exc

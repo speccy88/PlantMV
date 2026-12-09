@@ -18,7 +18,7 @@ Le navigateur ouvre normalement `http://localhost:8501`.
 L’accueil s’affiche au démarrage lorsqu’aucun projet n’est ouvert.
 
 1. Cliquez sur **Nouveau**. Dans la fenêtre **Nouveau projet**, renseignez **Nom du projet**, par exemple `Suivi chaudière`, puis cliquez sur **Créer**.
-2. PlantMV crée un dossier sous `projects/`, à la racine de l’installation. Le projet actif reçoit les sources importées et les analyses enregistrées.
+2. PlantMV crée un dossier sous `projects/`, à la racine de l’installation. Le projet conserve la référence à sa source et les analyses enregistrées.
 3. Pour reprendre une analyse, cliquez sur **Ouvrir**. Dans la fenêtre **Ouvrir un projet**, sélectionnez un nom dans **Projet à ouvrir** et cliquez sur **Ouvrir le projet**. À la réouverture, un projet avec une préparation énergétique enregistrée s’affiche dans **Données et préparation**. Les autres projets s’ouvrent dans **Analyse multivariée**.
 
 ## Choisir un espace de travail
@@ -32,12 +32,16 @@ Le lien **Exercices de formation**, dans la barre latérale, ouvre le tutoriel d
 
 ## Créer plusieurs analyses à partir d’une source commune
 
-Le projet conserve la copie des sources importées. Le fichier actif est commun à toutes les analyses du projet. Si vous changez de source, chaque analyse utilise le nouveau fichier. En revenant à une source déjà configurée, vous retrouvez la feuille et les variables retenues pour cette analyse. Chaque analyse conserve ses groupes, ses filtres et ses étapes de prétraitement. Les **Séries temporelles**, l’**ACP** et les autres vues permettent d’étudier les observations de l’analyse active.
+La bibliothèque commune se trouve dans `PlantMV/data`. Le projet enregistre une référence au fichier choisi. Deux projets peuvent utiliser le même fichier et conserver des préparations différentes. Si vous changez de source, chaque analyse utilise le nouveau fichier. En revenant à une source déjà configurée, vous retrouvez la feuille et les variables retenues pour cette analyse. Chaque analyse conserve ses groupes, ses filtres et ses étapes de prétraitement. Les **Séries temporelles**, l’**ACP** et les autres vues permettent d’étudier les observations de l’analyse active.
 
-1. Ouvrez **Analyse multivariée**, importez votre fichier et enregistrez la copie locale. Pour un classeur, choisissez la feuille de mesures. Pour une base SQLite, importez l’extraction qui contient les signaux à étudier.
+1. Dans la barre latérale, ouvrez **Bibliothèque de données**, choisissez votre fichier puis cliquez sur **Valider et importer dans data**. PlantMV vérifie le CSV, le classeur XLSX, le Parquet ou la base SQLite avant de le copier. En cas de refus, corrigez la cause affichée puis soumettez le fichier corrigé. Dans **Analyse multivariée → Source du projet**, choisissez le jeu validé. Pour un classeur, sélectionnez l’onglet de mesures. Pour SQLite, choisissez **Table de données → Utiliser cette table** ou configurez une **Extraction temporelle**.
 2. Sous **Analyses du projet**, ouvrez **Nouvelle analyse** et saisissez le **Nom de l’analyse**. Sélectionnez **Toutes les variables** pour utiliser toute la feuille Excel. Pour un sous-ensemble, sélectionnez **Choisir les variables**, saisissez un nom ou un préfixe dans **Rechercher par nom**, puis choisissez les mesures dans **Variables à inclure** ou cliquez sur **Ajouter les correspondances**. Vérifiez la liste de droite avant de cliquer sur **Créer l’analyse**. Un horodatage reconnu, comme `Time`, reste disponible pour les séries temporelles.
 3. Pour étudier un autre aspect du procédé, créez une deuxième analyse sur la même source. Par exemple, dans la feuille `Data` du classeur BLRB, une analyse de production peut retenir les mesures `FIC_vapeur` et `FIC_LiqueurNoire`. Une analyse des fumées peut retenir `AI_SO2Chem` et `AIC_oxygene`. Les deux utilisent `Time` comme axe temporel.
 4. Dans **Analyses du projet**, cliquez sur la carte d’une analyse pour reprendre ses réglages. Chaque carte indique le nom, **Basée sur le temps** ou **Basée sur les observations**, et le nombre de variables hors horodatages. La carte sélectionnée porte la mention **Active**. Au-delà de six analyses, utilisez **Rechercher une analyse** ou **Page des analyses**. Pour modifier une analyse nommée, ouvrez **Variables de l’analyse** et confirmez avec **Enregistrer les variables**. Dans une série temporelle, **Variables à tracer** sert ensuite à choisir les courbes du graphique courant.
+
+Un fichier déjà présent dans `data` apparaît dans le sélecteur dès que PlantMV a pu le lire. **Fichiers à corriger dans data** explique pourquoi un fichier a été écarté. Par exemple, le diagnostic CSV indique la ligne dont le nombre de champs diffère de l’en-tête. Un classeur doit avoir au moins un onglet contenant des colonnes nommées et une observation. Seuls les onglets exploitables sont proposés. Les filtres et les rognages modifient la préparation de l’analyse. La bibliothèque conserve les mesures d’origine.
+
+![Choix de la source du projet parmi les fichiers validés de la bibliothèque et diagnostic d’un CSV à corriger.](images/bibliotheque-source-projet.png)
 
 Une **Nouvelle analyse** démarre sans groupe, même si elle utilise le même fichier, le même onglet et les mêmes variables. Une **Nouvelle feuille** retrouve les groupes de son analyse. **Enregistrer l’analyse ACP dans le projet** sauvegarde un modèle dans l’analyse active.
 
@@ -51,12 +55,14 @@ Un groupe créé sur le plateau de SO₂ dans l’analyse des fumées peut servi
 
 Une feuille de travail PlantMV réunit les graphiques, tableaux et outils que vous choisissez pour une analyse. Par exemple, une projection des observations permet de repérer un régime de fonctionnement. Un tableau statistique placé juste en dessous permet de comparer les mesures de ce régime à celles d’un autre groupe. Les éléments de la feuille exploitent la source du projet, les groupes de l’analyse et l’étape de préparation choisie.
 
-1. Dans **Analyses du projet**, choisissez votre analyse. Sous **Espace de l’analyse → Feuilles**, ouvrez la feuille à modifier dans **Feuille active**. Pour commencer une présentation vide, cliquez sur **Nouvelle feuille**, donnez-lui un nom, gardez **Composition libre** sous **Type de feuille**, puis cliquez sur **Créer la feuille**. Les autres types démarrent avec une vue prédéfinie. Une feuille existante garde son affichage initial jusqu’à sa première modification dans le configurateur. Durant cette transition, **Affichage classique de la feuille principale** donne accès au sélecteur de vue précédent.
-2. Ouvrez **Composer la feuille**. Sous **Éléments à afficher**, dépliez une rubrique et cochez les graphiques et les tableaux à réunir. Survolez le point d’interrogation à côté d’une case pour lire son utilité. Cliquez ensuite sur **Appliquer à la feuille**. Décochez une occurrence pour la masquer en conservant ses réglages.
-3. Pour ajouter une **Projection des observations**, dépliez **Projections et validation ACP**, cochez le graphique puis ouvrez **Réglages à l’ajout d’une projection des observations** avant de cliquer sur **Appliquer à la feuille**. Choisissez **Par groupe** pour identifier les régimes déjà nommés. Pour limiter les points affichés, décochez **Tous les groupes de l’analyse**, puis sélectionnez les noms sous **Groupes à afficher**. Choisissez **Par valeur de variable** et une **Variable de coloration de la projection** pour repérer où cette mesure est élevée ou faible.
+1. À la création d’une analyse, **Feuille principale** s’ouvre vide. Pour reprendre une composition enregistrée, sélectionnez-la sous **Feuille active**. **Nouvelle feuille** permet aussi de créer une feuille nommée à partir d’un type prédéfini.
+2. Ouvrez **Composer la feuille**. Sous **Éléments à afficher**, toutes les cases sont visibles et regroupées par sujet. Cochez les graphiques et les tableaux à réunir. Survolez le point d’interrogation à côté d’une case pour lire son utilité. Cliquez ensuite sur **Appliquer à la feuille**. Décochez une occurrence puis appliquez votre choix pour la retirer de la feuille et de la liste **Élément à modifier**. Recochez-la pour retrouver ses réglages.
+3. Pour ajouter une **Projection des observations**, cochez le graphique sous **Projections et validation ACP** puis ouvrez **Réglages à l’ajout d’une projection des observations** avant de cliquer sur **Appliquer à la feuille**. Choisissez **Par groupe** pour identifier les régimes déjà nommés. Pour limiter les points affichés, décochez **Tous les groupes de l’analyse**, puis sélectionnez les noms sous **Groupes à afficher**. Choisissez **Par valeur de variable** et une **Variable de coloration de la projection** pour repérer où cette mesure est élevée ou faible.
 4. Sous **Ordre et disposition**, choisissez un **Élément à modifier**. **Dupliquer** ajoute une deuxième occurrence que vous pouvez régler séparément. Dans la copie, choisissez l’autre coloration et donnez-lui un **Titre dans la feuille**, par exemple « Scores par débit ». Cliquez sur **Enregistrer les réglages**. Les deux projections se réfèrent au **Modèle ACP de la feuille**.
 5. Utilisez **Monter** ou **Descendre** pour fixer l’ordre des éléments. Pour comparer deux graphiques sur la même ligne, placez-les l’un après l’autre dans la liste. Dans les réglages du second, cochez **Placer à côté de l’élément précédent**, puis **Enregistrer les réglages**. Pour masquer une seule des deux occurrences, décochez **Afficher cet élément** et enregistrez.
 6. Dans la barre latérale, cliquez sur un titre sous **Dans cette feuille** pour faire défiler la page jusqu’à cet élément. Le sommaire suit l’ordre d’affichage. Ce sommaire est également disponible dans l’atelier de formation. Lorsqu’un titre apparaît deux fois, les mentions **(1/2)** et **(2/2)** distinguent les liens.
+
+![Catalogue de la feuille principale. Les rubriques affichent toutes leurs cases à cocher.](images/feuille-catalogue-elements.png)
 
 ![Réglages de la deuxième projection. La disposition côte à côte est cochée et la coloration utilise le débit de vapeur.](images/feuille-composition-reglages.png)
 
@@ -76,9 +82,8 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 
 ### 1. Données et préparation
 
-1. Dans **Analyse énergétique**, ouvrez **Données et préparation** et téléversez un fichier CSV, XLSX ou Parquet.
-2. Enregistrez la copie locale; un nom assaini et un identifiant de contenu évitent les chemins
-   temporaires du navigateur.
+1. Dans **Bibliothèque de données**, choisissez le fichier et cliquez sur **Valider et importer dans data** si le jeu de données manque à la bibliothèque.
+2. Dans **Analyse énergétique → Données et préparation**, choisissez la **Source du projet**. Avec une base SQLite, sélectionnez la table ou l’extraction à préparer.
 3. Pour XLSX, choisissez la feuille. Pour CSV, vérifiez séparateur, décimales, encodage et ligne
    d’en-tête.
 4. Mappez le temps, la cible et les variables de procédé.

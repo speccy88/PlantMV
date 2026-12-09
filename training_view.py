@@ -10,8 +10,9 @@ from pathlib import Path
 
 import streamlit as st
 
+from plant_energy_modeler.dataset_library import import_dataset, library_reference
+from plant_energy_modeler.dataset_validation import require_dataset
 from plant_energy_modeler.errors import PlantEnergyModelerError
-from plant_energy_modeler.workbench import save_source_snapshot
 
 _DOCS = Path(__file__).resolve().parent / "docs"
 _EXPLORE = "Formation EXPLORE dans PlantMV"
@@ -143,29 +144,32 @@ def _launch_exercise(
     exercise: Exercise, root: Path, data_dir: Path, activate: Callable[[Path | None, str], None]
 ) -> None:
     sqlite = exercise.source.endswith(".db")
-    book = None
+    book = next((p for p in data_dir.rglob(exercise.source) if p.is_file()), None)
     uploaded = None
-    if not sqlite:
-        book = next((p for p in data_dir.rglob(exercise.source) if p.is_file()), None)
-        if book is None:
-            uploaded = st.file_uploader(
-                "Classeur de cet exercice",
-                type=["xlsx"],
-                key=f"course_upload_{exercise.source}",
-                help=f"Choisissez votre exemplaire de {exercise.source}.",
-            )
+    if book is None:
+        uploaded = st.file_uploader(
+            "Base SQLite de cet exercice" if sqlite else "Classeur de cet exercice",
+            type=["db", "sqlite", "sqlite3"] if sqlite else ["xlsx"],
+            key=f"course_upload_{exercise.source}",
+            help=f"Choisissez votre exemplaire de {exercise.source}.",
+        )
     if st.button(
         "Ouvrir dans l’atelier de formation",
         type="primary",
-        disabled=not sqlite and book is None and uploaded is None,
+        disabled=book is None and uploaded is None,
         key="course_open",
     ):
         try:
             source = None
             if book is not None:
-                source = save_source_snapshot(root, book.name, book.read_bytes())
+                source = (
+                    book
+                    if library_reference(book)
+                    else import_dataset(book.name, book.read_bytes())
+                )
+                require_dataset(source)
             elif uploaded is not None:
-                source = save_source_snapshot(root, uploaded.name, uploaded.getvalue())
+                source = import_dataset(uploaded.name, uploaded.getvalue())
             activate(source, exercise.mode)
         except (OSError, PlantEnergyModelerError, ValueError) as exc:
             st.error(str(exc))
