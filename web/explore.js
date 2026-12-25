@@ -167,15 +167,17 @@ export function renderData(ctx) {
     anchor = null
   function page() {
     const q = s.q?.toLowerCase()
+    const focused = ctx.linked.focus()
+    const subset = focused ? rows.filter((r) => ctx.linked.group(r) === focused) : rows
     const filtered = q
-      ? rows.filter((r) =>
+      ? subset.filter((r) =>
           columns.some((k) =>
             String(r[k] ?? '')
               .toLowerCase()
               .includes(q),
           ),
         )
-      : [...rows]
+      : [...subset]
     if (columns.includes(s.sort))
       filtered.sort((a, b) => {
         const x = a[s.sort],
@@ -230,7 +232,15 @@ export function renderData(ctx) {
       tr.dataset.group = g || ''
     })
   }
-  ctx.linked.track($('#sheet'), decorate)
+  let lastFocus = ctx.linked.focus()
+  ctx.linked.track($('#sheet'), () => {
+    const next = ctx.linked.focus()
+    if (next !== lastFocus || next) {
+      if (next !== lastFocus) s.page = 0
+      lastFocus = next
+      page()
+    } else decorate()
+  })
   $('#prev').onclick = () => {
     s.page--
     page()
@@ -369,7 +379,8 @@ export function renderPrepare(ctx) {
       data.steps.pop()
       delete data.meta[name]
       for (const [k, v] of Object.entries(data.settings))
-        if (k !== 'highlights' && JSON.stringify(v).includes(JSON.stringify(name))) delete data.settings[k]
+        if (k !== 'highlights' && k !== 'groupNames' && JSON.stringify(v).includes(JSON.stringify(name)))
+          delete data.settings[k]
       refresh()
     }
   function condition() {

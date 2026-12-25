@@ -1,10 +1,12 @@
 # PlantMV
 
-[Open PlantMV in your browser](https://speccy88.github.io/PlantMV/) · [Illustrated browser guide](WEB.md) · [PCA scores and loadings](https://speccy88.github.io/PlantMV/#pca)
+[Open PlantMV in your browser](https://speccy88.github.io/PlantMV/) · [Illustrated browser guide](WEB.md) · [Compare two grades](https://speccy88.github.io/PlantMV/?groups=grade#compare) · [PCA biplot](https://speccy88.github.io/PlantMV/?groups=grade#pca)
 
 PlantMV Web runs in English and French. Import CSV, Excel, Parquet or SQLite data, compare process trials, fit predictive models, monitor measurements and calculate energy baselines. Imported observations are processed locally. The public example contains simulated data.
 
-To investigate an operating period, open **Trends & statistics**, select a highlight colour and drag over a time range. Choose **Open PCA scores** to find the same observations. Drag a box on the score plot to see the corresponding time intervals, then inspect **Variable loadings** to identify the signals associated with each component.
+To investigate an operating period, open **Trends & statistics**, select a highlight colour and drag over a time range. Choose **Open PCA scores** to find the same observations. Drag a rectangle or use **Lasso** to mark a cluster. Choose **Biplot** to overlay variable directions on the scores and inspect the same rows on the signal trends.
+
+Choose **By category** to colour observations by grade or operating configuration. **Groups** lets you name or isolate a selection. In **Compare groups**, select a reference and comparison, then click a ranked difference to inspect the two distributions. The [browser guide](WEB.md#compare-two-groups-of-observations) explains how to interpret the results.
 
 ![Linked PCA scores and process trends in PlantMV Web](docs/web/selection.png)
 

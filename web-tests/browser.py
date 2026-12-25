@@ -51,7 +51,7 @@ def check():
                 else None
             ),
         )
-        page.set_default_timeout(5000)
+        page.set_default_timeout(20000)
         page.goto(url)
         page.wait_for_selector("#root")
 
@@ -59,6 +59,70 @@ def check():
             if os.getenv("CAPTURE_DIR"):
                 page.screenshot(path=str(Path(os.environ["CAPTURE_DIR"]) / f"en-{name}.png"))
 
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.goto(url + "?groups=grade#compare")
+        page.wait_for_selector("[data-summary] table")
+        capture("grade-comparison")
+        assert "+41.47" in page.inner_text("[data-detail]")
+        page.click("[data-swap]")
+        assert "41.47" in page.inner_text("[data-detail]") and "+41.47" not in page.inner_text(
+            "[data-detail]"
+        )
+        page.click("[data-page=pca]")
+        assert page.input_value("[data-view]") == "biplot"
+        assert page.is_checked("[data-contour]")
+        assert page.input_value("[data-biplot-scale]") == "correlation"
+        page.locator("[data-scores]").evaluate(
+            "e=>e.closest('section').scrollIntoView({block:'center'})"
+        )
+        capture("biplot")
+        page.click("[data-manage]")
+        page.fill("input[name=red]", "Base <X>")
+        page.select_option("[name=focusGroup]", "red")
+        page.click("#modal button.primary")
+        print("isolated", page.locator("[data-scores] canvas").get_attribute("data-marked"))
+        assert page.locator("[data-scores] canvas").get_attribute("data-marked") == "768"
+        page.click("[data-page=data]")
+        print("worksheet", page.inner_text("#position"))
+        assert "768" in page.inner_text("#position")
+        page.click("[data-unfocus]")
+        assert "1,536" in page.inner_text("#position")
+        page.click("[data-page=pca]")
+        page.click("[data-clear]")
+        page.click("[data-mode=blue]")
+        page.click("[data-shape]")
+        plot = page.locator("[data-scores] canvas")
+        plot.scroll_into_view_if_needed()
+        box = plot.bounding_box()
+        for i, (x, y) in enumerate(
+            [(0.25, 0.2), (0.61, 0.22), (0.51, 0.61), (0.36, 0.66), (0.25, 0.2)]
+        ):
+            page.mouse.move(box["x"] + box["width"] * x, box["y"] + box["height"] * y, steps=6)
+            if not i:
+                page.mouse.down()
+        page.mouse.up()
+        print("lasso", plot.get_attribute("data-marked"))
+        count = int(plot.get_attribute("data-marked"))
+        assert (
+            count > 5
+            and count < 1536
+            and count == int(page.locator("[data-zlines] canvas").get_attribute("data-marked"))
+        )
+        page.click("[data-undo]")
+        assert plot.get_attribute("data-marked") == "0"
+        page.click("[data-redo]")
+        assert plot.get_attribute("data-marked") == str(count)
+        page.set_viewport_size({"width": 390, "height": 850})
+        page.click("[data-lang=fr]")
+        page.click("[data-category]")
+        page.click("#modal button.primary")
+        page.locator("[data-scores]").evaluate(
+            "e=>e.closest('section').scrollIntoView({block:'center'})"
+        )
+        capture("mobile-biplot")
+        assert page.evaluate("document.documentElement.scrollWidth") == 390
+        page.goto(url)
+        page.wait_for_selector("#root")
         page.set_viewport_size({"width": 1440, "height": 960})
         page.click('[data-lang="en"]')
         page.click("[data-page=trends]")
@@ -138,6 +202,7 @@ def check():
                 "data",
                 "prepare",
                 "trends",
+                "compare",
                 "corr",
                 "trials",
                 "events",

@@ -948,3 +948,102 @@ dialog form {
 section.panel {
   scroll-margin-top: 145px;
 }
+
+.group-chip {
+  display: inline-grid;
+  place-items: center;
+  color: white;
+  width: 25px;
+  height: 25px;
+  font: 600 12px system-ui;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.level-row {
+  display: flex;
+  flex-flow: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e5ebf1;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.level-row input {
+  flex: 1;
+  min-width: 0;
+}
+.linked-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 18px;
+  font-size: 12px;
+  color: #394f65;
+  margin-top: 7px;
+}
+.linked-legend > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.brush-detail:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.brush-detail {
+  margin-top: 6px;
+}
+.brush-detail .brush-tip {
+  margin: 0;
+  flex: 1;
+  min-width: 180px;
+}
+.brush-tools button[data-shape][aria-pressed='true'] {
+  background: #e2f3f0;
+}
+.brush-tools button[data-unfocus] {
+  color: #00786e;
+}
+.brush-tools button[data-redo]:disabled {
+  display: none;
+}
+.brush-tools button[data-undo]:disabled {
+  display: none;
+}
+.brush-tools button[data-download]:disabled,
+.brush-tools button[data-clear]:disabled {
+  display: none;
+}
+@media (max-width: 760px) {
+  .brush-panel {
+    padding: 7px 9px;
+  }
+  .brush-tools [data-count] {
+    margin-left: auto;
+  }
+  .linked-legend {
+    gap: 3px 10px;
+    max-height: 54px;
+    overflow: auto;
+  }
+  .brush-tools .brush-tip {
+    font-size: 11px;
+  }
+  .brush-tools button[data-unfocus] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 500px) {
+  .brush-tools .swatch span {
+    display: none;
+  }
+  .brush-tools .swatch i {
+    min-width: 24px;
+    height: 24px;
+  }
+}
+@media (max-height: 540px) {
+  .brush-panel {
+    position: static;
+  }
+}
