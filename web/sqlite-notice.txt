@@ -1,0 +1,77 @@
+PlantMV Web SQLite reader
+
+sql.js 1.17.0, incorporating SQLite 3.54.1
+https://github.com/sql-js/sql.js
+https://www.npmjs.com/package/sql.js/v/1.17.0
+SQLite is in the public domain. See https://sqlite.org/copyright.html
+
+The JavaScript wrapper and WebAssembly binary are served from the same
+directory as the application. Only the local reader is bundled. No network
+database service is used. WebAssembly requires 'wasm-unsafe-eval' in the
+site's script-src directive. The browser fetches the module from 'self'.
+
+Reproduce the two vendored files in a clean temporary npm directory and
+copy them into web/. The WebAssembly binary is unchanged.
+
+npm install --ignore-scripts --no-audit --no-fund --save-exact sql.js@1.17.0 esbuild@0.28.2
+./node_modules/.bin/esbuild node_modules/sql.js/dist/sql-wasm-browser.js --platform=browser --bundle --minify --format=esm --outfile=sql-wasm.js
+cp node_modules/sql.js/dist/sql-wasm-browser.wasm sqlite.wasm
+
+sql.js npm archive integrity
+sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==
+
+c55be37c5d21808a10965ead3ef2d758387773d954409654028fffce72eb14cb  sql-wasm.js
+6918fd54c1192011b85af0365a819411285bb5579b9ae6a7308778a1750a2765  sqlite.wasm
+
+Ophir LOJKINE <pere.jobs@gmail.com> (https://github.com/lovasoa)
+@kripken
+@hankinsoft
+@firien
+@dinedal
+@taytay
+@kaizhu256
+@brodybits
+MIT license
+===========
+
+Copyright (c) 2017 sql.js authors (see AUTHORS)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+
+# Some portions of the Makefile taken from:
+Copyright 2017 Ryusei Yamaguchi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
