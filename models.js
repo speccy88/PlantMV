@@ -771,11 +771,39 @@ function showPCA(ctx, out, X, labels, source, n, fit) {
       <section class="panel"><h2>${t('Observation scores', 'Scores des observations')}</h2>
         ${
           k > 1
-            ? `<div class="controls"><label>X<select data-xaxis>${optionList(0)}</select></label>
+            ? `<div class="controls"><label>${t('View', 'Vue')}<select data-view>
+            <option value="scores">Scores</option><option value="biplot">Biplot</option>
+          </select></label><label>X<select data-xaxis>${optionList(0)}</select></label>
           <label>Y<select data-yaxis>${optionList(1)}</select></label></div>`
             : ''
         }
         <div data-scores></div>
+        ${
+          k > 1
+            ? `<div data-biplot-tools class="stack" style="gap:10px;margin:8px 0" hidden>
+          <div class="controls">
+            <label>${t('Variable vector', 'Vecteur de variable')}
+              <select data-biplot-variable>${vars.map((v, j) => opt(j, esc(v), j === 0)).join('')}</select>
+            </label>
+            <label>${t('Arrow scale', 'Échelle des flèches')}<select data-biplot-factor>
+              <option value="1">×1</option><option value="2">×2</option><option value="3">×3</option>
+            </select></label>
+            <label><input type="checkbox" data-contour>${t('95% reference contour', 'Contour de référence à 95 %')}</label>
+          </div>
+          <div class="controls">
+            <label>${t('Coordinates', 'Coordonnées')}
+              <select data-biplot-scale>
+                <option value="weights">${t('Scores and weights', 'Scores et poids')}</option>
+                <option value="correlation">${t('Standardized scores and correlations', 'Scores standardisés et corrélations')}</option>
+              </select>
+            </label>
+            <button type="button" data-vector-export>${t('Vectors', 'Vecteurs')} ↓ CSV</button>
+          </div>
+          <p class="hint" data-biplot-help></p>
+          <p data-biplot-readout aria-live="polite"></p>
+        </div>`
+            : ''
+        }
         <button type="button" data-selected-row class="plain"></button>
         <p class="hint" data-leading aria-live="polite"></p>
       </section>
@@ -783,6 +811,15 @@ function showPCA(ctx, out, X, labels, source, n, fit) {
         <div class="row" data-channels style="min-height:61px;max-height:6rem;overflow:auto"></div>
         <div data-zlines></div>
         <p class="hint">${t('Reference mean and standard deviation. Select up to three signals.', 'Moyenne et écart-type de référence. Choisissez jusqu’à trois signaux.')}</p>
+        ${
+          k > 1
+            ? `<div data-estimates hidden style="margin-top:16px">
+          <h3>${t('Selected observation in reference SD units', 'Observation choisie en écarts-types de référence')}</h3>
+          <p class="hint" data-point-label></p>
+          <div data-point-table></div>
+        </div>`
+            : ''
+        }
       </section>
     </div>
     <section class="panel" data-profile hidden></section>
@@ -914,9 +951,11 @@ function showPCA(ctx, out, X, labels, source, n, fit) {
   const measured = t('Measured', 'Mesure'),
     projected = t('Projected', 'Projection'),
     masked = t('Masked', 'Masquée')
+  let updateBiplot
   function inspect(i) {
     if (!Number.isInteger(i) || i < 0 || i >= X.length) return
     $('index').value = i + 1
+    updateBiplot?.()
     $('current').textContent = [
       labels[i],
       i < n ? ref : val,
@@ -972,13 +1011,13 @@ function showPCA(ctx, out, X, labels, source, n, fit) {
     line($('trace'), series, labels, { rows: source, onPick: (i) => inspect(i) })
   }
   $('selected-row').onclick = () => $('current').scrollIntoView({ block: 'center' })
-  linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc)
+  updateBiplot = linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc, n)
   out.querySelector('[data-csv="scores"]').onclick = () =>
     ctx.csv(
       'plantmv-scores.csv',
       labels.map((label, i) => ({
         Observation: label,
-        [t('Group', 'Groupe')]: ctx.linked?.group(source[i]) ?? null,
+        [t('Group', 'Groupe')]: ctx.linked?.name(ctx.linked.group(source[i])) ?? null,
         [t('Period', 'Période')]: i < n ? ref : val,
         ...pcCols(scores[i]),
         'T²': t2[i],
@@ -1168,7 +1207,7 @@ function showModels(ctx, out, X, y, labels, source, n, fit) {
       'plantmv-predictions.csv',
       labels.map((label, i) => ({
         Observation: label,
-        [t('Group', 'Groupe')]: ctx.linked?.group(source[i]) ?? null,
+        [t('Group', 'Groupe')]: ctx.linked?.name(ctx.linked.group(source[i])) ?? null,
         [period]: i < n ? train : val,
         [measured]: y[i],
         ...Object.fromEntries(
@@ -1340,7 +1379,7 @@ function loadingMap(ctx, host, points, selected, xlabel, ylabel, correlation, ch
   }
 }
 
-function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
+function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc, n) {
   const { state: s, t, esc, fmt, line, scatter, linked } = ctx
   const { k, vars } = s
   const { scores, eigen } = fit
@@ -1355,6 +1394,38 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
   if (!signals.length) signals.push(...vars.slice(0, 3))
   $('scale').value = s.coordinates === 'correlation' ? 'correlation' : 'weights'
   $('component').value = index(s.component) ? s.component : 0
+  const biplot = () => k > 1 && $('view').value === 'biplot'
+  let plane = null
+  function readout() {
+    if (!plane) return
+    const j = selected,
+      i = +$('index').value - 1
+    if (!Number.isInteger(i) || i < 0 || i >= X.length) return
+    const arrow = plane.vectors[j]
+    const estimate = (plane.xs[i] * arrow.x + plane.ys[i] * arrow.y) / plane.factor
+    const observed = (X[i][j] - fit.center[j]) / fit.scale[j]
+    $('point-label').textContent = labels[i]
+    ctx.table(
+      $('point-table'),
+      signals.map((name) => {
+        const q = vars.indexOf(name),
+          v = plane.vectors[q]
+        const z = (X[i][q] - fit.center[q]) / fit.scale[q]
+        const projection = (plane.xs[i] * v.x + plane.ys[i] * v.y) / plane.factor
+        return {
+          Variable: name,
+          [t('Measured', 'Mesure')]: z,
+          [key(x) + ' + ' + key(y)]: projection,
+          [t('Difference', 'Écart')]: z - projection,
+        }
+      }),
+    )
+    $('biplot-readout').textContent = [
+      vars[j],
+      t('Two-axis estimate', 'Estimation sur deux axes') + ' ' + fmt(estimate, 3) + ' σ',
+      t('Measured', 'Mesure') + ' ' + fmt(observed, 3) + ' σ',
+    ].join(' · ')
+  }
   const options = { rows: source, onPick: inspect, height: 270 }
   function drawSignals() {
     s.signals = signals.slice()
@@ -1379,8 +1450,9 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
         return { name, values: X.map((row) => (row[j] - fit.center[j]) / fit.scale[j]) }
       }),
       labels,
-      options,
+      { ...options, height: biplot() ? 320 : 270 },
     )
+    readout()
   }
   function drawLoadings() {
     const a = +$('component').value
@@ -1439,9 +1511,14 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
     }
     drawLoadings()
     trace()
+    if (biplot()) project()
   }
   $('variable').onchange = $('sensor').onchange = (e) => choose(+e.target.value)
-  $('scale').onchange = $('component').onchange = drawLoadings
+  $('component').onchange = drawLoadings
+  $('scale').onchange = () => {
+    drawLoadings()
+    if (biplot()) project()
+  }
   $('view-trend').onclick = () => {
     const trend = (ctx.data.settings.trends ??= {})
     trend.variable = vars[selected]
@@ -1456,6 +1533,69 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
       s.axisY = y
       $('xaxis').value = x
       $('yaxis').value = y
+      s.scoreView = $('view').value
+      $('biplot-tools').hidden = $('estimates').hidden = !biplot()
+      plane = null
+      if (biplot()) {
+        const correlation = $('scale').value === 'correlation'
+        const factor = +$('biplot-factor').value
+        const contour = $('contour').checked
+        s.arrowScale = factor
+        s.showContour = contour
+        $('biplot-variable').value = selected
+        $('biplot-scale').value = $('scale').value
+        plane = biplotPlane(fit, x, y, n, { factor, correlation, contour })
+        const units = correlation ? t(' / SD', ' / ÉT') : ''
+        const vectors = correlation ? t('correlations', 'corrélations') : t('weights', 'poids')
+        const overlay = vectorOverlay(plane, vars, selected, choose)
+        scatter($('scores'), plane.xs, plane.ys, {
+          ...options,
+          ...overlay,
+          height: 320,
+          xLabel: key(x) + units,
+          yLabel: key(y) + units,
+          bounds: plane.bounds,
+          equalScale: true,
+        })
+        $('biplot-help').textContent =
+          t(
+            'Arrows show ' +
+              vectors +
+              ' × ' +
+              factor +
+              '. Divide the point–arrow dot product by ' +
+              factor +
+              ' to estimate the standardized measurement from these axes.',
+            'Les flèches représentent les ' +
+              vectors +
+              ' × ' +
+              factor +
+              '. Divisez le produit scalaire du point et de la flèche par ' +
+              factor +
+              ' pour estimer la mesure standardisée sur ces axes.',
+          ) +
+          (contour
+            ? t(
+                ' The dashed ellipse uses the reference 95th percentile of the two-axis standardized distance.',
+                ' L’ellipse en pointillés suit le 95ᵉ centile de la distance standardisée de référence sur les deux axes.',
+              )
+            : '')
+        $('vector-export').onclick = () =>
+          ctx.csv(
+            'plantmv-biplot.csv',
+            plane.vectors.map((v, j) => ({
+              Variable: vars[j],
+              [t('Coordinates', 'Coordonnées')]: vectors,
+              [t('Factor', 'Facteur')]: factor,
+              [key(x)]: v.x / factor,
+              [key(y)]: v.y / factor,
+              [t('Arrow X', 'Flèche X')]: v.x,
+              [t('Arrow Y', 'Flèche Y')]: v.y,
+            })),
+          )
+        readout()
+        return
+      }
       scatter(
         $('scores'),
         scores.map((v) => v[x]),
@@ -1465,6 +1605,20 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
     }
   }
   if (k > 1) {
+    $('view').value = s.scoreView === 'biplot' ? 'biplot' : 'scores'
+    $('biplot-factor').value = [1, 2, 3].includes(s.arrowScale) ? s.arrowScale : 2
+    $('contour').checked = s.showContour === true
+    $('view').onchange = () => {
+      project()
+      drawSignals()
+    }
+    $('biplot-factor').onchange = $('contour').onchange = project
+    $('biplot-variable').onchange = (e) => choose(+e.target.value)
+    $('biplot-scale').onchange = (e) => {
+      $('scale').value = e.target.value
+      drawLoadings()
+      project()
+    }
     $('xaxis').onchange = (e) => {
       const i = +e.target.value
       if (i === y) y = x
@@ -1481,12 +1635,13 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
     }
   }
   drawSignals()
-  project()
+  if (!biplot()) project()
   choose(selected)
   const profile = $('profile')
   linked?.track(profile, () => {
     const ids = source.map((r) => linked.group(r))
-    const id = ids.includes(linked.active()) && linked.active() ? linked.active() : ids.find(Boolean)
+    const active = linked.focus?.() || linked.active()
+    const id = active && ids.includes(active) ? active : ids.find(Boolean)
     profile.hidden = !id
     if (!id) return
     const group = linked.name(id)
@@ -1507,7 +1662,7 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
         }
         return {
           Variable: name,
-          [group]: a / count,
+          [t('Group', 'Groupe') + ' · ' + group]: a / count,
           [t('Other rows', 'Autres lignes')]: other ? b / other : null,
           [t('Difference in reference SD', 'Écart en écarts-types de référence')]: other
             ? (a / count - b / other) / fit.scale[j]
@@ -1516,6 +1671,7 @@ function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
       }),
     )
   })
+  return readout
 }
 
 function loadingBars(ctx, bars, sorted, correlation, selected, choose, bound = 1) {
@@ -1539,4 +1695,181 @@ function loadingBars(ctx, bars, sorted, correlation, selected, choose, bound = 1
     const bar = e.target.closest('[data-bar]')
     if (bar) choose(+bar.dataset.bar)
   }
+}
+
+// If Z = T Vᵀ, scores T and eigenvector weights V may be rescaled by
+// reciprocal diagonal factors without changing their cross-product.
+// The separate display magnification multiplies both arrow coordinates equally.
+export function biplotPlane(fit, x, y, n, { factor = 2, correlation = false, contour = false } = {}) {
+  const { scores, eigen } = fit
+  if (
+    x === y ||
+    ![x, y].every((i) => Number.isInteger(i) && i >= 0 && i < scores[0].length) ||
+    !Number.isInteger(n) ||
+    n < 2 ||
+    n > scores.length ||
+    !finite(factor) ||
+    factor <= 0
+  )
+    throw Error('plane')
+  const dx = Math.sqrt(eigen[x].value),
+    dy = Math.sqrt(eigen[y].value)
+  const sx = correlation ? dx : 1,
+    sy = correlation ? dy : 1
+  const xs = scores.map((row) => row[x] / sx)
+  const ys = scores.map((row) => row[y] / sy)
+  const vectors = eigen[x].v.map((v, j) => ({ j, x: factor * sx * v, y: factor * sy * eigen[y].v[j] }))
+  let ellipse = null
+  if (contour) {
+    const distances = seq(n, (i) => Math.hypot(scores[i][x] / dx, scores[i][y] / dy))
+    const radius = percentile(distances, 95)
+    ellipse = { rx: (radius * dx) / sx, ry: (radius * dy) / sy }
+  }
+  const rx = ellipse?.rx || 0,
+    ry = ellipse?.ry || 0
+  const bounds = { xmin: -rx, xmax: rx, ymin: -ry, ymax: ry }
+  function include(a, b) {
+    bounds.xmin = Math.min(bounds.xmin, a)
+    bounds.xmax = Math.max(bounds.xmax, a)
+    bounds.ymin = Math.min(bounds.ymin, b)
+    bounds.ymax = Math.max(bounds.ymax, b)
+  }
+  xs.forEach((v, i) => include(v, ys[i]))
+  vectors.forEach((v) => include(v.x, v.y))
+  const pad = 0.06 * (bounds.xmax - bounds.xmin)
+  bounds.xmin -= pad
+  bounds.xmax += pad
+  return { xs, ys, vectors, factor, ellipse, bounds }
+}
+
+// Vector tips and names have their own hit areas. A vector selection never
+// writes to the linked observation groups, including when a colour is active.
+function vectorOverlay(plane, vars, selected, choose) {
+  const hits = []
+  function overlayPick(x, y) {
+    const hit = hits.find((box) => Math.abs(x - box.x) <= box.w && Math.abs(y - box.y) <= box.h)
+    if (!hit) return false
+    choose(hit.j)
+    return true
+  }
+  function overlay({ cx, px, py, L, R, top, bot }) {
+    hits.length = 0
+    const ox = px(0),
+      oy = py(0)
+    cx.save()
+    cx.beginPath()
+    cx.rect(L, top, R - L, bot - top)
+    cx.clip()
+    cx.lineWidth = 1
+    cx.globalAlpha = 1
+    cx.strokeStyle = 'rgba(38,58,80,.44)'
+    cx.beginPath()
+    cx.moveTo(L, oy)
+    cx.lineTo(R, oy)
+    cx.moveTo(ox, top)
+    cx.lineTo(ox, bot)
+    cx.stroke()
+    if (plane.ellipse) {
+      cx.beginPath()
+      cx.setLineDash([5, 4])
+      cx.strokeStyle = '#46566f'
+      cx.ellipse(
+        ox,
+        oy,
+        Math.abs(px(plane.ellipse.rx) - ox),
+        Math.abs(py(plane.ellipse.ry) - oy),
+        0,
+        0,
+        2 * Math.PI,
+      )
+      cx.stroke()
+      cx.setLineDash([])
+    }
+    const points = plane.vectors
+      .map(({ x, y, j }) => {
+        const a = px(x),
+          b = py(y)
+        return {
+          j,
+          a,
+          b,
+          length: Math.hypot(a - ox, b - oy),
+          angle: Math.atan2(b - oy, a - ox),
+          active: j === selected,
+          color: j === selected ? '#a74408' : '#172e51',
+        }
+      })
+      .sort((a, b) => +b.active - +a.active || b.length - a.length)
+    for (const p of points.slice().reverse()) {
+      const { a, b, length, angle, color, active } = p
+      if (length < 2) continue
+      cx.save()
+      cx.translate(ox, oy)
+      cx.rotate(angle)
+      cx.lineCap = 'round'
+      cx.lineJoin = 'round'
+      const size = Math.min(length * 0.5, active ? 9 : 7)
+      cx.beginPath()
+      cx.moveTo(0, 0)
+      cx.lineTo(length, 0)
+      cx.lineTo(length - size, -size * 0.52)
+      cx.moveTo(length, 0)
+      cx.lineTo(length - size, size * 0.52)
+      cx.strokeStyle = 'rgba(255,255,255,.9)'
+      cx.lineWidth = active ? 5 : 4
+      cx.stroke()
+      cx.strokeStyle = color
+      cx.lineWidth = active ? 2.5 : 1.65
+      cx.stroke()
+      cx.restore()
+    }
+    // Reserve all endpoints, then place a limited number of labels in free
+    // space. The selected variable gets first choice, including a zero vector.
+    const boxes = [{ x: ox, y: oy, w: 6, h: 6 }]
+    for (const { a, b, length, j } of points) {
+      if (length < 2) continue
+      const tip = { x: a, y: b, w: 7, h: 7, j }
+      hits.push(tip)
+      boxes.push(tip)
+    }
+    cx.font = '600 11px system-ui,sans-serif'
+    cx.textBaseline = 'middle'
+    cx.textAlign = 'center'
+    for (const p of points.slice(0, 8)) {
+      if (p.length < 2 && !p.active) continue
+      const label = vars[p.j].length <= 15 ? vars[p.j] : vars[p.j].slice(0, 14) + '…'
+      const w = Math.min(56, (R - L) / 4, cx.measureText(label).width / 2 + 6)
+      let box
+      for (const gap of [4, 18, 34, 54]) {
+        for (const shift of [0, -1, 1, -2, 2, -3, 3, 4]) {
+          const a = p.angle + (shift * Math.PI) / 4
+          const x = Math.max(L + w + 1, Math.min(R - w - 1, p.a + Math.cos(a) * (w + gap + 10)))
+          const y = Math.max(top + 10, Math.min(bot - 10, p.b + Math.sin(a) * (20 + gap)))
+          if (boxes.some((v) => Math.abs(v.x - x) < w + v.w + 2 && Math.abs(v.y - y) < v.h + 11)) continue
+          box = { x, y, w, h: 9, j: p.j }
+          break
+        }
+        if (box) break
+      }
+      if (!box) continue
+      const { x, y } = box
+      boxes.push(box)
+      hits.push(box)
+      cx.strokeStyle = p.color
+      cx.lineWidth = 1
+      cx.beginPath()
+      cx.moveTo(p.a, p.b)
+      cx.lineTo(x, y)
+      cx.setLineDash([2, 3])
+      cx.stroke()
+      cx.setLineDash([])
+      cx.fillStyle = p.active ? '#fff1db' : '#fff'
+      cx.fillRect(x - w, y - 9, 2 * w, 18)
+      cx.strokeRect(x - w, y - 9, 2 * w, 18)
+      cx.fillStyle = p.color
+      cx.fillText(label, x, y + 0.5, 2 * w - 8)
+    }
+    cx.restore()
+  }
+  return { overlay, overlayPick }
 }

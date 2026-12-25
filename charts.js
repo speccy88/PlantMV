@@ -1,6 +1,60 @@
 // Canvas traces keep exact values in the worksheet. Horizontal drag zooms by row.
 export const palette = ['#00867d', '#5365ce', '#ce7619', '#be5481', '#437daf', '#658d30']
 const finite = Number.isFinite
+
+// Index edges by horizontal strip once per gesture. Only points inside
+// the bounding box need an even–odd test, matching the SVG preview.
+export function lassoRegion(vertices) {
+  if (vertices.length < 3) return () => false
+  let left = Infinity,
+    right = -Infinity,
+    top = Infinity,
+    bottom = -Infinity
+  for (const [x, y] of vertices) {
+    if (!finite(x) || !finite(y)) return () => false
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+    top = Math.min(top, y)
+    bottom = Math.max(bottom, y)
+  }
+  if (left === right || top === bottom) return () => false
+  const count = Math.min(64, vertices.length)
+  const strips = Array.from({ length: count }, () => [])
+  const strip = (y) => Math.min(count - 1, Math.floor(((y - top) * count) / (bottom - top)))
+  let [x0, y0] = vertices.at(-1)
+  for (const [x1, y1] of vertices) {
+    if (x0 === x1 && y0 === y1) continue
+    const edge = { x0, y0, x1, y1 }
+    const stop = strip(Math.max(y0, y1))
+    for (let i = strip(Math.min(y0, y1)); i <= stop; i++) strips[i].push(edge)
+    x0 = x1
+    y0 = y1
+  }
+  return (x, y) => {
+    if (!(x >= left && x <= right && y >= top && y <= bottom)) return false
+    let inside = false
+    for (const { x0, y0, x1, y1 } of strips[strip(y)]) {
+      if (y < Math.min(y0, y1) || y > Math.max(y0, y1)) continue
+      const cross = (x - x0) * (y1 - y0) - (x1 - x0) * (y - y0)
+      if (Math.abs(cross) < 1e-8 && x >= Math.min(x0, x1) && x <= Math.max(x0, x1)) return true
+      if (y0 > y !== y1 > y && cross > 0 !== y1 > y0) inside = !inside
+    }
+    return inside
+  }
+}
+
+// Keep freehand paths bounded even if a pointer sends thousands of events.
+function extendLasso(points, x, y, final = false) {
+  const prev = points.at(-1)
+  if (!final && (x - prev[0]) ** 2 + (y - prev[1]) ** 2 < 4) return false
+  if (points.length >= 512) {
+    for (let i = 1; i < 256; i++) points[i] = points[2 * i]
+    points.length = 256
+  }
+  points.push([x, y])
+  return true
+}
+
 export function makeCharts(t, fmt, download, linked) {
   const line = (el, series, labels, options = {}) => draw(el, series, labels, options, 'line')
   const scatter = (el, x, y, options = {}) =>
@@ -45,16 +99,22 @@ export function makeCharts(t, fmt, download, linked) {
     const isLine = kind === 'line',
       isBar = kind === 'bar'
     const selectable = !!(linked && o.rows && o.rows.length === labels.length && !isBar)
-    const rowsAt = (i) => (Array.isArray(o.rows[i]) ? o.rows[i] : [o.rows[i]])
+    let focus = null,
+      origin = null
+    const rowsAt = (i) => {
+      const items = Array.isArray(o.rows[i]) ? o.rows[i] : [o.rows[i]]
+      return focus && !isLine ? items.filter((r) => linked.group(r) === focus) : items
+    }
     const groupAt = (i) => {
       const item = o.rows[i]
       if (!Array.isArray(item)) return linked.group(item)
       for (const row of item) {
         const g = linked.group(row)
-        if (g) return g
+        if (g && (!focus || g === focus)) return g
       }
       return null
     }
+    const visible = (i) => !focus || groupAt(i) === focus
     const band = document.createElement('div')
     band.className = 'brush-preview'
     band.hidden = true
@@ -146,6 +206,9 @@ export function makeCharts(t, fmt, download, linked) {
       render()
     })
     function render() {
+      if (origin) cancel()
+      focus = selectable ? linked.focus?.() : null
+      reset.hidden = from === 0 && to === labels.length
       can.style.touchAction = selectable && linked.mode() ? 'none' : 'pan-y'
       can.dataset.brush = selectable ? linked.mode() || 'inspect' : ''
       can.dataset.marked = '0'
@@ -176,14 +239,21 @@ export function makeCharts(t, fmt, download, linked) {
         cx.fillText(t('No valid values', 'Aucune valeur valide'), 14, H / 2)
         return
       }
+      if (kind === 'scatter' && o.bounds) {
+        if (finite(o.bounds.ymin)) lo = Math.min(lo, o.bounds.ymin)
+        if (finite(o.bounds.ymax)) hi = Math.max(hi, o.bounds.ymax)
+      }
       const pad = (hi - lo || Math.abs(hi) || 1) * 0.08
       lo -= isBar ? 0 : pad
       hi += pad
       const rough = (hi - lo) / 4.5,
         power = 10 ** Math.floor(Math.log10(rough))
       const unit = ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((v) => v * power >= rough) || 10) * power
-      lo = Math.floor(lo / unit) * unit
-      hi = Math.ceil(hi / unit) * unit
+      const equalScale = kind === 'scatter' && o.equalScale
+      if (!equalScale) {
+        lo = Math.floor(lo / unit) * unit
+        hi = Math.ceil(hi / unit) * unit
+      }
       const vals = Array.from(
         { length: Math.min(10, Math.round((hi - lo) / unit) + 1) },
         (_, i) => lo + i * unit,
@@ -194,10 +264,18 @@ export function makeCharts(t, fmt, download, linked) {
           : unit < 0.001 || Math.abs(v) > 99999
             ? v.toExponential(1)
             : fmt(v, Math.max(0, Math.min(4, 1 - Math.floor(Math.log10(unit)))))
-      L = Math.max(o.left || 30, ...vals.map((v) => cx.measureText(axis(v)).width + 10))
+      L = Math.min(W - 30, Math.max(o.left || 30, ...vals.map((v) => cx.measureText(axis(v)).width + 10)))
       R = W - 18
-      py = (v) => bot - ((v - lo) / (hi - lo)) * (bot - top)
       let [min, max] = kind === 'scatter' ? bounds(labels) : [from, to - 1]
+      if (kind === 'scatter' && o.bounds) {
+        if (finite(o.bounds.xmin)) min = Math.min(min, o.bounds.xmin)
+        if (finite(o.bounds.xmax)) max = Math.max(max, o.bounds.xmax)
+      }
+      if (!finite(min) || !finite(max)) {
+        cx.fillStyle = '#748196'
+        cx.fillText(t('No valid values', 'Aucune valeur valide'), 14, H / 2)
+        return
+      }
       if (isBar) {
         min -= 0.5
         max += 0.5
@@ -206,6 +284,21 @@ export function makeCharts(t, fmt, download, linked) {
         min -= 1
         max += 1
       }
+      if (equalScale) {
+        const scale = Math.max((max - min) / (R - L), (hi - lo) / (bot - top))
+        const dx = Math.max(0, (scale * (R - L) - (max - min)) / 2)
+        const dy = Math.max(0, (scale * (bot - top) - (hi - lo)) / 2)
+        min -= dx
+        max += dx
+        lo -= dy
+        hi += dy
+        // Widen the tick interval if the horizontal range sets the scale.
+        const step = unit * Math.max(1, Math.ceil((hi - lo) / (8 * unit)))
+        vals.length = 0
+        const start = Math.ceil(lo / step) * step
+        for (let i = 0; i < 10 && start + i * step <= hi; i++) vals.push(start + i * step)
+      }
+      py = (v) => bot - ((v - lo) / (hi - lo)) * (bot - top)
       px = (v) => L + ((v - min) / (max - min)) * (R - L)
       cx.textAlign = 'right'
       cx.textBaseline = 'middle'
@@ -220,11 +313,16 @@ export function makeCharts(t, fmt, download, linked) {
         cx.stroke()
       })
       cx.textAlign = 'center'
-      const ticks = Math.max(1, Math.min(to - from - 1, Math.floor((R - L) / 77)))
+      const ticks =
+        kind !== 'scatter' && to - from === 1
+          ? 0
+          : Math.max(1, Math.min(to - from - 1, Math.floor((R - L) / 77)))
       for (let i = 0; i <= ticks; i++) {
-        const x = min + ((max - min) * i) / ticks
+        const x = ticks ? min + ((max - min) * i) / ticks : from
         const v =
-          kind === 'scatter' ? number(x) : tick(labels[Math.min(to - 1, Math.max(from, Math.round(x)))])
+          kind === 'scatter'
+            ? number(Math.abs(x) < (max - min) * 1e-12 ? 0 : x)
+            : tick(labels[Math.min(to - 1, Math.max(from, Math.round(x)))])
         cx.fillText(
           v,
           Math.min(W - cx.measureText(v).width / 2 - 1, Math.max(cx.measureText(v).width / 2, px(x))),
@@ -239,6 +337,7 @@ export function makeCharts(t, fmt, download, linked) {
         cx.lineWidth = o.width || 1.65
         cx.lineJoin = 'round'
         if (isLine) {
+          cx.globalAlpha = focus ? 0.21 : 1
           let start = null,
             end
           function flush() {
@@ -273,6 +372,7 @@ export function makeCharts(t, fmt, download, linked) {
             end = j
           }
           flush()
+          cx.globalAlpha = 1
         } else if (isBar) {
           const w = (R - L) / labels.length
           values.forEach((v, j) => {
@@ -282,7 +382,7 @@ export function makeCharts(t, fmt, download, linked) {
         } else {
           cx.globalAlpha = 0.52
           values.forEach((v, j) => {
-            if (!finite(labels[j]) || !finite(v)) return
+            if (!finite(labels[j]) || !finite(v) || !visible(j)) return
             cx.beginPath()
             cx.arc(px(labels[j]), py(v), 2.7, 0, 2 * Math.PI)
             cx.fill()
@@ -293,23 +393,29 @@ export function makeCharts(t, fmt, download, linked) {
       if (selectable) {
         let count = 0
         const step = (R - L) / Math.max(1, to - from - 1)
+        // For dense, multi-channel trends, colour the time band and retain
+        // the individual trace colours. An isolated observation still gets dots.
+        const bandsOnly = isLine && step < 3 && !focus && series.length - hidden.size > 1
         cx.save()
         cx.beginPath()
         cx.rect(L - 5, top - 5, R - L + 10, bot - top + 10)
         cx.clip()
         for (let j = from; j < to; j++) {
           const g = groupAt(j)
-          if (!g) continue
+          if (!g || (focus && g !== focus)) continue
+          if (!isLine && (!finite(labels[j]) || !finite(series[0].values[j]))) continue
           const x = px(isLine ? j : labels[j])
           if (!finite(x)) continue
           const hue = linked.color(g)
           count++
           cx.fillStyle = hue
           if (isLine) {
-            cx.globalAlpha = 0.12
+            cx.globalAlpha = 0.14 * Math.min(1, step)
             cx.fillRect(x - step / 2, top, Math.max(step, 1), bot - top)
             cx.globalAlpha = 0.92
             cx.fillRect(x - step / 2, top, Math.max(step, 2), 4)
+            if (bandsOnly && ((j > from && groupAt(j - 1) === g) || (j + 1 < to && groupAt(j + 1) === g)))
+              continue
           }
           series.forEach(({ values }, i) => {
             const val = values[j]
@@ -334,20 +440,26 @@ export function makeCharts(t, fmt, download, linked) {
         can.dataset.marked = String(count)
         cx.restore()
       }
-      reset.hidden = from === 0 && to === labels.length
+      if (o.overlay) {
+        cx.save()
+        try {
+          o.overlay({ cx, px, py, L, R, top, bot, W, H })
+        } finally {
+          cx.restore()
+        }
+      }
     }
     function hide() {
       bar.hidden = tip.hidden = true
     }
     const index = (x) =>
       Math.max(from, Math.min(to - 1, Math.round(from + ((x - L) / (R - L)) * (to - from - 1))))
-    let origin = null
     function nearby(x, y) {
       let distance = Infinity,
         closest = null
       labels.forEach((v, k) => {
         const val = series[0].values[k]
-        if (!finite(v) || !finite(val)) return
+        if (!finite(v) || !finite(val) || !visible(k)) return
         const d = (px(v) - x) ** 2 + (py(val) - y) ** 2
         if (d < distance) {
           distance = d
@@ -366,17 +478,37 @@ export function makeCharts(t, fmt, download, linked) {
         isLine ? bot : Math.max(origin.y, y),
       ]
     }
+    // SVG sits above the canvas while drawing. Moving a finger updates only
+    // this path, without rescanning data or redrawing the scatter plot.
+    function previewLasso(points, hue) {
+      const ns = 'http://www.w3.org/2000/svg'
+      const svg = document.createElementNS(ns, 'svg')
+      svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2'
+      svg.setAttribute('aria-hidden', 'true')
+      svg.setAttribute('class', 'lasso-preview')
+      const polygon = document.createElementNS(ns, 'polygon')
+      polygon.setAttribute('fill-rule', 'evenodd')
+      polygon.setAttribute('fill', hue)
+      polygon.setAttribute('fill-opacity', '0.14')
+      polygon.setAttribute('stroke', hue)
+      polygon.setAttribute('stroke-width', '2')
+      polygon.setAttribute('stroke-linejoin', 'round')
+      svg.append(polygon)
+      graph.append(svg)
+      return { draw: () => polygon.setAttribute('points', points.join(' ')), remove: () => svg.remove() }
+    }
     can.onpointermove = (e) => {
-      if (!px) return
+      if (!px || (origin && e.pointerId !== origin.id)) return
       const x = e.offsetX
-      let j = isBar ? Math.max(0, Math.min(to - 1, Math.floor(((x - L) / (R - L)) * to))) : index(x)
-      if (kind === 'scatter') {
-        j = nearby(x, e.offsetY).closest
-        if (j == null) return
-      }
-      if (origin && selectable && linked.mode()) {
+      if (origin && Math.hypot(origin.x - x, origin.y - e.offsetY) >= 5) origin.moved = true
+      if (origin?.mode) {
+        hide()
+        if (origin.points) {
+          if (extendLasso(origin.points, x, e.offsetY)) origin.preview.draw()
+          return
+        }
         const [x0, x1, y0, y1] = selectionBounds(e)
-        const hue = linked.color(linked.mode())
+        const hue = linked.color(origin.mode)
         band.style.cssText =
           'left:' +
           x0 +
@@ -392,8 +524,12 @@ export function makeCharts(t, fmt, download, linked) {
           hue +
           '22'
         band.hidden = false
-        hide()
         return
+      }
+      let j = isBar ? Math.max(0, Math.min(to - 1, Math.floor(((x - L) / (R - L)) * to))) : index(x)
+      if (kind === 'scatter') {
+        j = nearby(x, e.offsetY).closest
+        if (j == null) return hide()
       }
       tip.hidden = false
       bar.hidden = kind === 'scatter'
@@ -425,48 +561,59 @@ export function makeCharts(t, fmt, download, linked) {
     function cancel() {
       hide()
       band.hidden = true
+      origin?.preview?.remove()
       origin = drag = null
     }
     can.onpointerleave = () => {
       if (!origin) hide()
     }
-    can.onpointercancel = cancel
-    can.onlostpointercapture = () => {
-      if (origin) cancel()
+    can.onpointercancel = can.onlostpointercapture = (e) => {
+      if (origin?.id === e.pointerId) cancel()
     }
     can.onpointerdown = (e) => {
-      if (!px || e.button !== 0 || !e.isPrimary) return
+      if (!px || origin || e.button !== 0 || !e.isPrimary) return
       drag = index(e.offsetX)
-      origin = { x: e.offsetX, y: e.offsetY, id: e.pointerId }
+      origin = { x: e.offsetX, y: e.offsetY, id: e.pointerId, mode: selectable && linked.mode() }
+      if (origin.mode && kind === 'scatter' && linked.shape?.() === 'lasso') {
+        origin.points = [[origin.x, origin.y]]
+        origin.preview = previewLasso(origin.points, linked.color(origin.mode))
+      }
       can.setPointerCapture(e.pointerId)
       can.onpointermove(e)
     }
     can.onpointerup = (e) => {
       if (!origin || e.pointerId !== origin.id || !px) return
       const j = index(e.offsetX)
-      const click = Math.hypot(origin.x - e.offsetX, origin.y - e.offsetY) < 5
-      if (selectable && linked.mode()) {
+      const click = !origin.moved && Math.hypot(origin.x - e.offsetX, origin.y - e.offsetY) < 5
+      if (click && o.overlayPick?.(e.offsetX, e.offsetY)) return cancel()
+      if (origin?.mode) {
+        const { points, mode } = origin
         const chosen = []
+        let pick = null
         if (isLine) {
           for (let k = Math.min(j, drag); k <= Math.max(j, drag); k++) chosen.push(...rowsAt(k))
         } else if (click) {
           const { closest, distance } = nearby(e.offsetX, e.offsetY)
           if (closest != null && distance <= 225) {
             chosen.push(...rowsAt(closest))
-            o.onPick?.(closest)
+            pick = closest
           }
         } else {
           const [x0, x1, y0, y1] = selectionBounds(e)
+          if (points) extendLasso(points, e.offsetX, e.offsetY, true)
+          const contains = points ? lassoRegion(points) : (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1
           labels.forEach((v, k) => {
             const w = series[0].values[k]
-            if (!finite(v) || !finite(w)) return
+            if (!finite(v) || !finite(w) || !visible(k)) return
             const x = px(v),
               y = py(w)
-            if (x >= x0 && x <= x1 && y >= y0 && y <= y1) chosen.push(...rowsAt(k))
+            if (contains(x, y)) chosen.push(...rowsAt(k))
           })
         }
-        linked.apply(chosen.filter(Boolean))
-      } else if (isLine && !click && Math.abs(j - drag) > 3) {
+        cancel()
+        if (chosen.length) linked.apply(chosen.filter(Boolean), mode)
+        if (pick !== null) o.onPick?.(pick)
+      } else if (isLine && !click && Math.abs(origin.x - e.offsetX) >= 5 && to - from > 1) {
         from = Math.min(j, drag)
         to = Math.max(j, drag) + 1
         zoom()

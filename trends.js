@@ -33,6 +33,7 @@ export function renderTrends(ctx) {
       <div class="row">
         <h2>${t('Highlighted observations', 'Observations surlignées')}</h2>
         <button data-pca-scores>${t('Open PCA scores', 'Voir les scores ACP')}</button>
+        <button data-open-groups>${t('Compare groups', 'Comparer les groupes')}</button>
         <button data-comparison-csv disabled>${t('Comparison', 'Comparaison')} ↓ CSV</button>
       </div>
       <div class="row" data-counts aria-live="polite"></div>
@@ -75,6 +76,7 @@ export function renderTrends(ctx) {
     colorColumn = t('Colour', 'Couleur'),
     unmarked = linked.name(null)
 
+  $('[data-open-groups]').onclick = () => ctx.go('compare')
   $('[data-pca-scores]').onclick = () => {
     ctx.go('pca')
     document.querySelector('#root [data-scores]')?.closest('section')?.scrollIntoView({ block: 'start' })
@@ -158,8 +160,8 @@ export function renderTrends(ctx) {
           'Chaque écart correspond à la moyenne du groupe moins celle des lignes sans surlignage, en unités d’origine. Les effectifs excluent les valeurs manquantes de chaque variable.',
         )
       : t(
-          'Every visible row is highlighted. Leave some rows unmarked to compare means.',
-          'Toutes les lignes visibles sont surlignées. Laissez des lignes sans surlignage pour comparer les moyennes.',
+          'Every row is highlighted. Use Compare groups to compare two colours directly.',
+          'Toutes les lignes sont surlignées. Utilisez Comparer les groupes pour comparer deux couleurs.',
         )
   }
 

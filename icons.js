@@ -3,6 +3,7 @@ const paths = {
   data: 'M3 4h18v16H3zM3 9h18M3 14h18M9 9v11M15 9v11',
   prepare: 'M4 6h8m4 0h4M4 12h3m4 0h9M4 18h10m4 0h2 M12 4h4v4h-4zM7 10h4v4H7zM14 16h4v4h-4z',
   trends: 'M3 20V4m0 16h18M6 15l5-6 4 4 6-9',
+  compare: 'M12 3v18M3 5h6v4H3zM15 5h4v4h-4zM5 14h4v4H5zM15 14h6v4h-6z',
   corr: 'M4 3v17h17M8 15h.1M10 10h.1M14 13h.1M17 7h.1M19 10h.1M13 6h.1',
   trials: 'M9 3h6M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M8 14h8',
   events: 'M3 17h18l-2-3V9a7 7 0 0 0-14 0v5zM10 21h4M12 2V1',
