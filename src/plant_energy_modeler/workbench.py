@@ -77,6 +77,8 @@ from plant_energy_modeler.recipes import (
     OutlierFlagDefinition,
     OutlierMethod,
     OutlierTail,
+    ReferencePopulation,
+    ReferencePopulationKind,
     load_feature_recipe,
     load_filter_recipe,
 )
@@ -951,10 +953,16 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
             periods=1,
         ),
     ]
+    cutoff = starts[80].to_pydatetime()
     flags = [
         OutlierFlagDefinition(
             name="target_iqr_flag",
             column="target_energy_mwh",
+            reference=ReferencePopulation(
+                kind=ReferencePopulationKind.DATE_RANGE,
+                start_utc=starts[1].to_pydatetime(),
+                end_utc=cutoff,
+            ),
             method=OutlierMethod.IQR,
             multiplier=1.5,
             tail=OutlierTail.BOTH,
@@ -1018,7 +1026,6 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
         ),
     ]
     feature_run = run_features_and_filters(layout.root, features, flags, filters)
-    cutoff = starts[80].to_pydatetime()
     model, candidate = save_candidate(
         layout.root,
         run_name="Candidat exemple assaini",

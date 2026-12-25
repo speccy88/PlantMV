@@ -126,6 +126,12 @@ _FUNCTION_TOPICS = (
     "Prévoir une cible à partir des mesures du procédé",
     "Surveiller les écarts à une référence de fonctionnement sain",
     "Reconstituer un capteur pendant une panne simulée",
+    "Études statistiques et dictionnaire des mesures",
+    "Variance représentée par capteur",
+    "Comparer des campagnes et évaluer les alarmes",
+    "Références des drapeaux et exclusions",
+    "Validation et interprétation des résultats énergétiques",
+    "Examiner une régression OLS",
     "Artefacts à conserver",
 )
 
@@ -194,7 +200,9 @@ def _choose(
 
 def _show_training_text(text: str) -> None:
     start = 0
-    for image in re.finditer(r"^!\[([^\]\n]+)\]\((images/[\w.-]+\.png)\)$", text, re.MULTILINE):
+    for image in re.finditer(
+        r"^!\[([^\]\n]+)\]\((images/(?:guide/)?[\w.-]+\.png)\)$", text, re.MULTILINE
+    ):
         if paragraph := text[start : image.start()].strip():
             st.markdown(paragraph)
         st.image(_DOCS / image[2], caption=image[1], width="stretch", output_format="PNG")

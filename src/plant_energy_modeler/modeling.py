@@ -14,11 +14,46 @@ from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import ModelingError
 from plant_energy_modeler.features import PERIOD_START_UTC
 from plant_energy_modeler.metrics import ModelPeriod
-from plant_energy_modeler.model_config import ModelRunRecipe, SplitKind
-from plant_energy_modeler.recipes import FeatureSetRecipe
+from plant_energy_modeler.model_config import ChronologicalSplit, ModelRunRecipe, SplitKind
+from plant_energy_modeler.recipes import FeatureSetRecipe, FilterOperation, FilterSetRecipe
 
 OUTSIDE_SPLIT = "outside_split"
 NOT_ELIGIBLE = "not_eligible"
+
+
+def split_reference_issues(filters: FilterSetRecipe, split: ChronologicalSplit) -> list[str]:
+    """Check learned exclusion limits against declared boundaries, before inspecting outcomes.
+
+    References use prepared, nonmissing readings before exclusion. Use the declared
+    training end even if every observation near the cutoff happens to be excluded.
+    A descriptive flag on its own does not change the common sample.
+    """
+    excluded = {
+        rule.flag_name
+        for rule in filters.filters
+        if rule.active and rule.operation == FilterOperation.EXCLUDE_FLAGGED
+    }
+    end = split.cutoff_utc or split.train_end_utc
+    assert end is not None
+    issues = []
+    for flag in filters.ordered_flags():
+        if not flag.active or flag.name not in excluded:
+            continue
+        ref = flag.reference
+        if ref.end_utc is None or pd.Timestamp(ref.end_utc) > pd.Timestamp(end):
+            issues.append(
+                f"« {flag.name} » doit avoir une fin de référence exclusive au plus tard "
+                f"le {end.isoformat()} (fin de l'entraînement)."
+            )
+        if split.train_start_utc is not None and (
+            ref.start_utc is None
+            or pd.Timestamp(ref.start_utc) < pd.Timestamp(split.train_start_utc)
+        ):
+            issues.append(
+                f"« {flag.name} » doit commencer au plus tôt le "
+                f"{split.train_start_utc.isoformat()} (début de l'entraînement)."
+            )
+    return issues
 
 
 class ModelTermLineage(StrictModel):

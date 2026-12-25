@@ -392,6 +392,9 @@ def _projections(
         group_editor = st.container()
     st.markdown("#### Résumé du modèle ACP (R² et Q²)", help=PANEL_HELP["pca_variance"])
     render_variance(validation, view.key)
+    from association_view import render_coverage
+
+    render_coverage(model, frame, reference_rows, validation_rows, view.key)
     if st.checkbox("Examiner une composante", key=f"pca_summary_enabled_{view.key}"):
         render_component_summary(model, projection, reference_rows, time, view, display)
     if st.checkbox("Examiner la validation du modèle", key=f"pca_validation_enabled_{view.key}"):
@@ -574,6 +577,16 @@ def prepare_sheet_pca(
         )
     series = frame.set_axis(pd.RangeIndex(len(frame)))
     numeric = _numeric_candidates(series)
+    if display is not None:
+        from plant_energy_modeler.study import QUANTITATIVE, load_dictionary, source_folder
+
+        roles = load_dictionary(source_folder(root, display.observation_key)).tags
+        numeric = [c for c in numeric if c not in roles or roles[c].role in QUANTITATIVE]
+        if roles:
+            series.attrs["plantmv_units"] = {
+                **series.attrs.get("plantmv_units", {}),
+                **{c: tag.unit for c, tag in roles.items() if tag.unit},
+            }
     if len(numeric) < 2:
         st.info("La source doit contenir au moins deux variables numériques qui varient.")
         return

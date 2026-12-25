@@ -308,6 +308,12 @@ def _reference_masks(
     return population, population & values.notna()
 
 
+def flag_reference_rows(frame: pd.DataFrame, definition: OutlierFlagDefinition) -> pd.Series:
+    """Recover which saved readings contributed to the limits, without refitting."""
+    _, used = _reference_masks(frame, definition, frame[definition.column])
+    return used & definition.active
+
+
 def _tail_mask(values: pd.Series, lower: float, upper: float, tail: OutlierTail) -> pd.Series:
     if tail == OutlierTail.LOWER:
         return values.notna() & values.lt(lower)

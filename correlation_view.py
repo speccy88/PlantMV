@@ -277,7 +277,18 @@ def render_correlations(
     )
     display.save(correlation_scope=scope)
     source = project_frame if scope == "project" and project_frame is not None else frame
+    from plant_energy_modeler.study import QUANTITATIVE, load_dictionary, source_folder
+
+    dictionary = load_dictionary(source_folder(display.file.parent.parent, display.observation_key))
     measurements = correlation_measurements(source)
+    if dictionary.tags:
+        measurements = measurements[
+            [
+                c
+                for c in measurements
+                if c not in dictionary.tags or dictionary.tags[c].role in QUANTITATIVE
+            ]
+        ]
     numeric = measurements.columns.tolist()
     variables = numeric
     if scope == "project":
@@ -310,6 +321,13 @@ def render_correlations(
         x, y, coefficient = render_reference_correlations(visible, display, key)
     else:
         x, y, coefficient = _matrix_view(visible, display, key)
+    with st.expander(
+        "Spearman et corrélation partielle", key=key + "_common", on_change="rerun"
+    ) as adjusted:
+        if adjusted.open:
+            from association_view import render_pair_review
+
+            render_pair_review(visible.set_axis(rows), view, display, x, y, key)
     regression = st.checkbox(
         "Afficher la droite de régression",
         value=display.settings.correlation_regression,

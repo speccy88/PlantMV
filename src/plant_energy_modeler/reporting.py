@@ -8,6 +8,7 @@ import io
 import json
 import math
 from dataclasses import dataclass
+from datetime import UTC
 from typing import Any, Literal
 
 import numpy as np
@@ -17,7 +18,11 @@ from pydantic import Field
 
 from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import PersistenceError
+from plant_energy_modeler.features import flag_reference_rows
+from plant_energy_modeler.model_config import ChronologicalSplit
+from plant_energy_modeler.modeling import split_reference_issues
 from plant_energy_modeler.pls import PLS_HQ_STATUS
+from plant_energy_modeler.recipes import FilterOperation, FilterSetRecipe
 from plant_energy_modeler.workbench import SavedCandidate
 
 KNOWN_LIMITATIONS_FR = (
@@ -25,14 +30,25 @@ KNOWN_LIMITATIONS_FR = (
     "Le décompte Hydro-Québec des variables composites demeure une décision ouverte.",
     "Une seule séparation chronologique entraînement/validation est offerte en P0.",
     "Les filtres sont choisis par l'ingénieur; ils ne sont pas optimisés automatiquement.",
-    "Le prototype configure les drapeaux IQR/écart-type actifs sur leur population de référence "
-    "P0 par défaut; l'interface n'expose pas encore les variantes de population ou un état inactif.",
+    "La référence des drapeaux utilise les mesures non manquantes avant les filtres. "
+    "Une exclusion selon la cible peut modifier la population évaluée en validation.",
     "Les unités sont des étiquettes et ne font pas l'objet d'une validation dimensionnelle.",
     "Les bandes VIF sont des heuristiques de l'application; le guide ne fixe pas un seuil unique.",
     "Durbin-Watson est présenté pour revue; le guide demande une valeur approximativement égale à 2.",
     "Les artefacts P0 sont lisibles et rejouables, mais ne constituent pas un gel cryptographique.",
     "Aucun calcul de CUSUM, FSU ou d'économies vérifiées n'est inclus dans ce prototype.",
 )
+
+CORRELATION_SCOPES = {
+    "train": "Entraînement",
+    "validation": "Validation",
+    "pooled": "Ensemble descriptif (entraînement et validation)",
+}
+CORRELATION_SHEETS = {
+    "train": "Correlation",
+    "validation": "Correlation_Validation",
+    "pooled": "Correlation_Ensemble",
+}
 
 
 class WorkbenchWarning(StrictModel):
@@ -81,6 +97,115 @@ class ReportTables:
     charts: ChartFrames
     ols_status_label: str
     pls_status_label: str
+    ols_level: str
+    correlations: dict[str, pd.DataFrame]
+    correlation_labels: dict[str, str]
+    reference_limits: pd.DataFrame
+    reference_membership: pd.DataFrame
+
+
+def screening_status(assessment: object) -> tuple[str, str]:
+    """Render the saved screening state without reapplying statistical thresholds."""
+    fields = assessment if isinstance(assessment, dict) else {}
+    status = fields.get("overall_status")
+    checks = fields.get("checks")
+    pending = [
+        str(item.get("name", "contrôle"))
+        for item in (checks if isinstance(checks, list) else [])
+        if isinstance(item, dict) and item.get("status") in ("manual_review", "not_evaluated")
+    ]
+    failed = any(
+        isinstance(item, dict) and item.get("status") == "failed"
+        for item in (checks if isinstance(checks, list) else [])
+    )
+    if status == "failed" or failed:
+        level, summary = "error", "Au moins un critère OLS a échoué."
+    elif status == "passed":
+        level = "warning" if pending else "success"
+        summary = "Les critères quantitatifs OLS évalués sont satisfaits."
+    elif status == "manual_review":
+        level, summary = "warning", "Les critères OLS exigent une revue manuelle."
+    else:
+        level, summary = "info", "Le bilan OLS est incomplet ou indisponible."
+    if pending:
+        summary += " Contrôles en attente de revue ou non évalués — " + ", ".join(pending) + "."
+    return level, summary + " La validité complète selon Hydro-Québec reste à confirmer."
+
+
+def _reference_tables(
+    candidate: SavedCandidate,
+    filter_recipe: dict[str, Any],
+    model_recipe: dict[str, Any],
+    feature_recipe: dict[str, Any],
+) -> tuple[pd.DataFrame, pd.DataFrame, tuple[WorkbenchWarning, ...]]:
+    """Show frozen limits and recover their UTC identifiers from candidate-local inputs."""
+    if not filter_recipe.get("flags"):
+        return pd.DataFrame(), pd.DataFrame(), ()
+    filters = FilterSetRecipe.model_validate(filter_recipe)
+    split = ChronologicalSplit.model_validate(model_recipe["split"])
+    issues = split_reference_issues(filters, split)
+    warnings: tuple[WorkbenchWarning, ...] = ()
+    if issues:
+        warnings = (
+            WorkbenchWarning(
+                code="unprotected_exclusion",
+                level="warning",
+                title_fr="Référence d’exclusion hors entraînement",
+                message_fr=" ".join(issues)
+                + " Le candidat historique est affiché sans réajustement.",
+                provenance="Référence enregistrée et séparation chronologique",
+            ),
+        )
+    used = {
+        f.flag_name
+        for f in filters.filters
+        if f.active and f.operation == FilterOperation.EXCLUDE_FLAGGED
+    }
+    inputs = candidate.report_inputs
+    aggregation = inputs.project.get("aggregation", {})
+    units = {
+        row["column"]: row.get("unit_label")
+        for row in aggregation.get("process_aggregations", aggregation.get("process_columns", []))
+        if isinstance(row, dict) and "column" in row
+    }
+    units.update(
+        {item["name"]: item.get("unit_label") for item in feature_recipe.get("features", [])}
+    )
+    units["target_energy_mwh"] = "MWh"
+    audits = {
+        item["name"]: item
+        for item in inputs.filter_manifest.get("result", {}).get("outlier_flag_audits", [])
+    }
+    membership = inputs.prepared_features[["period_start_utc"]].copy()
+    rows = []
+    for flag in filters.ordered_flags():
+        if not flag.active:
+            continue
+        audit = audits.get(flag.name, {})
+        ref = flag_reference_rows(inputs.prepared_features, flag)
+        if int(ref.sum()) != audit.get("reference_nonmissing_count"):
+            raise PersistenceError(f"Référence incohérente pour le drapeau {flag.name}.")
+        membership[f"ref · {flag.name}"] = ref
+        rows.append(
+            {
+                "Drapeau": flag.name,
+                "Rôle": "Exclusion" if flag.name in used else "Aperçu",
+                "Variable": flag.column,
+                "Unité": units.get(flag.column) or "Non précisée",
+                "Méthode": flag.method.value,
+                "Côté": flag.tail.value,
+                "Début inclus UTC": flag.reference.start_utc.astimezone(UTC).isoformat()
+                if flag.reference.start_utc
+                else "Sans borne",
+                "Fin exclue UTC": flag.reference.end_utc.astimezone(UTC).isoformat()
+                if flag.reference.end_utc
+                else "Sans borne",
+                "N": int(ref.sum()),
+                "Borne basse": audit["thresholds"]["lower"],
+                "Borne haute": audit["thresholds"]["upper"],
+            }
+        )
+    return pd.DataFrame(rows), membership if rows else pd.DataFrame(), warnings
 
 
 def _flatten(prefix: str, value: object, rows: list[dict[str, str]]) -> None:
@@ -118,7 +243,7 @@ def _record_frame(records: object) -> pd.DataFrame:
             {
                 key: (
                     json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
-                    if isinstance(value, (dict, list))
+                    if isinstance(value, dict | list)
                     else value
                 )
                 for key, value in record.items()
@@ -178,11 +303,11 @@ def collect_workbench_warnings(
     if isinstance(ols, dict):
         infinite = bool(ols.get("maximum_vif_is_infinite", False))
         maximum = ols.get("maximum_vif")
-        high = infinite or (isinstance(maximum, (int, float)) and float(maximum) >= 5.0)
+        high = infinite or (isinstance(maximum, int | float) and float(maximum) >= 5.0)
         if high:
             if infinite:
                 rendered = "infini"
-            elif isinstance(maximum, (int, float)):
+            elif isinstance(maximum, int | float):
                 rendered = f"{float(maximum):.2f}"
             else:  # defensive: high can only be true through the two branches above
                 rendered = "indisponible"
@@ -222,19 +347,48 @@ def collect_workbench_warnings(
     return tuple(warnings)
 
 
-def _correlation(candidate: SavedCandidate, model_recipe: dict[str, Any]) -> pd.DataFrame:
+def _correlations(
+    candidate: SavedCandidate, model_recipe: dict[str, Any]
+) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
     target = model_recipe.get("target_column")
     terms = model_recipe.get("model_terms")
     if not isinstance(target, str) or not isinstance(terms, list):
         raise PersistenceError("Saved candidate recipe lacks correlation inputs")
-    features = candidate.report_inputs.prepared_features.copy(deep=True)
+    columns = [target, *[str(item) for item in terms]]
+    features = candidate.report_inputs.prepared_features.set_index("period_start_utc")
     mask = candidate.model_rows.loc[
         candidate.model_rows["selected_for_model"].astype(bool),
-        ["period_start_utc"],
+        ["period_start_utc", "split"],
     ]
-    selected = features.merge(mask, on="period_start_utc", how="inner", validate="one_to_one")
-    columns = [target, *[str(item) for item in terms]]
-    return selected.loc[:, columns].corr(method="pearson")
+    if not mask["split"].isin(("train", "validation")).all():
+        raise PersistenceError("Une ligne sélectionnée n’a pas de période de modèle.")
+    if not features.index.is_unique or not mask["period_start_utc"].is_unique:
+        raise PersistenceError("Des identifiants de période dupliqués empêchent le calcul.")
+    selected = features.reindex(index=mask["period_start_utc"], columns=columns)
+    if not np.isfinite(selected.to_numpy(dtype=float, na_value=np.nan)).all():
+        raise PersistenceError("Les valeurs du modèle sauvegardé sont manquantes ou non finies.")
+    matrices, labels = {}, {}
+    for key, name in CORRELATION_SCOPES.items():
+        rows = selected if key == "pooled" else selected.loc[mask["split"].eq(key).to_numpy()]
+        matrices[key] = rows.corr(method="pearson")
+        labels[key] = f"{name} · n = {len(rows)}"
+    return matrices, labels
+
+
+def _correlation(
+    candidate: SavedCandidate, model_recipe: dict[str, Any], scope: str = "train"
+) -> pd.DataFrame:
+    """Return the training matrix by default. Pooling must be requested explicitly."""
+    return _correlations(candidate, model_recipe)[0][scope]
+
+
+def correlation_long_frame(correlation: pd.DataFrame) -> pd.DataFrame:
+    return (
+        correlation.rename_axis(index="variable_y", columns="variable_x")
+        .stack(future_stack=True)
+        .rename("correlation")
+        .reset_index()
+    )
 
 
 def _chart_frames(candidate: SavedCandidate, correlation: pd.DataFrame) -> ChartFrames:
@@ -254,12 +408,7 @@ def _chart_frames(candidate: SavedCandidate, correlation: pd.DataFrame) -> Chart
         var_name="method",
         value_name="residual_actual_minus_predicted",
     )
-    correlation_long = (
-        correlation.rename_axis(index="variable_y", columns="variable_x")
-        .stack(future_stack=True)
-        .rename("correlation")
-        .reset_index()
-    )
+    correlation_long = correlation_long_frame(correlation)
     vip = candidate.pls_terms.loc[:, ["term", "vip"]].sort_values(
         "vip", ascending=False, kind="stable"
     )
@@ -356,8 +505,13 @@ def build_report_tables(candidate: SavedCandidate) -> ReportTables:
             "pls.inference_limitation": pls.get("inference_limitation"),
         }
     )
-    correlation = _correlation(candidate, model_recipe)
-    warnings = collect_workbench_warnings(quality, candidate.manifest)
+    correlations, labels = _correlations(candidate, model_recipe)
+    correlation = correlations["train"]
+    limits, membership, reference_warnings = _reference_tables(
+        candidate, filter_recipe, model_recipe, feature_recipe
+    )
+    warnings = collect_workbench_warnings(quality, candidate.manifest) + reference_warnings
+    ols_level, ols_label = screening_status(assessment)
     charts = _chart_frames(candidate, correlation)
     return ReportTables(
         configuration=configuration,
@@ -380,14 +534,15 @@ def build_report_tables(candidate: SavedCandidate) -> ReportTables:
         pls_scores=candidate.pls_scores.copy(deep=True),
         pls_components=candidate.pls_components.copy(deep=True),
         correlation=correlation,
+        correlations=correlations,
+        correlation_labels=labels,
+        reference_limits=limits,
+        reference_membership=membership,
         warnings=warnings,
         limitations=KNOWN_LIMITATIONS_FR,
         charts=charts,
-        ols_status_label=str(
-            assessment.get("candidate_label", "OLS candidate — status unavailable")
-            if isinstance(assessment, dict)
-            else "OLS candidate — status unavailable"
-        ),
+        ols_level=ols_level,
+        ols_status_label=ols_label,
         pls_status_label=str(pls.get("method_acceptance_status", PLS_HQ_STATUS)),
     )
 
@@ -399,7 +554,7 @@ def _html_safe_scalar(value: object) -> object:
         missing = pd.isna(value)
     except (TypeError, ValueError):
         missing = False
-    if isinstance(missing, (bool, np.bool_)) and bool(missing):
+    if isinstance(missing, bool | np.bool_) and bool(missing):
         return "—"
     return value
 
@@ -474,6 +629,19 @@ def render_html_report(candidate: SavedCandidate, tables: ReportTables | None = 
         for item in view.warnings
     )
     limitations_html = "".join(f"<li>{html.escape(item)}</li>" for item in view.limitations)
+    correlation_html = "".join(
+        f"<h3>{html.escape(view.correlation_labels[key])}</h3>"
+        f'<div class="table-wrap">{_table_html(matrix.reset_index())}</div>'
+        for key, matrix in view.correlations.items()
+    )
+    references_html = ""
+    if not view.reference_limits.empty:
+        references_html = (
+            "<h3>Références des drapeaux avant filtrage</h3>"
+            f'<div class="table-wrap">{_table_html(view.reference_limits)}</div>'
+            "<details><summary>Périodes utilisées pour calculer chaque seuil</summary>"
+            f'<div class="table-wrap">{_table_html(view.reference_membership)}</div></details>'
+        )
     prediction_chart = _svg_chart(
         view.predictions,
         ["actual", "ols_predicted", "pls_predicted"],
@@ -502,6 +670,8 @@ color:white; padding:28px; border-radius:16px; }} h1 {{ margin:0 0 6px; }} h2 {{
 border-bottom:2px solid var(--teal); padding-bottom:6px; }} h3 {{ margin-top:24px; }}
 .status {{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:18px 0; }}
 .card {{ background:white; border:1px solid var(--line); border-radius:10px; padding:14px; }}
+.card.error {{ border-left:5px solid #9b2226; }} .card.warning {{ border-left:5px solid #b47400; }}
+.card.success {{ border-left:5px solid #0b6e75; }} .card.info {{ border-left:5px solid #23669a; }}
 .data-table {{ width:100%; border-collapse:collapse; background:white; font-size:12px; }}
 .data-table th,.data-table td {{ border:1px solid var(--line); padding:6px; text-align:left;
 vertical-align:top; }} .data-table th {{ background:#dcefed; position:sticky; top:0; }}
@@ -517,8 +687,8 @@ margin-top:36px; }}
 <header><h1>PlantMV — rapport de candidat</h1><p>Projet : {html.escape(configured_project_name)} ·
 Dossier : {html.escape(candidate.project_root.name)} · Candidat : {html.escape(candidate.run_name)} ·
 ID : {html.escape(candidate.candidate_id)}</p></header>
-<section class="status"><div class="card"><strong>OLS</strong><br>{html.escape(view.ols_status_label)}</div>
-<div class="card"><strong>PLS</strong><br>{html.escape(view.pls_status_label)}</div></section>
+<section class="status"><div class="card {view.ols_level}"><strong>OLS</strong><br>{html.escape(view.ols_status_label)}</div>
+<div class="card warning"><strong>PLS</strong><br>{html.escape(view.pls_status_label)}</div></section>
 <h2>Avertissements et limites</h2><ul>{warnings_html}</ul><h3>Limites connues</h3><ul>{limitations_html}</ul>
 <h2>Comparaison partagée OLS / PLS</h2><div class="table-wrap">{_table_html(view.comparison)}</div>
 {prediction_chart}{residual_chart}
@@ -529,6 +699,7 @@ ID : {html.escape(candidate.candidate_id)}</p></header>
 <h2>Qualité des données</h2><div class="table-wrap">{_table_html(view.quality)}</div>
 <h2>Variables structurées</h2><div class="table-wrap">{_table_html(view.features)}</div>
 <h2>Drapeaux et filtres</h2><div class="table-wrap">{_table_html(view.filters)}</div>
+{references_html}
 <h3>Audit des exclusions</h3><div class="table-wrap">{_table_html(view.exclusions)}</div>
 <h2>OLS — inférence conventionnelle Student-t</h2><div class="table-wrap">{_table_html(view.ols_coefficients)}</div>
 <h3>Statistiques OLS</h3><div class="table-wrap">{_table_html(view.ols_statistics)}</div>
@@ -543,7 +714,9 @@ ID : {html.escape(candidate.candidate_id)}</p></header>
 <h2>Prédictions — {len(view.predictions)} lignes</h2><div class="table-wrap">{_table_html(view.predictions)}</div>
 <h2>Résidus — {len(view.residuals)} lignes</h2><div class="table-wrap">{_table_html(view.residuals)}</div>
 <h2>Lignes du modèle — {len(view.model_rows)} lignes</h2><div class="table-wrap">{_table_html(view.model_rows)}</div>
-<h2>Corrélations sur les lignes sélectionnées</h2><div class="table-wrap">{_table_html(view.correlation.reset_index())}</div>
+<h2>Corrélations de Pearson par période</h2>
+<p>Une case vide indique une corrélation indéfinie. La matrice d’ensemble peut masquer un changement de régime.</p>
+{correlation_html}
 <footer>Rapport autonome généré par PlantMV 0.1.0. Ce rapport décrit un candidat de modèle; il ne constitue ni une base officielle ni une déclaration d'économies vérifiées.</footer>
 </main></body></html>"""
     return document.encode("utf-8")
@@ -552,13 +725,13 @@ ID : {html.escape(candidate.candidate_id)}</p></header>
 def _excel_safe_scalar(value: object) -> object:
     if value is None:
         return None
-    if isinstance(value, (dict, list, tuple)):
+    if isinstance(value, dict | list | tuple):
         value = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
     if isinstance(value, pd.Timestamp):
         return value.isoformat()
     if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
         return "'" + value
-    if isinstance(value, (float, np.floating)) and not math.isfinite(float(value)):
+    if isinstance(value, float | np.floating) and not math.isfinite(float(value)):
         return None
     try:
         if pd.isna(value):
@@ -616,6 +789,10 @@ def render_xlsx_report(candidate: SavedCandidate, tables: ReportTables | None = 
             {"field": "pls_status", "value": view.pls_status_label},
             {"field": "candidate_complexity_label", "value": complexity_label},
             {"field": "validation_context_label", "value": validation_label},
+            *[
+                {"field": sheet, "value": view.correlation_labels[key]}
+                for key, sheet in CORRELATION_SHEETS.items()
+            ],
         ]
     )
     warnings = pd.DataFrame([item.model_dump(mode="json") for item in view.warnings])
@@ -641,10 +818,15 @@ def render_xlsx_report(candidate: SavedCandidate, tables: ReportTables | None = 
         "Model_Rows": view.model_rows,
         "PLS_Scores": view.pls_scores,
         "PLS_Components": view.pls_components,
-        "Correlation": view.correlation.reset_index(),
+        **{
+            sheet: view.correlations[key].reset_index() for key, sheet in CORRELATION_SHEETS.items()
+        },
         "Warnings": warnings,
         "Limitations": limitations,
     }
+    if not view.reference_limits.empty:
+        sheets["Flag_References"] = view.reference_limits
+        sheets["Flag_Reference_Rows"] = view.reference_membership
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         for sheet_name, frame in sheets.items():
@@ -688,6 +870,12 @@ def render_xlsx_report(candidate: SavedCandidate, tables: ReportTables | None = 
                 )
                 worksheet.column_dimensions[column_cells[0].column_letter].width = width
         summary_sheet = workbook["Summary"]
+        fills = {"error": "FCE0E0", "warning": "FFF2CC", "info": "D9EAF7", "success": "D9F2E4"}
+        for key_cell, value_cell in summary_sheet.iter_rows(min_row=2, max_col=2):
+            if key_cell.value in ("ols_status", "pls_status"):
+                level = view.ols_level if key_cell.value == "ols_status" else "warning"
+                value_cell.fill = PatternFill("solid", fgColor=fills[level])
+                summary_sheet.row_dimensions[value_cell.row].height = 78
         summary_sheet.column_dimensions["A"].width = 24
         summary_sheet.column_dimensions["B"].width = 72
     return output.getvalue()

@@ -50,6 +50,7 @@ from plant_energy_modeler.exploration_transforms import FillMissing, TimeShift
 from plant_energy_modeler.frozen_energy_archive import saved_energy_archive
 from plant_energy_modeler.ingestion import read_source_frame, read_xlsx_variables
 from plant_energy_modeler.model_config import ChronologicalSplit
+from plant_energy_modeler.modeling import split_reference_issues
 from plant_energy_modeler.multivariate import COMPONENTS, PcaProjection, project_pca
 from plant_energy_modeler.preprocessing import TrimRule, preparation_signature
 from plant_energy_modeler.project_catalog import (
@@ -61,11 +62,13 @@ from plant_energy_modeler.recipes import (
     FeatureDefinition,
     FilterDefinition,
     OutlierFlagDefinition,
+    ReferencePopulation,
 )
 from plant_energy_modeler.reporting import (
     KNOWN_LIMITATIONS_FR,
     WorkbenchWarning,
     build_report_tables,
+    correlation_long_frame,
     render_html_report,
     render_xlsx_report,
 )
@@ -385,7 +388,9 @@ def _sidebar() -> str | None:
                         "5 et 10 sont des repères de l’application.\n\n"
                         "**VIP.** Cet indicateur mesure l’importance d’une variable en PLS.\n\n"
                         "**Validation.** Les périodes de validation suivent l’apprentissage. "
-                        "Indiquez si la validation a servi au choix du modèle."
+                        "Pour exclure un drapeau, fixez ses deux bornes dans l’entraînement. "
+                        "Indiquez si la validation a servi au choix du modèle. Dans les "
+                        "résultats, comparez les corrélations de chaque période séparément."
                     )
         with st.expander("Bibliothèque de données"):
             _render_source_import()
@@ -917,7 +922,7 @@ def _add_feature_builder(available_columns: list[str]) -> None:
             st.rerun()
 
 
-def _add_flag_builder(available_columns: list[str]) -> None:
+def _add_flag_builder(available_columns: list[str], timestamps: list[pd.Timestamp]) -> None:
     flags: list[dict[str, object]] = st.session_state.setdefault("flag_definitions", [])
     st.markdown("#### Drapeau d’anomalie — aperçu seulement")
     flag_cols = st.columns(3)
@@ -935,6 +940,57 @@ def _add_flag_builder(available_columns: list[str]) -> None:
         key="new_flag_multiplier",
     )
     tail = st.selectbox("Côté", ["both", "lower", "upper"], key="new_flag_tail")
+    scope = st.radio(
+        "Référence des seuils",
+        ["Plage d’entraînement", "Toutes les valeurs disponibles (exploration)"],
+        key="new_flag_scope",
+        horizontal=True,
+    )
+    reference = ReferencePopulation()
+    if scope == "Plage d’entraînement":
+        if len(timestamps) < 2:
+            st.info("Il faut au moins deux périodes pour séparer référence et validation.")
+            return
+        dates = st.columns(2)
+        start = dates[0].selectbox(
+            "Début de référence inclus (UTC)",
+            timestamps[:-1],
+            format_func=lambda item: item.isoformat(),
+            key="new_flag_start",
+        )
+        end_options = [item for item in timestamps if item > start]
+        proposed = timestamps[int(len(timestamps) * 0.75)]
+        end = dates[1].selectbox(
+            "Fin de référence exclue (UTC)",
+            end_options,
+            index=end_options.index(proposed) if proposed > start else 0,
+            format_func=lambda item: item.isoformat(),
+            key="new_flag_end",
+        )
+        reference = ReferencePopulation.model_validate(
+            {"kind": "date_range", "start_utc": start, "end_utc": end}
+        )
+        st.caption(
+            "Les seuils utilisent les valeurs disponibles de cette plage avant filtrage. "
+            "Les mêmes bornes s’appliquent aux deux périodes. Pour exclure ce drapeau, "
+            "la plage entière doit rester dans la période d’entraînement."
+        )
+        if flags:
+            with st.expander("Réviser la référence d’un drapeau existant"):
+                names = [str(flag["name"]) for flag in flags]
+                selected = st.selectbox("Drapeau à réviser", names, key="flag_to_revise")
+                st.caption(
+                    "Seules les dates seront modifiées. Appliquez et enregistrez ensuite "
+                    "les variables et filtres, puis vérifiez les exclusions recalculées."
+                )
+                if st.button("Affecter cette plage au drapeau", key="revise_flag_dates"):
+                    flags[names.index(selected)]["reference"] = reference.model_dump(mode="json")
+                    st.rerun()
+    else:
+        st.warning(
+            "Ce calcul peut inclure la validation. Un drapeau exploratoire peut servir "
+            "à la revue des mesures mais ne peut pas exclure de lignes d’un nouveau modèle."
+        )
     rationale = st.text_area("Raison du repérage", key="new_flag_rationale", height=70)
     if st.button("Ajouter le drapeau", key="add_flag_button"):
 
@@ -945,6 +1001,7 @@ def _add_flag_builder(available_columns: list[str]) -> None:
                 method="iqr" if method_label == "IQR" else "standard_deviation",
                 multiplier=float(multiplier),
                 tail=tail,
+                reference=reference,
                 rationale=rationale,
                 order=len(flags),
             )
@@ -1071,8 +1128,11 @@ def _render_feature_workbench(root: Path) -> None:
         )
         if isinstance(saved_audits, list):
             outlier_audits = [item for item in saved_audits if isinstance(item, dict)]
+    draft_flags = st.session_state.get("flag_definitions", [])
     draft_flag_names = {
-        str(item.get("name")) for item in st.session_state.get("flag_definitions", [])
+        definition.name
+        for definition in (state.filter_recipe.flags if state.filter_recipe else [])
+        if definition.active and definition.model_dump(mode="json") in draft_flags
     }
     reviewed_flag_names = [
         str(item.get("name"))
@@ -1092,7 +1152,7 @@ def _render_feature_workbench(root: Path) -> None:
             *numeric,
             *[str(item.get("name")) for item in st.session_state.get("feature_definitions", [])],
         ]
-        _add_flag_builder(all_columns)
+        _add_flag_builder(all_columns, timestamps)
     with builders[2]:
         all_columns = [
             *numeric,
@@ -1666,7 +1726,7 @@ def _process_workspace(destination: str = PROCESS_WORKSPACE) -> None:
             section_key = _column_widget_key("analysis_section", str(workspace))
             section = series_navigation.radio(
                 "Espace de l’analyse",
-                ["Feuilles", "Prétraitement"],
+                ["Feuilles", "Prétraitement", "Études statistiques"],
                 key=section_key,
                 horizontal=True,
                 help=(
@@ -1834,6 +1894,17 @@ def _process_workspace(destination: str = PROCESS_WORKSPACE) -> None:
                     steps=active_steps,
                     section=task,
                 )
+            return
+
+        if section == "Études statistiques":
+            from study_view import render_study
+
+            source_info.caption(f"{project_context} · Source {source_label}")
+            with stage_panel:
+                view = observation_controls(source_key, frame, groups, included, root=workspace)
+                explain_stage(stage, options, step_count, selected_preparation, len(view.visible))
+            with series_content:
+                render_study(workspace, source_key, frame, view, display, stage)
             return
 
         analysis = initial_mode
@@ -2182,11 +2253,10 @@ def _model_workspace() -> None:
     counts = st.columns(2)
     counts[0].metric("Termes sélectionnés", len(model_terms))
     counts[1].metric("Sources brutes directes visibles", len(set(lineage)))
-    included_times = pd.DatetimeIndex(
-        artifacts.included_rows.loc[artifacts.included_rows["included"], "period_start_utc"]
-    )
-    timestamp_options = [item.to_pydatetime() for item in included_times]
-    if len(timestamp_options) < 5:
+    # The proposed cutoff must not move when a later reading changes inclusion.
+    all_times = pd.DatetimeIndex(artifacts.included_rows["period_start_utc"]).sort_values()
+    timestamp_options = [item.to_pydatetime() for item in all_times]
+    if int(artifacts.included_rows["included"].sum()) < 5:
         st.error("Pas assez de périodes incluses pour entraîner et valider un modèle.")
         return
     saved_split = saved_model.get("split", {})
@@ -2291,12 +2361,21 @@ def _model_workspace() -> None:
             ),
             key="validation_end",
         )
+        if not (train_start < train_end <= validation_start < validation_end):
+            st.error("Les plages doivent être ordonnées, non vides et sans chevauchement.")
+            return
         split = ChronologicalSplit(
             kind="explicit_ranges",
             train_start_utc=train_start,
             train_end_utc=train_end,
             validation_start_utc=validation_start,
             validation_end_utc=validation_end,
+        )
+    issues = split_reference_issues(state.filter_recipe, split) if state.filter_recipe else []
+    if issues:
+        st.error(
+            " ".join(issues)
+            + " Dans Drapeaux, révisez la plage puis appliquez et enregistrez les filtres."
         )
     model_cols = st.columns(3)
     components = int(
@@ -2326,6 +2405,7 @@ def _model_workspace() -> None:
     if st.button(
         "Ajuster OLS + PLS et sauvegarder",
         key="fit_models_button",
+        disabled=bool(issues),
         type="primary",
     ):
 
@@ -2414,7 +2494,12 @@ def _results_workspace() -> None:
         f"candidat `{candidate.run_name}` · `{candidate.candidate_id}`"
     )
     status_cols = st.columns(2)
-    status_cols[0].success(view.ols_status_label)
+    {
+        "error": status_cols[0].error,
+        "warning": status_cols[0].warning,
+        "success": status_cols[0].success,
+        "info": status_cols[0].info,
+    }[view.ols_level](view.ols_status_label)
     status_cols[1].warning(view.pls_status_label)
     for warning in view.warnings:
         _render_warning(warning)
@@ -2465,11 +2550,27 @@ def _results_workspace() -> None:
         index="period_start_utc", columns="method", values="residual_actual_minus_predicted"
     )
     chart_cols[1].line_chart(residual_pivot, height=320)
+    from regression_review_view import render_regression_review
+
+    render_regression_review(candidate)
     st.markdown("### Corrélations et PLS")
+    scope = st.radio(
+        "Population de la matrice de Pearson",
+        list(view.correlations),
+        format_func=view.correlation_labels.__getitem__,
+        horizontal=True,
+        key=f"correlation_population_{candidate.candidate_id}",
+    )
+    if scope == "pooled":
+        st.warning("La matrice d’ensemble peut masquer un changement de régime.")
+    st.caption(
+        "Les cases vides correspondent à des corrélations indéfinies. Les rapports "
+        "HTML et Excel présentent les trois populations séparément."
+    )
     visual_cols = st.columns(2)
-    visual_cols[0].markdown("**Matrice de corrélation — lignes partagées sélectionnées**")
+    visual_cols[0].markdown(f"**Pearson · {view.correlation_labels[scope]}**")
     visual_cols[0].vega_lite_chart(
-        view.charts.correlation_long,
+        correlation_long_frame(view.correlations[scope]),
         {
             "mark": "rect",
             "encoding": {
@@ -2487,6 +2588,13 @@ def _results_workspace() -> None:
     )
     visual_cols[1].markdown("**VIP PLS (importance, pas une p-value)**")
     visual_cols[1].bar_chart(view.charts.vip.set_index("term")["vip"], height=320)
+    with st.expander("Valeurs de la matrice affichée"):
+        st.dataframe(view.correlations[scope], width="stretch")
+    if not view.reference_limits.empty:
+        with st.expander("Références des drapeaux avant filtrage"):
+            st.dataframe(view.reference_limits, width="stretch", hide_index=True)
+            st.caption("La valeur True indique une mesure utilisée pour le calcul du seuil.")
+            st.dataframe(view.reference_membership, width="stretch", hide_index=True)
     from predictor_reduction_view import review_energy_predictors
 
     review_energy_predictors(view, candidate.candidate_id)

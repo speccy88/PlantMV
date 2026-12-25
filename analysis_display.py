@@ -71,6 +71,8 @@ class AnalysisDisplay(StrictModel):
     correlation_variables: list[str] | None = None
     correlation_groups: list[str | None] | None = None
     correlation_pair: tuple[str, str] | None = None
+    study_pair: tuple[str, str] | None = None
+    correlation_controls: list[str] = Field(default_factory=list)
     correlation_regression: bool = False
     correlation_enlarged: bool = False
     correlation_use_period: bool = False

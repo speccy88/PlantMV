@@ -174,6 +174,15 @@ def render_pca_panel(
             )
         elif kind == "pca_variance":
             render_variance(context.validation, view.key)
+            from association_view import render_coverage
+
+            render_coverage(
+                context.model,
+                context.frame,
+                context.reference,
+                pd.Index(context.protocol.validation_rows),
+                display.identity,
+            )
         elif kind == "pca_component":
             render_component_summary(
                 context.model, context.projection, context.reference, context.time, view, display

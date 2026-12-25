@@ -161,7 +161,7 @@ PANEL_HELP: dict[str, str] = {
     **{kind: description.contents for kind, description in SHEET_HELP.items()},
     "detail": "Suivez une mesure dans le temps pour dater un pic ou un changement de niveau.",
     "distribution": "Comptez les observations dans chaque classe de valeurs d’une mesure.",
-    "correlations": "Comparez les coefficients de Pearson entre toutes les paires de variables.",
+    "correlations": "Comparez Pearson, Spearman et la corrélation partielle sur les mêmes lignes.",
     "reference_correlations": "Classez les variables selon leur corrélation avec une référence.",
     "pca_scores": "Situez chaque observation sur deux composantes. Sélectionnez des points "
     "pour retrouver les mêmes observations dans les graphiques des variables.",
@@ -175,7 +175,8 @@ PANEL_HELP: dict[str, str] = {
         "Comparez la variance expliquée (R²) et la capacité de reconstruction en validation "
         "croisée (Q²) pour chaque nombre de composantes retenues. Si R² augmente tandis que Q² "
         "stagne ou baisse, les composantes ajoutées améliorent surtout l’ajustement sur la "
-        "référence."
+        "référence. Ouvrez Variance représentée par capteur pour examiner chaque mesure "
+        "et son erreur masquée sur la validation."
     ),
     "pca_component": "Repérez les variables qui déterminent une composante et examinez ses scores.",
     "pca_validation": "Vérifiez le rang du modèle et la qualité de la reconstruction.",

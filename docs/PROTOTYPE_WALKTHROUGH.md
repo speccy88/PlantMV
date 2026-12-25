@@ -101,16 +101,15 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 
 1. Ajoutez les variables structurées nécessaires : addition, soustraction, interaction, ratio,
    retard positif ou moyenne mobile arrière. Vous pouvez garder le nom proposé d’après l’opération. Chaque variable exige une raison procédé.
-2. Ajoutez un drapeau IQR ou écart-type. Le nom proposé indique la variable. Le drapeau fournit un aperçu.
-3. Ajoutez des filtres explicites et motivés : plage, non-manquant, minimum, maximum, arrêt,
-   drapeau revu ou exclusion manuelle exacte. Le nom proposé indique le type de filtre.
-4. Appliquez les recettes. Examinez le compte avant/après de chaque règle et le masque Parquet.
+2. Dans **Drapeaux**, choisissez la mesure et la méthode (IQR ou écart-type). Sous **Référence des seuils**, choisissez **Plage d’entraînement**. Réglez les dates UTC de début inclus et de fin exclue. Pour réserver le 1er avril à la validation, placez la fin sur le premier intervalle du 1er avril en tenant compte du fuseau de l’usine.
+3. Documentez le motif, cliquez sur **Ajouter le drapeau**, puis sur **Appliquer et enregistrer les variables/filtres**. Consultez les seuils et les lignes repérées. Le calcul utilise les mesures non manquantes de la plage avant les exclusions. L’option **Toutes les valeurs disponibles (exploration)** convient à un aperçu descriptif.
+4. Dans **Filtres**, utilisez une plage de dates, la présence d’une mesure, un minimum, un maximum, un arrêt, un drapeau revu ou une exclusion manuelle. Inscrivez la raison puis appliquez les recettes. Examinez le compte avant/après de chaque règle et le masque Parquet.
+5. Pour réviser une référence enregistrée, choisissez les deux nouvelles dates dans **Drapeaux**, puis ouvrez **Réviser la référence d’un drapeau existant**. Sélectionnez le drapeau et cliquez sur **Affecter cette plage au drapeau**. Appliquez les recettes et revérifiez les exclusions.
 
 ### 3. Modèles OLS et PLS
 
 1. Dans **Modèles OLS et PLS**, choisissez Y et jusqu’à cinq termes X par défaut.
-2. Choisissez une coupure chronologique ou des plages explicites; aucune coupure aléatoire n’est
-   offerte.
+2. Choisissez une coupure chronologique ou deux plages explicites, chacune avec un début inclus et une fin exclue. Les références des drapeaux utilisés pour exclure des périodes doivent rester dans l’entraînement. Si le bouton d’ajustement est désactivé, révisez les références signalées dans **Données et préparation → Drapeaux**.
 3. Déclarez si la validation a déjà servi à choisir le modèle.
 4. Choisissez le nombre de composantes PLS. Conservez le **Nom du candidat** proposé d’après la cible ou saisissez un nom qui distingue cet ajustement des candidats précédents.
 5. Cliquez **Ajuster OLS + PLS et sauvegarder**. Les deux méthodes utilisent exactement les mêmes
@@ -120,7 +119,7 @@ Si vous disposez d’un paquet ZIP contenant un modèle déjà établi, ouvrez *
 
 1. Comparez un ou plusieurs candidats sauvegardés. Cette table lit l’historique et ne réajuste pas.
 2. Sélectionnez un candidat pour les diagnostics complets.
-3. Consultez les lignes de comparaison OLS et PLS pour les périodes d’apprentissage et de validation, les mesures prédites, les résidus et l’audit des filtres. Téléchargez le rapport HTML autonome ou le classeur XLSX.
+3. Consultez le bilan des critères OLS et les vérifications en attente. Comparez les mesures prédites et les résidus des deux méthodes. Sous **Population de la matrice de Pearson**, examinez **Entraînement** puis **Validation**. La matrice d’ensemble est descriptive. Sous **Références des drapeaux avant filtrage**, vérifiez les limites et les périodes utilisées. Le rapport HTML autonome et le classeur XLSX contiennent ces informations et les trois matrices, quel que soit le choix à l’écran.
 4. Ouvrez **Quels termes X tester au retrait ?** et choisissez OLS ou PLS. Le tableau indique pour chaque terme son coefficient normalisé absolu et, pour PLS, son IVP. Pour essayer un retrait, revenez dans **Modèles OLS et PLS → Termes X** et ajustez un nouveau candidat. Gardez la même cible, les mêmes filtres et les mêmes périodes. Vérifiez que les deux candidats ont utilisé les mêmes observations avant de comparer leurs erreurs.
 
 ## Analyse en composantes principales
@@ -699,3 +698,146 @@ Sur les huit coupures simulées d’une heure de cette figure, le maintien de la
 ## Artefacts à conserver
 
 Pour sauvegarder votre travail, conservez le dossier complet du projet sous `projects/`. Il contient les sources importées et les analyses enregistrées. Un projet énergétique préparé y conserve aussi sa recette `project.json`, les artefacts de préparation et de filtrage, ainsi que l’historique et les résultats des candidats que vous avez ajustés.
+
+## Études statistiques et dictionnaire des mesures
+
+1. Créez un projet ou rouvrez votre analyse dans **Analyse multivariée**. Vérifiez la source active, les colonnes de l’analyse et l’étape sous **Données à afficher**. Sous **Espace de l’analyse**, ouvrez **Études statistiques**. Un filtre d’affichage modifie l’échantillon des études.
+2. Sous **Guide**, choisissez la décision et l’unité d’observation. Pour comparer des configurations, préférez un identifiant de campagne à des milliers de lignes consécutives issues d’une même marche. Pour une mesure répétée, conservez l’identifiant de la paire.
+3. Sous **Dictionnaire**, définissez le rôle, la source ou formule, l’unité, la disponibilité, la base temporelle et l’agrégation de chaque colonne utile. Pour une mesure, indiquez au besoin des limites plausibles. Cliquez sur **Enregistrer la définition**. Vérifiez les absences et dépassements. Un zéro mesuré reste une valeur.
+4. Utilisez **Code** pour un grade, **Identifiant** pour une campagne, **Résultat** pour la réponse. Les contrôles de rôle s’appliquent aux nouvelles études. Les feuilles historiques et les modèles déjà ajustés conservent leurs réglages. Exportez le dictionnaire JSON pour le réutiliser. Lors d’une fusion, vérifiez les colonnes reconnues avant de remplacer leurs définitions.
+5. Sous **Corrélation**, sélectionnez **Mesure X**, **Mesure Y** et les **Variables de contrôle**. Les deux graphiques conservent les identifiants d’origine. La même fonction est accessible dans les feuilles de corrélations sous **Spearman et corrélation partielle**. Pearson mesure une liaison linéaire. Spearman utilise le rang moyen en cas d’égalité. Le coefficient partiel compare les résidus de deux régressions sur les mêmes contrôles, avec constante.
+6. Contrôlez le nombre de paires complètes après ajustement. La matrice principale peut avoir plus de lignes que le diagnostic ajusté. En cas de contrôles redondants ou sans variation résiduelle, retirez un terme seulement si sa signification le justifie. Une association ne suffit pas pour estimer un effet causal.
+7. Cliquez sur **Archiver le résultat** pour conserver un instantané. Dans **Archives**, choisissez le résultat et consultez ses paramètres sans recalcul. Le CSV des points conserve les indices source à partir de zéro. Les repères affichés commencent à un. Conservez les fichiers exportés dans l’espace privé du projet.
+
+![Définition d’une énergie spécifique simulée](images/guide/03-dictionnaire.png)
+
+![Même échantillon avant et après le contrôle](images/guide/04-correlation.png)
+
+## Variance représentée par capteur
+
+1. Ajoutez **Résumé du modèle ACP (R² et Q²)** à une feuille. Sous **Modèle ACP de la feuille**, choisissez des mesures continues et des observations d’apprentissage. Retirez les numéros de campagne, codes de grade et états binaires.
+2. Dans **Ensembles de calibration, de validation et d’analyse**, réservez un groupe ultérieur à la validation. Cliquez sur **Ajuster le modèle ACP**. Sous le résumé, ouvrez **Variance représentée par capteur**.
+3. Changez le nombre de composantes du diagnostic. Pour chaque variable centrée et réduite, la couverture est la somme des corrélations au carré avec les composantes retenues. La validation retire la mesure avant de l’estimer avec les autres capteurs. Consultez la RMSE, le biais mesuré moins estimé et le nombre de paires valides.
+4. Une erreur absente peut signaler une reconstruction non identifiable. Comparez les erreurs à la tolérance du capteur, puis cliquez sur **Exporter la couverture CSV**. Le réglage de ce tableau ne change ni le modèle ni ses seuils. Si vous changez le rang du modèle, reprenez la calibration et la validation.
+
+![Couverture par capteur sur trois mesures simulées](images/guide/11-acp.png)
+
+### Comparer des campagnes et évaluer les alarmes
+
+Ouvrez **Analyse multivariée → Études statistiques → Essais et événements** et repérez **Analyse des campagnes**. Vérifiez d'abord le filtre des observations. Un intervalle supprimé peut interrompre une séquence d'alarmes ou rendre un bloc incomplet.
+
+Pour reproduire les résultats de cette section, exécutez `uv run --no-sync python examples/essais_procede.py` depuis la racine du dépôt. Importez `essais_procede.csv` sans agréger les heures et conservez toutes les colonnes. Ce fichier synthétique contient 64 campagnes indépendantes de 24 mesures chacune, espacées de 15 minutes. Les identifiants, grades et alarmes sont des codes. Les résultats ne représentent aucune usine.
+
+#### Comparer des campagnes indépendantes, appariées ou répétées
+
+1. Sélectionnez **Comparer des campagnes**, puis **Condition ou phase** = `configuration`, **Plan** = **Indépendant** et **Identifiant de campagne** = `campagne`. Une même campagne ne peut appartenir à deux groupes indépendants.
+2. Dans **Conditions dans l’ordre du contraste**, placez la référence 0 en premier et l'essai 1 en second. Le résultat principal est l'essai moins la référence. Pour une comparaison plus large, ajoutez les autres conditions après ce contraste.
+3. Choisissez `kwh_t` puis **Moyenne** et indiquez `kWh/t`. Ici, les observations simulées ont le même poids. Pour des productions inégales, choisissez **Rapport des sommes**, fournissez les kWh d'intervalle en numérateur et les tonnes positives en dénominateur. PlantMV divise les kWh cumulés par les tonnes cumulées pour chaque campagne et chaque condition. **Une ligne** exige une seule valeur par campagne et condition.
+4. Indiquez le seuil pratique de l'essai, puis activez **Afficher les résultats**. Les 1 536 mesures donnent 32 campagnes par condition. L'écart global est de −8,29 kWh/t. Vérifiez l'intervalle dans **Contrastes** et examinez la composition des groupes avant d'interpréter la moyenne.
+5. Pour des unités suivies sous plusieurs conditions, choisissez **Apparié ou répété**, puis l'identifiant commun de paire ou de bloc. Par exemple, comparez les deux premières heures aux heures sept et huit après un changement de grade, en donnant le même identifiant aux deux phases de chaque séquence. Consultez **Blocs incomplets** et **Unités analysées**. Toute cellule contenant une mesure nécessaire manquante est écartée et le test apparié exige des blocs complets.
+
+| Plan | Deux conditions | Trois conditions ou plus | Avec **Tests de rangs** |
+|---|---|---|---|
+| Indépendant | t de Welch | ANOVA de Welch | Mann-Whitney ou Kruskal-Wallis |
+| Apparié ou répété | t apparié | ANOVA répétée avec correction de Greenhouse-Geisser | Wilcoxon signé ou Friedman |
+
+Les comparaisons deux à deux utilisent la correction de Holm sur les valeurs p. Les intervalles à 95 % portent individuellement sur les écarts de moyennes. Un test de rangs répond à une autre question sur les distributions. Vérifiez l'indépendance entre campagnes, la dispersion et les valeurs extrêmes. Pour le test t apparié, examinez la distribution des différences au sein des paires.
+
+#### Comparer les configurations par grade et à charge comparable
+
+![Comparaison des deux configurations par grade](images/guide/06-grade.png)
+
+1. Sélectionnez **Ajuster par grade et charge**. Reprenez les conditions 0 et 1, `campagne`, `kwh_t` et **Moyenne**. Choisissez `grade` et activez **Ajuster sur la charge initiale** avec `charge`. Utilisez une charge mesurée avant l'intervention et fixe dans chaque campagne. Laissez la case décochée pour comparer les configurations par grade sans covariable.
+2. Activez **Afficher les résultats**. Vérifiez **Couverture par grade**. Dans chaque grade, PlantMV ajuste les mesures dans l'intersection des plages de charge et estime l'écart au milieu de cette plage. Une plage absente ou un plan non identifiable suspend le calcul. Inspectez aussi la densité des mesures à proximité de la cible.
+3. Lisez **Contrastes par grade**. À la charge 53,5, l'écart atteint −22,00 kWh/t pour le grade 0 et +5,42 kWh/t pour le grade 1. Consultez **Interaction configuration × grade** pour tester directement les différences d'effet. **Pentes distinctes par condition** permet de vérifier si l'écart varie avec la charge. Lorsque les cibles diffèrent et que les pentes varient, le test global est suspendu.
+4. Répétez l'analyse avec un indicateur de qualité finale comme résultat distinct. Une variable modifiée par l'essai peut masquer une partie de l'effet si elle intervient dans l'ajustement. Conservez les résultats comme étude exploratoire.
+
+#### Valider des alarmes contre un historique confirmé
+
+![Épisodes et détections sur événements simulés](images/guide/07-alarmes.png)
+
+1. Sélectionnez **Valider des alarmes**. Choisissez `period_start_utc`, `campagne`, `panne` et `alarme`. Sur des données réelles, codez uniquement le **début** de chaque événement confirmé par 1. Utilisez 0 pour une absence vérifiée et laissez les périodes inconnues vides. Une panne persistante ne doit pas devenir plusieurs débuts successifs.
+2. Réglez **Cadence (min)** à 15 et **Horizon (pas)** à 2. Inscrivez « Débuts simulés par essais_procede.py » comme source et activez **Afficher les résultats**. Une alarme survenant au même instant qu'un défaut ne le prédit pas.
+3. Ouvrez **Épisodes** et **Événements**. Chaque début d'alarme vise le premier événement dans les 30 minutes suivantes. Un signal continu forme un seul épisode. Le premier avertissement compte comme détection, les suivants comme répétitions. Les lacunes et changements de campagne interrompent la séquence.
+4. Vérifiez **Couverture**. Le rappel exige un historique complet et une fausse alarme exige un horizon futur complet. L'exemple donne 39 détections, 29 événements manqués et 121 fausses alarmes sur 352 heures couvertes, soit environ 0,344 fausse alarme par heure.
+
+#### Prévoir un événement par régression logistique
+
+![Validation chronologique et étalonnage](images/guide/08-logistique.png)
+
+1. Sélectionnez **Prédire un événement**. Gardez le même horodatage, les campagnes et les débuts confirmés. Sélectionnez `vibration` comme seule mesure disponible à l'instant de prévision. Excluez les résultats de l'inspection et toute variable dérivée de mesures futures.
+2. Choisissez la campagne 49 comme **Première campagne de validation**. Conservez 15 minutes et 2 pas. Fixez le seuil illustratif à 0,15 avant le calcul. Renseignez la source des événements et activez **Afficher les résultats**.
+3. Examinez **Fenêtres par période**. L'apprentissage utilise 1 056 fenêtres et la validation 352. Aucune campagne ni fenêtre de prédiction ne traverse la coupure. Les mesures sont standardisées sur l'apprentissage. Le modèle logistique régularisé estime la probabilité d'au moins un événement dans les deux prochains pas.
+4. Comparez **Prévisions en validation** au taux constant d'apprentissage. Le score de Brier passe d'environ 0,0873 à 0,0833. Un score plus faible indique une erreur quadratique de probabilité plus faible. Les fenêtres se chevauchent. Utilisez également les résultats par épisode, qui comptent chaque événement au plus une fois.
+5. Ouvrez **Étalonnage**, **Coefficients** et **Prévisions détaillées**. Comparez les fréquences observées aux probabilités moyennes. Un rapport de cotes supérieur à 1 indique une hausse des cotes pour une unité supplémentaire, toutes choses égales par ailleurs. Tout réglage guidé par la validation nécessite une nouvelle période indépendante d'évaluation.
+
+Pour chaque étude, **Télécharger les réglages et résultats (JSON)** conserve les paramètres et les tableaux. Gardez également le fichier source et la sélection active dans un emplacement privé. Les résultats peuvent contenir des horodatages et des identifiants de campagnes.
+
+### Références des drapeaux et exclusions
+
+![Choix de la plage de référence](images/guide/21-drapeaux.png)
+
+1. Dans **Analyse énergétique → Données et préparation**, allez à **1.4 Variables, anomalies et filtres → Drapeaux**. Sélectionnez la mesure et l’une des méthodes suivantes.
+   - **IQR** utilise les quartiles. Avec un multiplicateur de 1,5, les limites valent Q1 − 1,5 × (Q3 − Q1) et Q3 + 1,5 × (Q3 − Q1).
+   - **Écart-type échantillon** centre les limites sur la moyenne et ajoute ou retranche le nombre choisi d’écarts-types. Il faut au moins deux mesures disponibles.
+2. Vérifiez **Multiplicateur** et **Côté**. Choisissez `both` pour les deux côtés, `lower` pour les valeurs sous la borne basse ou `upper` pour les valeurs au-dessus de la borne haute. Une valeur égale à la limite reste dans la plage.
+3. Sous **Référence des seuils**, choisissez **Plage d’entraînement**. Sélectionnez le début inclus et la fin exclue en UTC. Par exemple, si la validation commence le 22 mars à 04 h UTC, terminez la référence à cette date ou avant. Le calcul utilise les valeurs disponibles avant l’application des filtres. Les mêmes limites s’appliquent ensuite à toutes les périodes. Réservez **Toutes les valeurs disponibles (exploration)** aux aperçus descriptifs.
+4. Saisissez la **Raison du repérage**, cliquez sur **Ajouter le drapeau**, puis sur **Appliquer et enregistrer les variables/filtres**. Examinez les seuils et les dates sous **Revue distincte des drapeaux persistés**. Vérifiez dans les journaux d’exploitation ce que représente chaque anomalie. Le drapeau seul conserve toutes les lignes.
+5. Pour une exclusion justifiée, choisissez **Filtres → Exclure un drapeau revu**. Sélectionnez le drapeau, saisissez la raison, vérifiez **Actif**, puis cliquez sur **Ajouter le filtre**. Réappliquez les recettes. Contrôlez les décomptes et les dates sous **Audit avant/après par filtre**. Une exclusion fondée sur la consommation observée peut retirer des journées difficiles à prévoir et rendre l’erreur de validation trop optimiste.
+6. Pour corriger un ancien projet, réglez les deux dates dans **Drapeaux**, ouvrez **Réviser la référence d’un drapeau existant**, sélectionnez le drapeau et cliquez sur **Affecter cette plage au drapeau**. Réappliquez les recettes puis contrôlez de nouveau les exclusions. Le candidat historique conserve ses résultats et signale toute référence qui déborde de l’entraînement.
+
+### Validation et interprétation des résultats énergétiques
+
+![Population de la matrice de Pearson](images/guide/17-populations.png)
+
+1. Dans **Analyse énergétique → Modèles OLS et PLS**, sélectionnez la cible Y, les termes X et le nombre de composantes PLS. Choisissez **Une coupure** pour fixer le début de la validation ou **Plages explicites** pour isoler deux périodes. Le début de chaque plage est inclus et sa fin exclue. La référence de chaque drapeau qui exclut des lignes doit tenir entièrement dans l’entraînement. Une plage qui déborde empêche le nouvel ajustement.
+2. Si vous avez utilisé la validation pour sélectionner des variables, des filtres ou des composantes, cochez **Validation réutilisée pour choisir le modèle**. Réservez alors une autre période intacte pour la vérification finale. Nommez le candidat puis cliquez sur **Ajuster OLS + PLS et sauvegarder**.
+3. Dans **Résultats et export**, sélectionnez le candidat. Lisez le bilan OLS et les vérifications en attente. Un critère en échec est signalé en rouge. Les points à revoir restent visibles même si les critères quantitatifs sont satisfaits. Vérifiez le détail dans l’onglet **OLS**. Le statut de la méthode PLS reste distinct.
+4. Sous **Population de la matrice de Pearson**, examinez **Entraînement** puis **Validation**. Comparez les effectifs, le signe et l’amplitude de chaque association. Ouvrez **Valeurs de la matrice affichée** pour lire les coefficients. Une case vide correspond à une corrélation indéfinie, par exemple quand la mesure ne varie pas. L’option **Ensemble descriptif** peut masquer un changement de régime.
+5. Ouvrez **Références des drapeaux avant filtrage**. Vérifiez les dates, l’unité, l’effectif et les deux limites. La valeur `True` repère chaque période utilisée pour estimer le seuil. Les lignes qui ont servi à la régression se trouvent dans **Exclusions et lignes**.
+6. Choisissez **Télécharger le rapport HTML autonome** ou **Télécharger le classeur XLSX**. Les deux exports contiennent les trois matrices. Les feuilles `Correlation`, `Correlation_Validation` et `Correlation_Ensemble` correspondent respectivement à l’entraînement, à la validation et à leur réunion. La feuille `Summary` précise les effectifs. Les feuilles `Flag_References` et `Flag_Reference_Rows` documentent les drapeaux actifs.
+
+**Exemple reproductible sur les données simulées du projet.** Le scénario `run_sanitized_walkthrough` calcule les limites IQR de `target_energy_mwh` avec 79 mesures comprises entre le 2 janvier 2026 à 05 h UTC et le 22 mars 2026 à 04 h UTC, fin exclue. Les limites sont de 643,75 et 975,59 MWh. Après les filtres et la sélection des lignes complètes, le candidat utilise 74 jours en entraînement et 28 en validation. La corrélation entre production et énergie passe de 0,9860 à 0,9997. Ce jeu sert à vérifier le calcul et les écrans. Ces limites ne constituent pas des seuils d’exploitation pour l’usine.
+
+### Examiner une régression OLS
+
+Dans **Analyse énergétique → Résultats et export**, choisissez **Candidat détaillé** puis cochez **Examiner la régression OLS**. PlantMV reconstruit les lignes du candidat, vérifie les dates et les prédictions archivées, puis calcule les variantes en mémoire. Si le contrôle échoue, ouvrez une copie intacte du projet. Aucune simulation ne remplace le candidat ni ses contrôles de conformité.
+
+#### Vérifier l’influence d’une journée
+
+![Influence de la journée de 23 heures](images/guide/18-influence.png)
+
+1. Dans **Influence des observations**, choisissez une période d’entraînement. La liste commence par la plus grande distance de Cook. Le levier décrit une combinaison inhabituelle de prédicteurs. Le résidu studentisé interne rapporte l’écart de prédiction à son écart-type estimé en tenant compte du levier.
+2. Repérez le point orange dans les trois graphiques. Cherchez une rupture dans le temps, une dispersion croissante avec le niveau prédit ou un écart à la droite attendue dans le diagramme quantile-quantile.
+3. Ouvrez **Mesures de la période et classement complet**. Vérifiez les conditions de production, les heures couvertes et les interventions consignées. Un levier unitaire ou une variance résiduelle presque nulle peut empêcher le calcul de l’influence.
+4. Cochez **Simuler le retrait de la période choisie** et documentez le motif. Comparez la RMSE de prédiction et le biais sur les mêmes dates ultérieures. Ouvrez **Prévisions de validation avec et sans retrait** pour examiner chaque différence. Une baisse d’erreur, à elle seule, ne justifie aucune exclusion.
+
+#### Mesurer l’apport des prédicteurs
+
+![Comparaison des prédicteurs sur les mêmes jours](images/guide/19-blocs.png)
+
+1. Ouvrez **Ordre des blocs et retard maximal**. Affectez le bloc 1 à la charge, le bloc 2 à la composition de la matière, puis le bloc 3 aux autres conditions. Les termes de même numéro entrent ensemble. Les interactions devraient normalement suivre leurs composantes.
+2. Consultez **Blocs de prédicteurs**. Toutes les étapes utilisent les dates complètes pour l’ensemble des termes. Vérifiez l’effectif perdu, puis comparez le gain de R² à l’entraînement à la variation de RMSE en validation. Une variation négative indique une amélioration de la prédiction. Un biais négatif indique une surestimation moyenne.
+3. Comparez les signes et les amplitudes des coefficients. Le dernier bloc doit retrouver le modèle complet. Si ces résultats servent à choisir les termes, marquez la validation comme réutilisée au prochain ajustement et gardez une période indépendante pour la vérification finale.
+
+#### Examiner les résidus et conserver le diagnostic
+
+![Erreurs-types et corrélations par retard](images/guide/20-residus.png)
+
+1. Réglez **Retard maximal en périodes**, par exemple 7 pour une semaine de données quotidiennes. Dans **Dépendance des résidus**, lisez les heures réellement écoulées et les nombres de paires. Ouvrez **Séquences d’entraînement continues** pour repérer les interruptions. Aucune paire ne traverse une lacune.
+2. Comparez les erreurs-types classiques, HC3 pour une variance non constante et HAC pour une dépendance temporelle éventuelle. HAC exige ici des intervalles réguliers sans lacune et un retard inférieur à l’effectif. Les colonnes robustes sont exploratoires. Elles ne modifient ni les tests OLS enregistrés ni les résultats PLS.
+3. Cliquez sur **Télécharger le diagnostic OLS en JSON**. Le fichier conserve les paramètres, les dates, les tableaux, les prévisions et le motif d’une simulation active. Protégez-le comme le projet source.
+
+#### Exemple reproductible avec passage à l’heure avancée
+
+Pour créer un projet synthétique indépendant, lancez cette commande depuis la racine de PlantMV avec les dépendances installées. Utilisez un nouveau dossier sous le répertoire de projets par défaut.
+
+```sh
+uv run --no-sync python -c "from pathlib import Path; from plant_energy_modeler.workbench import run_sanitized_walkthrough; run_sanitized_walkthrough(Path('projects/ExempleOLS'))"
+```
+
+Ouvrez **ExempleOLS**, puis examinez le candidat avec les réglages initiaux. Les 74 jours d’entraînement et 28 jours de validation donnent des RMSE de validation de 9,512, 6,108 puis 2,020 MWh/j quand la température puis son interaction avec la production entrent dans le modèle. Le 8 mars 2026 dure 23 heures à Toronto. Son résidu atteint −32,12 MWh et sa distance de Cook vaut environ 0,601. Simuler son retrait ramène la RMSE à 0,296 MWh/j. Cette journée civile est valide. Vérifiez d’abord si le modèle doit tenir compte de la durée réelle du jour.
+
+#### Application à un historique de production
+
+Sur une copie de travail locale, comparez successivement un indicateur de charge, un indicateur de composition pondéré par la charge, puis la vitesse et le débit matière de la machine. Pour la composition pondérée, calculez le produit heure par heure avant la moyenne quotidienne. Fixez le calendrier de validation et les règles d’admissibilité avant la comparaison. Un OLS quotidien avec constante libre et une équation énergétique figée pondérée par la durée du jour répondent à des spécifications différentes.

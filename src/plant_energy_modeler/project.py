@@ -19,7 +19,7 @@ import pandas as pd
 from plant_energy_modeler.aggregation import AggregatedDataset, aggregate_intervals
 from plant_energy_modeler.config import PreparationRecipe
 from plant_energy_modeler.energy import TargetIntervals, build_target_intervals
-from plant_energy_modeler.errors import PersistenceError
+from plant_energy_modeler.errors import ModelingError, PersistenceError
 from plant_energy_modeler.features import (
     FeatureAudit,
     FeatureExecutionResult,
@@ -41,6 +41,7 @@ from plant_energy_modeler.modeling import (
     build_lineage,
     build_shared_model_dataset,
     model_dataset_manifest,
+    split_reference_issues,
 )
 from plant_energy_modeler.ols import OLSFit, fit_ols
 from plant_energy_modeler.pls import PLSFit, fit_pls
@@ -811,9 +812,20 @@ def run_model_pipeline(
 ) -> ModelPipelineRun:
     """Fit and compare OLS/PLS on one shared Feature 002 dataset and split."""
 
+    return _fit_model_pipeline(recipe, output_directory, legacy_replay=False)
+
+
+def _fit_model_pipeline(
+    recipe: ModelRunRecipe, output_directory: Path | None, *, legacy_replay: bool
+) -> ModelPipelineRun:
     recipe = recipe.resolved(Path.cwd())
     feature_recipe = load_feature_recipe(recipe.feature_recipe_path)
     filter_recipe = load_filter_recipe(recipe.filter_recipe_path)
+    issues = split_reference_issues(filter_recipe, recipe.split)
+    if issues and not legacy_replay:
+        raise ModelingError(
+            " ".join(issues) + " Corrigez la référence puis appliquez de nouveau les filtres."
+        )
     prepared_features = _read_model_input_parquet(
         recipe.prepared_features_path, "prepared feature table"
     )
@@ -831,6 +843,8 @@ def run_model_pipeline(
     comparison = _comparison_rows(ols, pls)
     predictions, residuals = _build_model_tables(dataset, ols, pls)
     manifest = _build_model_manifest(recipe, dataset, ols, pls, comparison, predictions)
+    if filter_recipe.flags and not legacy_replay:
+        manifest["validation_context"]["exclusion_reference_policy"] = "training_window_v1"
     artifacts = (
         save_model_pipeline_artifacts(
             output_directory, dataset, predictions, residuals, pls, manifest
@@ -1071,7 +1085,10 @@ def replay_model_run(path: Path, output_directory: Path | None = None) -> ModelP
 
     path = path.resolve()
     reference_manifest = _read_json_object(path, "saved model run")
-    replayed = run_model_pipeline(load_model_recipe(path))
+    # Only this parity-checked path may reproduce the pre-protection exclusion mask.
+    context = reference_manifest.get("validation_context")
+    legacy = isinstance(context, dict) and "exclusion_reference_policy" not in context
+    replayed = _fit_model_pipeline(load_model_recipe(path), None, legacy_replay=legacy)
     _validate_model_replay(path, reference_manifest, replayed)
     if output_directory is None:
         return replayed
