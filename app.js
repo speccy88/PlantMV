@@ -1,3 +1,4 @@
+import { createHighlights } from './highlights.js'
 import { renderMonitor } from './monitor.js'
 import { renderTrends } from './trends.js'
 import { parseText, apply, csvString } from './data.js'
@@ -62,7 +63,7 @@ function table(el, rows, max = 150) {
     '</tbody></table></div>' +
     (rows.length > max ? '<small>' + fmt(max) + ' / ' + fmt(rows.length) + '</small>' : '')
 }
-const charts = makeCharts(t, fmt, download)
+
 const { importDialog, saveDialog, projectDialog } = setupProjects({
   t,
   esc,
@@ -302,7 +303,7 @@ function render() {
     csv,
     download,
     table,
-    ...charts,
+
     data,
     go,
     toast,
@@ -320,6 +321,8 @@ function render() {
     return
   }
   try {
+    ctx.linked = createHighlights(ctx, dialog, modal, route)
+    Object.assign(ctx, makeCharts(t, fmt, download, ctx.linked))
     pages[route][2](ctx)
   } catch (e) {
     root.innerHTML = '<p class="warning">' + esc(e.message) + '</p>'
@@ -372,8 +375,8 @@ function help() {
     ],
     [
       'trends',
-      'Select variables to compare. Use standardized values when units differ.',
-      'Choisissez les variables à comparer. Standardisez les valeurs si les unités diffèrent.',
+      'Choose a highlight colour and drag over a trend or use By value. Stacked plots share the same selection and zoom. Choose Inspect to zoom.',
+      'Choisissez une couleur et glissez sur une courbe ou utilisez Par valeur. Les graphiques en colonne partagent la sélection et le zoom. Choisissez Explorer pour agrandir.',
     ],
     [
       'corr',
@@ -392,8 +395,8 @@ function help() {
     ],
     [
       'pca',
-      'Fit a reference on earlier data. Review score distances, residuals and contributing signals.',
-      'Ajustez la référence sur les données initiales. Examinez les distances, les résidus et les contributions.',
+      'Choose a colour and draw a box around scores to mark the same rows on all linked trends. Under Variable loadings, select an arrow or signed bar to inspect a variable, then Open in Trends.',
+      'Choisissez une couleur et encadrez des scores pour marquer les mêmes lignes sur les courbes. Sous Saturations des variables, sélectionnez une flèche ou une barre, puis Voir les tendances.',
     ],
     [
       'models',

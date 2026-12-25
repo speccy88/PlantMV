@@ -1,7 +1,7 @@
 // Canvas traces keep exact values in the worksheet. Horizontal drag zooms by row.
 export const palette = ['#00867d', '#5365ce', '#ce7619', '#be5481', '#437daf', '#658d30']
 const finite = Number.isFinite
-export function makeCharts(t, fmt, download) {
+export function makeCharts(t, fmt, download, linked) {
   const line = (el, series, labels, options = {}) => draw(el, series, labels, options, 'line')
   const scatter = (el, x, y, options = {}) =>
     draw(el, [{ values: y, name: options.yLabel || 'Y' }], x, options, 'scatter')
@@ -44,6 +44,21 @@ export function makeCharts(t, fmt, download) {
     const colors = series.map((s, i) => s.color || palette[i % palette.length])
     const isLine = kind === 'line',
       isBar = kind === 'bar'
+    const selectable = !!(linked && o.rows && o.rows.length === labels.length && !isBar)
+    const rowsAt = (i) => (Array.isArray(o.rows[i]) ? o.rows[i] : [o.rows[i]])
+    const groupAt = (i) => {
+      const item = o.rows[i]
+      if (!Array.isArray(item)) return linked.group(item)
+      for (const row of item) {
+        const g = linked.group(row)
+        if (g) return g
+      }
+      return null
+    }
+    const band = document.createElement('div')
+    band.className = 'brush-preview'
+    band.hidden = true
+    graph.append(band)
     const cx = can.getContext('2d'),
       hidden = new Set()
     can.role = 'img'
@@ -88,7 +103,7 @@ export function makeCharts(t, fmt, download) {
       () => {
         from = 0
         to = labels.length
-        render()
+        zoom()
       },
       t('Reset zoom', 'Réinitialiser le zoom'),
     )
@@ -120,7 +135,21 @@ export function makeCharts(t, fmt, download) {
           : date.format(new Date(x))
       return String(x ?? '').slice(0, 14)
     }
+    function zoom() {
+      if (o.sync) o.sync.dispatchEvent(new CustomEvent('zoom', { detail: { from, to } }))
+      else render()
+    }
+    o.sync?.addEventListener('zoom', (e) => {
+      if (!can.isConnected) return
+      from = e.detail.from
+      to = e.detail.to
+      render()
+    })
     function render() {
+      can.style.touchAction = selectable && linked.mode() ? 'none' : 'pan-y'
+      can.dataset.brush = selectable ? linked.mode() || 'inspect' : ''
+      can.dataset.marked = '0'
+      px = null
       W = Math.round(graph.getBoundingClientRect().width)
       if (W < 80) return
       H = o.height || 250
@@ -165,7 +194,7 @@ export function makeCharts(t, fmt, download) {
           : unit < 0.001 || Math.abs(v) > 99999
             ? v.toExponential(1)
             : fmt(v, Math.max(0, Math.min(4, 1 - Math.floor(Math.log10(unit)))))
-      L = Math.max(30, ...vals.map((v) => cx.measureText(axis(v)).width + 10))
+      L = Math.max(o.left || 30, ...vals.map((v) => cx.measureText(axis(v)).width + 10))
       R = W - 18
       py = (v) => bot - ((v - lo) / (hi - lo)) * (bot - top)
       let [min, max] = kind === 'scatter' ? bounds(labels) : [from, to - 1]
@@ -261,6 +290,50 @@ export function makeCharts(t, fmt, download) {
           cx.globalAlpha = 1
         }
       })
+      if (selectable) {
+        let count = 0
+        const step = (R - L) / Math.max(1, to - from - 1)
+        cx.save()
+        cx.beginPath()
+        cx.rect(L - 5, top - 5, R - L + 10, bot - top + 10)
+        cx.clip()
+        for (let j = from; j < to; j++) {
+          const g = groupAt(j)
+          if (!g) continue
+          const x = px(isLine ? j : labels[j])
+          if (!finite(x)) continue
+          const hue = linked.color(g)
+          count++
+          cx.fillStyle = hue
+          if (isLine) {
+            cx.globalAlpha = 0.12
+            cx.fillRect(x - step / 2, top, Math.max(step, 1), bot - top)
+            cx.globalAlpha = 0.92
+            cx.fillRect(x - step / 2, top, Math.max(step, 2), 4)
+          }
+          series.forEach(({ values }, i) => {
+            const val = values[j]
+            if (hidden.has(i) || !finite(val)) return
+            const y = py(val)
+            const r = isLine
+              ? step < 3 && ((j > from && groupAt(j - 1) === g) || (j + 1 < to && groupAt(j + 1) === g))
+                ? 1.9
+                : 3.6
+              : 4.4
+            cx.globalAlpha = 1
+            cx.beginPath()
+            cx.arc(x, y, r, 0, Math.PI * 2)
+            if (r > 2) {
+              cx.strokeStyle = '#fff'
+              cx.lineWidth = 2
+              cx.stroke()
+            }
+            cx.fill()
+          })
+        }
+        can.dataset.marked = String(count)
+        cx.restore()
+      }
       reset.hidden = from === 0 && to === labels.length
     }
     function hide() {
@@ -268,27 +341,80 @@ export function makeCharts(t, fmt, download) {
     }
     const index = (x) =>
       Math.max(from, Math.min(to - 1, Math.round(from + ((x - L) / (R - L)) * (to - from - 1))))
+    let origin = null
+    function nearby(x, y) {
+      let distance = Infinity,
+        closest = null
+      labels.forEach((v, k) => {
+        const val = series[0].values[k]
+        if (!finite(v) || !finite(val)) return
+        const d = (px(v) - x) ** 2 + (py(val) - y) ** 2
+        if (d < distance) {
+          distance = d
+          closest = k
+        }
+      })
+      return { closest, distance }
+    }
+    function selectionBounds(e) {
+      const x = Math.min(R + 5, Math.max(L - 5, e.offsetX)),
+        y = Math.min(bot + 5, Math.max(top - 5, e.offsetY))
+      return [
+        Math.min(origin.x, x),
+        Math.max(origin.x, x),
+        isLine ? top : Math.min(origin.y, y),
+        isLine ? bot : Math.max(origin.y, y),
+      ]
+    }
     can.onpointermove = (e) => {
       if (!px) return
       const x = e.offsetX
       let j = isBar ? Math.max(0, Math.min(to - 1, Math.floor(((x - L) / (R - L)) * to))) : index(x)
       if (kind === 'scatter') {
-        let min = Infinity
-        labels.forEach((v, k) => {
-          const y = series[0].values[k]
-          if (!finite(v) || !finite(y)) return
-          const dist = (px(v) - x) ** 2 + (py(y) - e.offsetY) ** 2
-          if (dist < min) {
-            min = dist
-            j = k
-          }
-        })
+        j = nearby(x, e.offsetY).closest
+        if (j == null) return
+      }
+      if (origin && selectable && linked.mode()) {
+        const [x0, x1, y0, y1] = selectionBounds(e)
+        const hue = linked.color(linked.mode())
+        band.style.cssText =
+          'left:' +
+          x0 +
+          'px;top:' +
+          y0 +
+          'px;width:' +
+          Math.max(2, x1 - x0) +
+          'px;height:' +
+          Math.max(2, y1 - y0) +
+          'px;border-color:' +
+          hue +
+          ';background:' +
+          hue +
+          '22'
+        band.hidden = false
+        hide()
+        return
       }
       tip.hidden = false
       bar.hidden = kind === 'scatter'
       const spot = px(kind === 'scatter' ? labels[j] : j)
       bar.style.cssText = 'left:' + spot + 'px;top:' + top + 'px;height:' + (bot - top) + 'px'
+      let info = []
+      if (selectable) {
+        const items = rowsAt(j).filter(Boolean)
+        const row = items[0]
+        const g = groupAt(j)
+        if (row)
+          info.push(
+            t('Source row ', 'Ligne source ') +
+              (linked.sourceIndex(row) + 1) +
+              (items.length > 1 ? ' · ' + items.length + t(' rows', ' lignes') : '') +
+              (g ? ' · ' + linked.name(g) : ''),
+          )
+        if (!isLine && row && linked.time) info.push(row[linked.time])
+      }
       tip.textContent = [
+        ...info,
         isBar ? number(labels[j] - o.w / 2) + ' – ' + number(labels[j] + o.w / 2) : labels[j],
         ...series.map((s, i) => (hidden.has(i) ? '' : s.name + '  ' + fmt(s.values[j], 4))).filter(Boolean),
       ].join('\n')
@@ -296,29 +422,70 @@ export function makeCharts(t, fmt, download) {
         Math.max(0, Math.min(spot > W / 2 ? spot - tip.offsetWidth - 10 : spot + 9, W - tip.offsetWidth)) +
         'px'
     }
-    can.onpointerleave = () => {
+    function cancel() {
       hide()
-      drag = null
+      band.hidden = true
+      origin = drag = null
+    }
+    can.onpointerleave = () => {
+      if (!origin) hide()
+    }
+    can.onpointercancel = cancel
+    can.onlostpointercapture = () => {
+      if (origin) cancel()
     }
     can.onpointerdown = (e) => {
+      if (!px || e.button !== 0 || !e.isPrimary) return
       drag = index(e.offsetX)
+      origin = { x: e.offsetX, y: e.offsetY, id: e.pointerId }
+      can.setPointerCapture(e.pointerId)
       can.onpointermove(e)
     }
     can.onpointerup = (e) => {
+      if (!origin || e.pointerId !== origin.id || !px) return
       const j = index(e.offsetX)
-      if (isLine && drag !== null && Math.abs(drag - j) > 3) {
+      const click = Math.hypot(origin.x - e.offsetX, origin.y - e.offsetY) < 5
+      if (selectable && linked.mode()) {
+        const chosen = []
+        if (isLine) {
+          for (let k = Math.min(j, drag); k <= Math.max(j, drag); k++) chosen.push(...rowsAt(k))
+        } else if (click) {
+          const { closest, distance } = nearby(e.offsetX, e.offsetY)
+          if (closest != null && distance <= 225) {
+            chosen.push(...rowsAt(closest))
+            o.onPick?.(closest)
+          }
+        } else {
+          const [x0, x1, y0, y1] = selectionBounds(e)
+          labels.forEach((v, k) => {
+            const w = series[0].values[k]
+            if (!finite(v) || !finite(w)) return
+            const x = px(v),
+              y = py(w)
+            if (x >= x0 && x <= x1 && y >= y0 && y <= y1) chosen.push(...rowsAt(k))
+          })
+        }
+        linked.apply(chosen.filter(Boolean))
+      } else if (isLine && !click && Math.abs(j - drag) > 3) {
         from = Math.min(j, drag)
         to = Math.max(j, drag) + 1
-        hide()
-        render()
+        zoom()
+      } else if (click && o.onPick) {
+        if (isLine) o.onPick(j)
+        else {
+          const { closest, distance } = nearby(e.offsetX, e.offsetY)
+          if (closest != null && distance <= 225) o.onPick(closest)
+        }
       }
-      drag = null
+      cancel()
+      if (click) can.onpointermove(e)
     }
     el._resize = new ResizeObserver(() => {
       if (Math.round(graph.clientWidth) !== W) render()
     })
     el._resize.observe(graph)
-    render()
+    if (selectable) linked.track(can, render)
+    else render()
   }
   return { line, scatter, hist }
 }

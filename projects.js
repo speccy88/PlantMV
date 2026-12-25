@@ -1,3 +1,4 @@
+import { groups } from './highlights.js'
 import { parseText, fromMatrix, validKey, instant } from './data.js'
 
 const schema = 'plantmv-web/1'
@@ -38,6 +39,11 @@ export function validateProject(p) {
   requireValid(Array.isArray(steps) && Array.isArray(filters) && plain(settings) && plain(meta))
   for (const part of [steps, filters, settings, meta]) checkTree(part)
   requireValid(Object.values(settings).every(plain))
+  for (const [i, g] of Object.entries(settings.highlights || {})) {
+    requireValid(
+      String(Number(i)) === i && Number.isInteger(+i) && +i >= 0 && +i < rows.length && groups.includes(g),
+    )
+  }
   for (const entry of Object.values(meta)) {
     requireValid(
       plain(entry) && ['label', 'unit'].every((k) => entry[k] == null || typeof entry[k] === 'string'),

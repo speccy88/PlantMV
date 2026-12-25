@@ -118,7 +118,12 @@ export function renderOverview(ctx) {
       },
     ],
     ticks,
-    { area: true, height: 252, width: 2 },
+    {
+      area: true,
+      height: 252,
+      width: 2,
+      rows: series.map((_, i) => sample.slice(i * stride, (i + 1) * stride)),
+    },
   )
   hist($('#dist'), values, { height: 226, color: palette[(idx + 1) % 4] })
   table($('#summary'), summary(ctx, [...new Set([...keys, ...numeric])], sample))
@@ -158,6 +163,8 @@ export function renderData(ctx) {
     <div id="dictionary"></div>
     <div class="controls">${select(ctx, 'time', t('Time column (UTC)', 'Colonne temporelle (UTC)'), ['', ...data.columns.filter((k) => data.rows.some((r) => r[k] != null) && data.rows.every((r) => r[k] == null || Number.isFinite(instant(r[k]))))], time)}
     <span class="hint">${t('Use ISO 8601. A blank selection keeps source order.', 'Utilisez ISO 8601. Une sélection vide conserve l’ordre source.')}</span></div></section></div>`
+  let shown = [],
+    anchor = null
   function page() {
     const q = s.q?.toLowerCase()
     const filtered = q
@@ -186,6 +193,17 @@ export function renderData(ctx) {
             `<tr>${columns.map((k) => `<td title="${esc(r[k])}">${esc(fmt(r[k], 6))}</td>`).join('')}</tr>`,
         )
         .join('')}</tbody></table>`
+    anchor = null
+    shown = filtered.slice(100 * s.page, 100 * s.page + 100)
+    all('#sheet tbody tr').forEach((tr, i) => {
+      tr.onclick = (e) => {
+        if (!ctx.linked.mode()) return
+        const from = e.shiftKey && anchor != null ? anchor : i
+        ctx.linked.apply(shown.slice(Math.min(i, from), Math.max(i, from) + 1))
+        anchor = i
+      }
+    })
+    decorate()
     $('#sheet').scrollTop = 0
     $('#position').textContent =
       fmt(filtered.length) + ' ' + t('rows', 'lignes') + ' · Page ' + (s.page + 1) + ' / ' + (max + 1)
@@ -203,6 +221,16 @@ export function renderData(ctx) {
         }),
     )
   }
+  function decorate() {
+    all('#sheet tbody tr').forEach((tr, i) => {
+      const g = ctx.linked.group(shown[i])
+      tr.style.background = g ? ctx.linked.color(g) + '1e' : ''
+      tr.style.boxShadow = g ? 'inset 4px 0 ' + ctx.linked.color(g) : ''
+      tr.style.cursor = ctx.linked.mode() ? 'crosshair' : ''
+      tr.dataset.group = g || ''
+    })
+  }
+  ctx.linked.track($('#sheet'), decorate)
   $('#prev').onclick = () => {
     s.page--
     page()
@@ -341,7 +369,7 @@ export function renderPrepare(ctx) {
       data.steps.pop()
       delete data.meta[name]
       for (const [k, v] of Object.entries(data.settings))
-        if (JSON.stringify(v).includes(JSON.stringify(name))) delete data.settings[k]
+        if (k !== 'highlights' && JSON.stringify(v).includes(JSON.stringify(name))) delete data.settings[k]
       refresh()
     }
   function condition() {
@@ -417,7 +445,7 @@ export function renderCorr(ctx) {
     $('#plot'),
     common.map((r) => r[s.x]),
     common.map((r) => r[s.y]),
-    { xLabel: s.x, yLabel: s.y, height: 300 },
+    { xLabel: s.x, yLabel: s.y, height: 300, rows: common },
   )
   for (const key of ['x', 'y'])
     $('#' + key).onchange = (e) => {

@@ -834,3 +834,117 @@ dialog form {
     print-color-adjust: exact;
   }
 }
+
+.brush-panel {
+  background: #fff;
+  border: 1px solid var(--edge);
+  padding: 9px 13px;
+  box-shadow: 0 3px 10px #14273709;
+  border-radius: 10px;
+  margin-bottom: var(--gap);
+  position: sticky;
+  top: 4px;
+  z-index: 4;
+}
+.brush-tools {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.brush-tools strong {
+  font-size: 13px;
+  color: #465971;
+  margin-right: 5px;
+}
+.brush-tools button {
+  min-height: 31px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.brush-tools button[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px var(--swatch, #137c7b);
+  border-color: var(--swatch, #137c7b);
+  color: var(--swatch, #006861);
+}
+.brush-tools .swatch {
+  gap: 4px;
+  background: white;
+  padding: 4px;
+  border-color: transparent;
+}
+.brush-tools .swatch:hover {
+  border-color: var(--swatch);
+}
+.swatch i {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  background: var(--swatch);
+  border-radius: 50%;
+  color: #fff;
+  font: 600 11px system-ui;
+}
+.swatch span:empty {
+  display: none;
+}
+.swatch span {
+  font-size: 11px;
+  padding-right: 2px;
+}
+[data-count] {
+  margin: 0 5px;
+}
+.brush-tip {
+  font-size: 12px;
+  margin-top: 6px;
+  color: #496074;
+}
+.brush-preview {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .brush-panel {
+    padding: 7px;
+    top: 0;
+  }
+  .brush-tools {
+    gap: 4px;
+  }
+  .brush-tools strong,
+  .brush-tools .spacer {
+    display: none;
+  }
+  .brush-tools button {
+    padding: 5px 6px;
+  }
+  .brush-tools .swatch {
+    padding: 4px 3px;
+  }
+  .brush-tools .hint {
+    font-size: 11px;
+  }
+  .brush-tip {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+}
+@media print {
+  .brush-panel {
+    position: static;
+  }
+  .brush-tip {
+    display: none;
+  }
+  .brush-tools button.swatch {
+    display: inline-flex !important;
+  }
+}
+
+section.panel {
+  scroll-margin-top: 145px;
+}

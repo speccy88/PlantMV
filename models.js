@@ -22,14 +22,19 @@ export function partition(rows, columns, time, pct) {
     const data = columns.map((key) => row[key])
     const stamp = time ? Date.parse(row[time]) : i
     if (finite(stamp) && data.every(finite)) {
-      cases.push({ data, stamp, label: time ? row[time] : i + 1 })
+      cases.push({ row, data, stamp, label: time ? row[time] : i + 1 })
     }
   })
   if (time) cases.sort((a, b) => a.stamp - b.stamp)
   let split = Math.floor((cases.length * (100 - pct)) / 100)
   // Keep simultaneous observations on one side of the boundary.
   while (split > 0 && split < cases.length && cases[split - 1].stamp === cases[split].stamp) split--
-  return { X: cases.map((c) => c.data), labels: cases.map((c) => c.label), split }
+  return {
+    source: cases.map((c) => c.row),
+    X: cases.map((c) => c.data),
+    labels: cases.map((c) => c.label),
+    split,
+  }
 }
 
 function scaling(X, n) {
@@ -693,7 +698,7 @@ function calculate(ctx, pca, out) {
     out.textContent = t('Select at most 32 variables.', 'Sélectionnez au plus 32 variables.')
     return
   }
-  const { X, labels, split } = partition(rows, cols, time, s.pct)
+  const { X, labels, split, source } = partition(rows, cols, time, s.pct)
   const n = s.cutoff ? labels.filter((v) => Date.parse(v) < Date.parse(s.cutoff + 'Z')).length : split
   const val = X.length - n
   const summary = `<div class="hint">${t('Reference', 'Référence')} · ${n} &nbsp; ${t('Validation', 'Validation')} · ${val}
@@ -703,10 +708,10 @@ function calculate(ctx, pca, out) {
   out.innerHTML = summary
   try {
     if (n < 3 || (s.cutoff && !val) || (!pca && !val)) throw Error('sample')
-    if (pca) showPCA(ctx, out, X, labels, n, fitPCA(X, n, s.k, s.limit))
+    if (pca) showPCA(ctx, out, X, labels, source, n, fitPCA(X, n, s.k, s.limit))
     else {
       const y = X.map((x) => x.pop())
-      showModels(ctx, out, X, y, labels, n, fitModels(X, y, n, s.k, s.alpha))
+      showModels(ctx, out, X, y, labels, source, n, fitModels(X, y, n, s.k, s.alpha))
     }
   } catch (err) {
     const errors = {
@@ -737,12 +742,11 @@ export function renderPCA(ctx) {
   controls(ctx, true)
 }
 
-function showPCA(ctx, out, X, labels, n, fit) {
+function showPCA(ctx, out, X, labels, source, n, fit) {
   const {
     t,
     fmt,
     line,
-    scatter,
     esc,
     state: { vars, k, limit },
   } = ctx
@@ -763,12 +767,55 @@ function showPCA(ctx, out, X, labels, n, fit) {
   out.insertAdjacentHTML(
     'beforeend',
     `
+    <div class="grid2">
+      <section class="panel"><h2>${t('Observation scores', 'Scores des observations')}</h2>
+        ${
+          k > 1
+            ? `<div class="controls"><label>X<select data-xaxis>${optionList(0)}</select></label>
+          <label>Y<select data-yaxis>${optionList(1)}</select></label></div>`
+            : ''
+        }
+        <div data-scores></div>
+        <button type="button" data-selected-row class="plain"></button>
+        <p class="hint" data-leading aria-live="polite"></p>
+      </section>
+      <section class="panel"><h2>${t('Standardized measurements', 'Mesures standardisées')}</h2>
+        <div class="row" data-channels style="min-height:61px;max-height:6rem;overflow:auto"></div>
+        <div data-zlines></div>
+        <p class="hint">${t('Reference mean and standard deviation. Select up to three signals.', 'Moyenne et écart-type de référence. Choisissez jusqu’à trois signaux.')}</p>
+      </section>
+    </div>
+    <section class="panel" data-profile hidden></section>
     <div class="metrics">
       ${metric(t('Explained variance', 'Variance expliquée'), fmt(100 * variance) + '%', t('Components retained', 'Composantes retenues') + ' · ' + k)}
       ${metric(t('Masked Q²', 'Q² masqué'), finite(q2[k - 1]) ? fmt(q2[k - 1], 3) : '—', t('Contiguous reference folds', 'Blocs contigus de référence'))}
       ${metric('T² · ' + threshold, fmt(limits.t2, 3), info(t2, limits.t2))}
       ${metric('SPE · ' + threshold, finite(limits.spe) ? fmt(limits.spe, 3) : '—', info(spe, limits.spe))}
     </div>
+    <section class="panel stack">
+      <div class="row"><h2>${t('Variable loadings', 'Saturations des variables')}</h2>
+        <label>${t('Coordinates', 'Coordonnées')}<select data-scale>
+          <option value="weights">${t('Eigenvector weights', 'Poids des vecteurs propres')}</option>
+          <option value="correlation">${t('Correlation loadings', 'Corrélations avec les composantes')}</option>
+        </select></label>
+        <label>${t('Variable', 'Variable')}<select data-variable>${vars.map((v, j) => opt(j, esc(v), j === 0)).join('')}</select></label>
+        <button data-view-trend>${t('Open in Trends', 'Ouvrir dans Tendances')}</button>
+      </div>
+      <div class="${k > 1 ? 'grid2' : 'stack'}">
+        ${k > 1 ? `<div><div data-loading-map></div><button type="button" data-save-map class="plain">${t('Save loading chart', 'Enregistrer le graphique')} ↓ SVG</button><p class="hint">${t('The variable map follows the X and Y axes of the score plot.', 'La carte des variables reprend les axes X et Y du graphique des scores.')}</p></div>` : ''}
+        <div>
+          <div class="row"><label>${t('Component', 'Composante')}<select data-component>${optionList(0)}</select></label>
+          ${csvButton('weights', t('Ranked loadings', 'Saturations classées'))}</div>
+          <div data-bars style="margin-top:12px;max-height:300px;overflow:auto"></div>
+          <p class="hint">${t('Sorted by absolute value on a scale from −1 to +1.', 'Classement par valeur absolue sur une échelle de −1 à +1.')}</p>
+        </div>
+      </div>
+      <div data-loading-detail></div>
+      <p class="hint">${t(
+        'Eigenvector weights define the score from standardized measurements. Multiplying a weight by the square root of its eigenvalue gives the correlation with that score. Select a variable to inspect its signal without changing row groups.',
+        'Les poids du vecteur propre définissent le score à partir des mesures standardisées. Multiplier un poids par la racine carrée de sa valeur propre donne la corrélation avec ce score. Choisissez une variable pour examiner son signal sans changer les groupes de lignes.',
+      )}</p>
+    </section>
     <div class="grid2">
       <section class="panel"><h2>${t('Hotelling’s T²', 'T² de Hotelling')}</h2><div data-t2></div></section>
       <section class="panel"><h2>${t('Squared prediction error', 'Erreur quadratique de prédiction')}</h2><div data-spe></div></section>
@@ -784,16 +831,6 @@ function showPCA(ctx, out, X, labels, n, fit) {
         ${csvButton('scores', t('All scores', 'Tous les scores'))}</div>
       <div data-current></div><div data-table="contribution"></div>
     </section>
-    <div class="grid2">
-      <section class="panel"><h2>${t('Observation scores', 'Scores des observations')}</h2>
-        ${
-          k > 1
-            ? `<div class="controls"><label>X<select data-xaxis>${optionList(0)}</select></label>
-          <label>Y<select data-yaxis>${optionList(1)}</select></label></div>`
-            : ''
-        }
-        <div data-scores></div>
-      </section>
       <section class="panel"><h2>${t('Component variance', 'Variance des composantes')}</h2>
         <div data-table="eigen"></div>
         <p class="hint">${t(
@@ -801,7 +838,6 @@ function showPCA(ctx, out, X, labels, n, fit) {
           'Le Q² masque chaque capteur à tour de rôle dans cinq blocs contigus au maximum. Une valeur négative indique des erreurs supérieures à celles de la moyenne de référence. Un tiret indique une valeur indéterminée.',
         )}</p>
       </section>
-    </div>
     <section class="panel stack"><div class="row"><h2>${t('Variance by sensor and masked validation', 'Variance par capteur et validation masquée')}</h2>
       ${csvButton('coverage', t('Coverage', 'Couverture'))}</div>
       <div data-table="coverage"></div>
@@ -836,22 +872,7 @@ function showPCA(ctx, out, X, labels, n, fit) {
         values: values.map(() => limits[key]),
         color: '#ce7619',
       })
-    line($(key), series, labels)
-  }
-  const project = () => {
-    const x = +$('xaxis').value,
-      y = +$('yaxis').value
-    scatter(
-      $('scores'),
-      scores.map((v) => v[x]),
-      scores.map((v) => v[y]),
-      { xLabel: pc + (x + 1), yLabel: pc + (y + 1) },
-    )
-  }
-  if (k === 1) line($('scores'), [{ name: pc + '1', values: scores.map((v) => v[0]) }], labels)
-  else {
-    $('xaxis').onchange = $('yaxis').onchange = project
-    project()
+    line($(key), series, labels, { rows: source, onPick: (i) => inspect(i) })
   }
   let cumulative = 0
   dataTable(
@@ -893,7 +914,7 @@ function showPCA(ctx, out, X, labels, n, fit) {
   const measured = t('Measured', 'Mesure'),
     projected = t('Projected', 'Projection'),
     masked = t('Masked', 'Masquée')
-  const inspect = (i) => {
+  function inspect(i) {
     if (!Number.isInteger(i) || i < 0 || i >= X.length) return
     $('index').value = i + 1
     $('current').textContent = [
@@ -903,6 +924,18 @@ function showPCA(ctx, out, X, labels, n, fit) {
       'SPE ' + fmt(spe[i], 3),
     ].join(' · ')
     const detail = fit.inspect(X[i]).detail
+    const original = ctx.linked?.sourceIndex?.(source[i])
+    $('selected-row').textContent =
+      t('View contributions', 'Voir les contributions') + ' · ' + labels[i] + ' ↓'
+    const leading = spe[i] > 0 ? 'spe' : 't2'
+    const j = peak(detail.map((d) => d[leading]))
+    $('leading').textContent = [
+      finite(original)
+        ? t('Source row ', 'Ligne source ') + (original + 1)
+        : t('Complete row ', 'Ligne complète ') + (i + 1),
+      t('Largest contribution to ', 'Contribution maximale au ') + (leading === 'spe' ? 'SPE' : 'T²'),
+      vars[j] + ' · ' + fmt(detail[j][leading], 3),
+    ].join(' · ')
     dataTable(
       ctx,
       'contribution',
@@ -936,15 +969,16 @@ function showPCA(ctx, out, X, labels, n, fit) {
         name: masked,
         values: X.map((x) => fit.center[j] + fit.scale[j] * dot(centre(x, fit), w)),
       })
-    line($('trace'), series, labels)
+    line($('trace'), series, labels, { rows: source, onPick: (i) => inspect(i) })
   }
-  $('sensor').onchange = trace
-  trace()
+  $('selected-row').onclick = () => $('current').scrollIntoView({ block: 'center' })
+  linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc)
   out.querySelector('[data-csv="scores"]').onclick = () =>
     ctx.csv(
       'plantmv-scores.csv',
       labels.map((label, i) => ({
         Observation: label,
+        [t('Group', 'Groupe')]: ctx.linked?.group(source[i]) ?? null,
         [t('Period', 'Période')]: i < n ? ref : val,
         ...pcCols(scores[i]),
         'T²': t2[i],
@@ -955,7 +989,7 @@ function showPCA(ctx, out, X, labels, n, fit) {
     )
 }
 
-function showModels(ctx, out, X, y, labels, n, fit) {
+function showModels(ctx, out, X, y, labels, source, n, fit) {
   const { state: s, t, esc, line, scatter, fmt } = ctx
   const { ols, ridge, pls, diagnostics: d, latent } = fit
   const models = [ols, ridge, pls].filter(Boolean)
@@ -1018,6 +1052,13 @@ function showModels(ctx, out, X, y, labels, n, fit) {
       ${
         pls
           ? `<details><summary>${t('PLS components', 'Composantes PLS')} · ${latent.components.length}</summary>
+        <div class="controls"><label>${t('Component', 'Composante')}<select data-latent-pc>
+        ${latent.components.map((_, i) => opt(i, 'PLS ' + (i + 1), i === 0)).join('')}</select></label>
+        <label>${t('Variable chart', 'Graphique des variables')}<select data-latent-kind>
+        <option value="loading">${t('X loadings', 'Saturations X')}</option>
+        <option value="w">${t('X weights', 'Poids X')}</option></select></label>
+        <button type="button" data-latent-trends>${t('Open in Trends', 'Voir les tendances')}</button></div>
+        <div data-latent-bars></div>
         <div data-table="latent"></div>${csvButton('latent', t('Weights and loadings', 'Poids et saturations'))}
         <div data-pls></div></details>`
           : ''
@@ -1039,6 +1080,32 @@ function showModels(ctx, out, X, y, labels, n, fit) {
     return Object.fromEntries(latent.components.map((c, j) => ['PLS ' + (j + 1), dot(z, c.rotation)]))
   }
   if (pls) {
+    let selected = 0
+    function drawPLS() {
+      const component = latent.components[+$('latent-pc').value]
+      const values = component[$('latent-kind').value]
+      const ranked = s.vars
+        .map((name, j) => ({ name, j, weight: values[j] }))
+        .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
+      loadingBars(
+        ctx,
+        $('latent-bars'),
+        ranked,
+        false,
+        selected,
+        (j) => {
+          selected = j
+          drawPLS()
+        },
+        Math.max(1, ...values.map(Math.abs)),
+      )
+    }
+    $('latent-pc').onchange = $('latent-kind').onchange = drawPLS
+    $('latent-trends').onclick = () => {
+      ctx.data.settings.trends = { keys: [s.vars[selected], s.target], standard: true }
+      ctx.go('trends')
+    }
+    drawPLS()
     dataTable(
       ctx,
       'latent',
@@ -1059,6 +1126,7 @@ function showModels(ctx, out, X, y, labels, n, fit) {
         values: X.map((x) => dot(centre(x, fit.m), c.rotation)),
       })),
       labels,
+      { rows: source },
     )
   }
   const draw = () => {
@@ -1068,6 +1136,7 @@ function showModels(ctx, out, X, y, labels, n, fit) {
     const range = (values) => (part === 2 ? values : part === 1 ? values.slice(n) : values.slice(0, n))
     const values = range(y),
       times = range(labels),
+      linkedRows = range(source),
       pred = range(m.predictions)
     const errors = values.map((v, i) => v - pred[i])
     line(
@@ -1077,10 +1146,14 @@ function showModels(ctx, out, X, y, labels, n, fit) {
         { name: predicted, values: pred },
       ],
       times,
+      { rows: linkedRows },
     )
-    scatter($('xy'), pred, values, { xLabel: predicted, yLabel: measured })
-    scatter($('err'), pred, errors, { xLabel: predicted, yLabel: residual })
-    line($('series'), [{ name: residual, values: errors, color: '#435bc5' }], times, { height: 185 })
+    scatter($('xy'), pred, values, { rows: linkedRows, xLabel: predicted, yLabel: measured })
+    scatter($('err'), pred, errors, { rows: linkedRows, xLabel: predicted, yLabel: residual })
+    line($('series'), [{ name: residual, values: errors, color: '#435bc5' }], times, {
+      rows: linkedRows,
+      height: 185,
+    })
     $('export').onclick = () =>
       ctx.download(
         'plantmv-' + m.kind + '.json',
@@ -1095,6 +1168,7 @@ function showModels(ctx, out, X, y, labels, n, fit) {
       'plantmv-predictions.csv',
       labels.map((label, i) => ({
         Observation: label,
+        [t('Group', 'Groupe')]: ctx.linked?.group(source[i]) ?? null,
         [period]: i < n ? train : val,
         [measured]: y[i],
         ...Object.fromEntries(
@@ -1194,4 +1268,275 @@ function showModels(ctx, out, X, y, labels, n, fit) {
   }
   $('sim').value = ranked[0].i + 1
   $('sim').onchange()
+}
+
+// A loading marks a variable rather than an observation. Its index always refers
+// to the fitted column order, even when the signed bar chart is sorted.
+export function loadingRows(fit, variables, component) {
+  const { v, value } = fit.eigen[component]
+  return variables
+    .map((name, j) => ({
+      name,
+      j,
+      weight: v[j],
+      correlation: v[j] * Math.sqrt(value),
+      contribution: 100 * v[j] ** 2,
+    }))
+    .sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
+}
+
+function loadingMap(ctx, host, points, selected, xlabel, ylabel, correlation, choose) {
+  const { esc, fmt, t } = ctx
+  const cx = 240,
+    cy = 172,
+    r = 135
+  const nodes = points.map(({ j, name, x, y }) => ({ j, name, x, y, px: cx + r * x, py: cy - r * y }))
+  // Labels use two outer columns so neighbouring sensors remain individually clickable.
+  for (const side of [-1, 1]) {
+    const block = nodes.filter((o) => (o.x < 0 ? -1 : 1) === side).sort((a, b) => a.py - b.py)
+    const step = Math.min(19, 304 / Math.max(1, block.length - 1))
+    let last = 20 - step
+    for (const [i, o] of block.entries()) {
+      o.ly = Math.min(324 - (block.length - 1 - i) * step, Math.max(last + step, o.py))
+      o.lx = cx + (r + 14) * side
+      o.side = side
+      last = o.ly
+    }
+  }
+  const tick = (x, y, label) =>
+    `<text x="${x}" y="${y}" text-anchor="middle" fill="#64748b" font-size="12">${label}</text>`
+  host.innerHTML = `<svg viewBox="0 0 480 344" style="width:100%;max-height:390px;display:block" role="group" aria-label="${t('Variable coordinates', 'Coordonnées des variables')}">
+    ${correlation ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f7fafc" stroke="#a2b8c8"/>` : ''}
+    <path d="M105 172 H375 M240 37 V307" stroke="#8b9eaf"/>
+    ${tick(112, 187, '−1')}${tick(365, 187, '+1')}${tick(256, 45, '+1')}${tick(256, 308, '−1')}${tick(232, 188, '0')}
+    ${tick(cx, 20, ylabel)}${tick(cx, 334, xlabel)}
+    ${nodes
+      .sort((a, b) => +(a.j === selected) - +(b.j === selected))
+      .map((o) => {
+        const active = o.j === selected
+        const color = active ? '#b55509' : '#087e83'
+        const title = esc(o.name) + ' · ' + xlabel + ' ' + fmt(o.x, 4) + ' · ' + ylabel + ' ' + fmt(o.y, 4)
+        const short = o.name.length > 12 ? o.name.slice(0, 11) + '…' : o.name
+        return `<g role="button" tabindex="0" data-loading="${o.j}" aria-label="${title}" aria-pressed="${active}" style="cursor:pointer">
+        <title>${title}</title>
+        <line x1="${cx}" y1="${cy}" x2="${o.px}" y2="${o.py}" stroke="${color}" stroke-width="${active ? 2.5 : 1.3}"/>
+        <line x1="${o.px}" y1="${o.py}" x2="${o.lx}" y2="${o.ly}" stroke="${color}" stroke-dasharray="2 3" opacity=".6"/>
+        <circle cx="${o.px}" cy="${o.py}" r="${active ? 6 : 4.5}" fill="${color}" stroke="white"/>
+        <text x="${o.lx + o.side * 3}" y="${o.ly + 4}" text-anchor="${o.side < 0 ? 'end' : 'start'}" fill="${active ? color : '#29465e'}"
+          font-size="12" font-weight="${active ? '700' : '500'}"${short.length > 10 ? ' textLength="81" lengthAdjust="spacingAndGlyphs"' : ''}>${esc(short)}</text>
+      </g>`
+      })
+      .join('')}
+  </svg>`
+  for (const node of host.querySelectorAll('[data-loading]')) {
+    node.onclick = () => choose(+node.dataset.loading)
+    node.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        choose(+node.dataset.loading)
+        host.querySelector('[data-loading="' + node.dataset.loading + '"]').focus()
+      }
+    }
+  }
+}
+
+function linkedPCA(ctx, $, X, labels, source, fit, inspect, trace, pc) {
+  const { state: s, t, esc, fmt, line, scatter, linked } = ctx
+  const { k, vars } = s
+  const { scores, eigen } = fit
+  const index = (v) => Number.isInteger(v) && v >= 0 && v < k
+  const key = (i) => pc + (i + 1)
+  let x = index(s.axisX) ? s.axisX : 0
+  let y = index(s.axisY) && s.axisY !== x ? s.axisY : x === 0 ? 1 : 0
+  let selected = Math.max(0, vars.indexOf(s.selectedVariable))
+  const signals = Array.isArray(s.signals)
+    ? [...new Set(s.signals.filter((v) => vars.includes(v)))].slice(0, 3)
+    : []
+  if (!signals.length) signals.push(...vars.slice(0, 3))
+  $('scale').value = s.coordinates === 'correlation' ? 'correlation' : 'weights'
+  $('component').value = index(s.component) ? s.component : 0
+  const options = { rows: source, onPick: inspect, height: 270 }
+  function drawSignals() {
+    s.signals = signals.slice()
+    $('channels').innerHTML = vars
+      .map(
+        (v, j) =>
+          `<label><input type="checkbox" data-channel="${j}" ${signals.includes(v) ? 'checked' : ''}>${esc(v)}</label>`,
+      )
+      .join('')
+    $('channels').onchange = (e) => {
+      const name = vars[+e.target.dataset.channel]
+      if (e.target.checked) {
+        if (signals.length === 3) signals.shift()
+        signals.push(name)
+      } else if (signals.length > 1) signals.splice(signals.indexOf(name), 1)
+      drawSignals()
+    }
+    line(
+      $('zlines'),
+      signals.map((name) => {
+        const j = vars.indexOf(name)
+        return { name, values: X.map((row) => (row[j] - fit.center[j]) / fit.scale[j]) }
+      }),
+      labels,
+      options,
+    )
+  }
+  function drawLoadings() {
+    const a = +$('component').value
+    const correlation = $('scale').value === 'correlation'
+    s.coordinates = $('scale').value
+    s.component = a
+    const sorted = loadingRows(fit, vars, a)
+    if (k > 1) {
+      const val = (j, i) => eigen[i].v[j] * (correlation ? Math.sqrt(eigen[i].value) : 1)
+      $('save-map').onclick = () => {
+        const svg = $('loading-map').querySelector('svg')
+        ctx.download('PlantMV-PCA.svg', new XMLSerializer().serializeToString(svg), 'image/svg+xml')
+      }
+      loadingMap(
+        ctx,
+        $('loading-map'),
+        vars.map((name, j) => ({ name, j, x: val(j, x), y: val(j, y) })),
+        selected,
+        key(x),
+        key(y),
+        correlation,
+        choose,
+      )
+    }
+    loadingBars(ctx, $('bars'), sorted, correlation, selected, choose)
+    const current = sorted.find((d) => d.j === selected)
+    const wt = t('Weight', 'Poids'),
+      corr = t('Correlation', 'Corrélation')
+    $('loading-detail').textContent = [
+      current.name,
+      key(a),
+      wt + ' ' + fmt(current.weight, 4),
+      corr + ' ' + fmt(current.correlation, 4),
+      'Contribution ' + fmt(current.contribution, 2) + '%',
+    ].join(' · ')
+    dataTable(
+      ctx,
+      'weights',
+      sorted.map((d) => ({
+        Variable: d.name,
+        [pc]: a + 1,
+        [wt]: d.weight,
+        [corr]: d.correlation,
+        'Contribution %': d.contribution,
+      })),
+    )
+  }
+  function choose(j) {
+    selected = j
+    s.selectedVariable = vars[j]
+    $('variable').value = $('sensor').value = j
+    if (!signals.includes(vars[j])) {
+      if (signals.length === 3) signals.pop()
+      signals.push(vars[j])
+      drawSignals()
+    }
+    drawLoadings()
+    trace()
+  }
+  $('variable').onchange = $('sensor').onchange = (e) => choose(+e.target.value)
+  $('scale').onchange = $('component').onchange = drawLoadings
+  $('view-trend').onclick = () => {
+    const trend = (ctx.data.settings.trends ??= {})
+    trend.variable = vars[selected]
+    trend.keys = [vars[selected], ...signals.filter((name) => name !== vars[selected])].slice(0, 3)
+    trend.standard = true
+    ctx.go('trends')
+  }
+  function project() {
+    if (k === 1) line($('scores'), [{ name: key(0), values: scores.map((v) => v[0]) }], labels, options)
+    else {
+      s.axisX = x
+      s.axisY = y
+      $('xaxis').value = x
+      $('yaxis').value = y
+      scatter(
+        $('scores'),
+        scores.map((v) => v[x]),
+        scores.map((v) => v[y]),
+        { ...options, xLabel: key(x), yLabel: key(y) },
+      )
+    }
+  }
+  if (k > 1) {
+    $('xaxis').onchange = (e) => {
+      const i = +e.target.value
+      if (i === y) y = x
+      x = i
+      project()
+      drawLoadings()
+    }
+    $('yaxis').onchange = (e) => {
+      const i = +e.target.value
+      if (i === x) x = y
+      y = i
+      project()
+      drawLoadings()
+    }
+  }
+  drawSignals()
+  project()
+  choose(selected)
+  const profile = $('profile')
+  linked?.track(profile, () => {
+    const ids = source.map((r) => linked.group(r))
+    const id = ids.includes(linked.active()) && linked.active() ? linked.active() : ids.find(Boolean)
+    profile.hidden = !id
+    if (!id) return
+    const group = linked.name(id)
+    const count = ids.filter((v) => v === id).length
+    const other = source.length - count
+    profile.innerHTML = `<div class="row"><h2>${t('Mean measurements by group', 'Mesures moyennes par groupe')}</h2>
+      <strong style="color:${esc(linked.color(id))}">${esc(group)} · ${count}</strong>
+      ${csvButton('profile', t('Means', 'Moyennes'))}</div><div data-table="profile"></div>`
+    dataTable(
+      ctx,
+      'profile',
+      vars.map((name, j) => {
+        let a = 0,
+          b = 0
+        for (let i = 0; i < X.length; i++) {
+          if (ids[i] === id) a += X[i][j]
+          else b += X[i][j]
+        }
+        return {
+          Variable: name,
+          [group]: a / count,
+          [t('Other rows', 'Autres lignes')]: other ? b / other : null,
+          [t('Difference in reference SD', 'Écart en écarts-types de référence')]: other
+            ? (a / count - b / other) / fit.scale[j]
+            : null,
+        }
+      }),
+    )
+  })
+}
+
+function loadingBars(ctx, bars, sorted, correlation, selected, choose, bound = 1) {
+  const { esc, fmt } = ctx
+  bars.innerHTML = sorted
+    .map(({ name, j, weight, correlation: r }) => {
+      const v = correlation ? r : weight
+      const active = j === selected
+      const width = Math.min(50, (Math.abs(v) * 50) / bound)
+      const color = v < 0 ? '#435bc5' : '#087e83'
+      return `<button type="button" data-bar="${j}" aria-pressed="${active}" title="${esc(name)}"
+          style="display:grid;grid-template-columns:31% 1fr 62px;width:100%;align-items:center;gap:6px;text-align:left;margin:4px 0;background:${active ? '#fff5e8' : 'white'};border-color:${active ? '#e19b46' : '#dde6ec'}">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</span>
+          <span style="position:relative;height:18px;background:linear-gradient(90deg,transparent 49.6%,#9ba9ba 49.6%,#9ba9ba 50.4%,transparent 50.4%)">
+            <span style="position:absolute;top:3px;height:12px;border-radius:2px;left:${v < 0 ? 50 - width : 50}%;width:${width}%;background:${color}"></span>
+          </span><span style="text-align:right;font-variant-numeric:tabular-nums">${fmt(v, 4)}</span>
+        </button>`
+    })
+    .join('')
+  bars.onclick = (e) => {
+    const bar = e.target.closest('[data-bar]')
+    if (bar) choose(+bar.dataset.bar)
+  }
 }

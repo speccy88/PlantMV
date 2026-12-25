@@ -86,10 +86,16 @@ export const numericKeys = (rows, columns) =>
     (c) =>
       rows.some((r) => Number.isFinite(r[c])) && rows.every((r) => r[c] == null || Number.isFinite(r[c])),
   )
+const identities = new WeakMap()
+export const sourceIndex = (row) => identities.get(row)
 export function apply(data) {
   const { time, steps = [], filters = [] } = data
   const columns = [...data.columns]
-  const all = data.rows.map((r) => ({ ...r }))
+  const all = data.rows.map((r, i) => {
+    const row = { ...r }
+    identities.set(row, i)
+    return row
+  })
   if (time)
     all.sort(
       (a, b) =>

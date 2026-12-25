@@ -409,10 +409,12 @@ function renderResults(ctx, out, result) {
     ...(b === null ? [] : [{ name: upper, values: trace.map(() => b), color: '#be5481' }]),
   ]
   const labels = trace.map((r) => r.label)
+  const aligned = { rows: trace.map((r) => ctx.rows[r.i]) }
   line(
     $('[data-signal]'),
     [{ name: text.signal, values: trace.map((r) => r.value) }, ...limits(low, high)],
     labels,
+    aligned,
   )
   if (drift) {
     line(
@@ -423,6 +425,7 @@ function renderResults(ctx, out, result) {
         { name: upper, values: trace.map((r) => r.bound), color: '#be5481' },
       ],
       labels,
+      aligned,
     )
     line(
       $('[data-cusum]'),
@@ -432,6 +435,7 @@ function renderResults(ctx, out, result) {
         ...limits(-s.h, s.h),
       ],
       labels,
+      aligned,
     )
   }
   const episodeRows = episodes.map((e) => ({

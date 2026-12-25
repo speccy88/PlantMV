@@ -2,11 +2,12 @@ import { stats } from './data.js'
 import { palette } from './charts.js'
 
 export function renderTrends(ctx) {
-  const { root, state: s, t, esc, rows, numeric, columns, time, line, hist, table, csv, fmt } = ctx
+  const { root, state: s, t, esc, rows, numeric, columns, time, line, hist, table, csv, fmt, linked } = ctx
   const defaults = ['load', 'kwh_t', 'vibration'].filter((key) => numeric.includes(key))
   const selected = Array.isArray(s.keys) ? [...new Set(s.keys.filter((key) => numeric.includes(key)))] : []
   s.keys = selected.length ? selected : defaults.length ? defaults : numeric.slice(0, 3)
   if (typeof s.standard !== 'boolean') s.standard = true
+  if (typeof s.stacked !== 'boolean') s.stacked = false
   const categories = columns.filter((key) => key !== time)
   if (!categories.includes(s.group) || new Set(rows.map((row) => row[s.group])).size > 200) s.group = ''
   if (!s.group) delete s.level
@@ -20,12 +21,23 @@ export function renderTrends(ctx) {
   root.innerHTML = `<div class="stack">
     <section class="panel stack">
       <div class="row"><h2>${t('Measurement trends', 'Évolution des mesures')}</h2>
+        <label><input type="checkbox" data-stacked ${s.stacked ? 'checked' : ''}>${t('Stacked plots', 'Graphiques en colonne')}</label>
         <label><input type="checkbox" data-standard ${s.standard ? 'checked' : ''}>${t('Standardize series', 'Standardiser les séries')}</label>
         <button data-traces>${t('Series', 'Séries')} ↓ CSV</button></div>
       <div class="row" style="max-height:10rem;overflow:auto">
         ${numeric.map((key, i) => `<label><input type="checkbox" data-key="${i}" ${s.keys.includes(key) ? 'checked' : ''}>${esc(key)}</label>`).join('')}
       </div>
       <div data-line></div><div class="hint" data-hint></div>
+    </section>
+    <section class="panel stack" data-comparison>
+      <div class="row">
+        <h2>${t('Highlighted observations', 'Observations surlignées')}</h2>
+        <button data-pca-scores>${t('Open PCA scores', 'Voir les scores ACP')}</button>
+        <button data-comparison-csv disabled>${t('Comparison', 'Comparaison')} ↓ CSV</button>
+      </div>
+      <div class="row" data-counts aria-live="polite"></div>
+      <div data-deltas hidden></div>
+      <div class="hint" data-comparison-hint></div>
     </section>
     <section class="panel stack">
       <div class="row"><h2>${t('Descriptive statistics', 'Statistiques descriptives')}</h2>
@@ -59,6 +71,97 @@ export function renderTrends(ctx) {
     group = t('Group', 'Groupe')
   const low = t('Lower limit', 'Limite inférieure'),
     high = t('Upper limit', 'Limite supérieure')
+  const selection = t('Highlight group', 'Groupe de surlignage'),
+    colorColumn = t('Colour', 'Couleur'),
+    unmarked = linked.name(null)
+
+  $('[data-pca-scores]').onclick = () => {
+    ctx.go('pca')
+    document.querySelector('#root [data-scores]')?.closest('section')?.scrollIntoView({ block: 'start' })
+  }
+
+  function colorFields(row) {
+    const id = linked.group(row)
+    return {
+      [t('Source row', 'Ligne source')]: linked.sourceIndex(row) + 1,
+      [selection]: id == null ? unmarked : linked.name(id),
+      [colorColumn]: id == null ? '' : linked.color(id),
+    }
+  }
+
+  function compareHighlights() {
+    // Group memberships can change without a worksheet redraw. Look up actual
+    // row objects, including when timestamps repeat or a filter is active.
+    const subsets = new Map([null, ...linked.groups].map((id) => [id, []]))
+    for (const row of rows) subsets.get(linked.group(row) ?? null).push(row)
+    const active = linked.groups.filter((id) => subsets.get(id).length)
+    const baseline = subsets.get(null)
+    const legend = $('[data-counts]')
+    legend.replaceChildren()
+    for (const id of [...active, null]) {
+      const label = document.createElement('span')
+      const dot = document.createElement('span')
+      dot.className = 'dot'
+      dot.style.backgroundColor = id == null ? '#9aaaba' : linked.color(id)
+      label.append(dot, id == null ? unmarked : linked.name(id), ' · ', fmt(subsets.get(id).length, 0))
+      legend.append(label)
+    }
+    const output = $('[data-deltas]')
+    const button = $('[data-comparison-csv]')
+    output.hidden = button.disabled = active.length === 0
+    output.replaceChildren()
+    button.onclick = null
+    const hint = $('[data-comparison-hint]')
+    if (!active.length) {
+      hint.textContent = t(
+        'Highlight observations in a trend or PCA scores plot to compare each colour with the unmarked rows.',
+        'Surlignez des observations sur une courbe ou sur le graphique des scores ACP pour comparer chaque couleur aux lignes sans surlignage.',
+      )
+      return
+    }
+    function average(subset, key) {
+      let count = 0,
+        mean = 0
+      for (const row of subset) {
+        const value = row[key]
+        if (!Number.isFinite(value)) continue
+        count++
+        mean += (value - mean) / count
+      }
+      return { count, mean: count ? mean : null }
+    }
+    const reference = s.keys.map((key) => average(baseline, key))
+    const records = active.flatMap((id) =>
+      s.keys.map((key, i) => {
+        const sample = average(subsets.get(id), key)
+        const ref = reference[i]
+        return {
+          [selection]: linked.name(id),
+          [measure]: key,
+          n: sample.count,
+          [t('Group mean', 'Moyenne du groupe')]: sample.mean,
+          [t('Unmarked n', 'n sans surlignage')]: ref.count,
+          [t('Unmarked mean', 'Moyenne sans surlignage')]: ref.mean,
+          [t('Mean difference', 'Écart moyen')]: sample.count && ref.count ? sample.mean - ref.mean : null,
+          [colorColumn]: linked.color(id),
+        }
+      }),
+    )
+    table(
+      output,
+      records.map(({ [colorColumn]: color, ...values }) => values),
+    )
+    button.onclick = () => csv('plantmv-highlight-comparison.csv', records)
+    hint.textContent = baseline.length
+      ? t(
+          'Each difference is the group mean minus the unmarked mean in original units. Counts exclude missing values for each variable.',
+          'Chaque écart correspond à la moyenne du groupe moins celle des lignes sans surlignage, en unités d’origine. Les effectifs excluent les valeurs manquantes de chaque variable.',
+        )
+      : t(
+          'Every visible row is highlighted. Leave some rows unmarked to compare means.',
+          'Toutes les lignes visibles sont surlignées. Laissez des lignes sans surlignage pour comparer les moyennes.',
+        )
+  }
 
   function drawLine() {
     const skipped = []
@@ -74,17 +177,37 @@ export function renderTrends(ctx) {
         values: values.map((v) => (Number.isFinite(v) && sd > 0 ? (v - mean) / sd : null)),
       }
     })
-    line($('[data-line]'), series, labels, { height: 325 })
+    const plots = $('[data-line]')
+    for (const el of plots.children) el._resize?.disconnect()
+    plots.replaceChildren()
+    plots.classList.toggle('stack', s.stacked)
+    const sync = new EventTarget()
+    const panels = s.stacked ? series.map((v) => [v]) : [series]
+    for (const traces of panels) {
+      const plot = document.createElement('div')
+      plots.append(plot)
+      line(plot, traces, labels, { rows, ...(s.stacked ? { height: 180, left: 70, sync } : { height: 325 }) })
+    }
     const note = s.standard
       ? t(
           'Each series uses its own mean and sample standard deviation over the filtered rows.',
           'Chaque série utilise sa moyenne et son écart-type sur les lignes filtrées.',
         )
-      : t('Traces share an axis in original units.', 'Les courbes partagent un axe en unités d’origine.')
+      : s.stacked
+        ? t(
+            'Each plot uses the original units of its signal.',
+            'Chaque graphique conserve les unités d’origine de son signal.',
+          )
+        : t('Traces share an axis in original units.', 'Les courbes partagent un axe en unités d’origine.')
     $('[data-hint]').textContent =
       note +
       ' ' +
-      t('Drag to zoom.', 'Glissez pour agrandir.') +
+      (s.stacked
+        ? t(
+            'The plots share a horizontal axis and zoom range.',
+            'Les graphiques partagent le même axe horizontal et la même plage de zoom.',
+          )
+        : t('Choose Inspect and drag to zoom.', 'Choisissez Explorer et faites glisser pour agrandir.')) +
       (skipped.length
         ? ' ' + t('Insufficient variation', 'Variation insuffisante') + ' · ' + skipped.join(', ')
         : '')
@@ -94,6 +217,7 @@ export function renderTrends(ctx) {
         labels.map((label, i) =>
           Object.fromEntries([
             ['Observation', label],
+            ...Object.entries(colorFields(rows[i])),
             ...series.map((v, j) => [(s.standard ? 'Z' : 'X') + (j + 1) + ' · ' + v.name, v.values[i]]),
           ]),
         ),
@@ -111,9 +235,11 @@ export function renderTrends(ctx) {
     const spread = q3 - q1
     const lower = q1 - 1.5 * spread,
       upper = q3 + 1.5 * spread
-    const flags = []
+    const flags = [],
+      flaggedRows = []
     values.forEach((v, j) => {
       if (Number.isFinite(v) && (v < lower || v > upper)) {
+        flaggedRows.push(rows[subset[j]])
         flags.push({
           Observation: labels[subset[j]],
           [measure]: key,
@@ -132,7 +258,11 @@ export function renderTrends(ctx) {
       : t('No numeric values', 'Aucune valeur numérique')
     table($('[data-flagged]'), flags, 10)
     $('[data-flags]').disabled = !flags.length
-    $('[data-flags]').onclick = () => csv('plantmv-outliers.csv', flags)
+    $('[data-flags]').onclick = () =>
+      csv(
+        'plantmv-outliers.csv',
+        flags.map((r, i) => ({ ...r, ...colorFields(flaggedRows[i]) })),
+      )
   }
 
   function summarize() {
@@ -187,7 +317,12 @@ export function renderTrends(ctx) {
       } else s.keys = s.keys.filter((k) => k !== name)
       drawLine()
       summarize()
+      compareHighlights()
     }
+  $('[data-stacked]').onchange = (e) => {
+    s.stacked = e.target.checked
+    drawLine()
+  }
   $('[data-standard]').onchange = (e) => {
     s.standard = e.target.checked
     drawLine()
@@ -219,4 +354,5 @@ export function renderTrends(ctx) {
   }
   drawLine()
   summarize()
+  linked.track($('[data-comparison]'), compareHighlights)
 }
