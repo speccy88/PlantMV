@@ -1,3 +1,0 @@
-extend = "../../pyproject.toml"
-# Archives scientifiques conservées octet pour octet; aucune reformattage implicite.
-extend-exclude = ["snapshot", "private"]
