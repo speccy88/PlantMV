@@ -1,3 +1,17 @@
+# PlantMV
+
+[Open PlantMV in your browser](https://speccy88.github.io/PlantMV/) · [Illustrated browser guide](WEB.md) · [PCA scores and loadings](https://speccy88.github.io/PlantMV/#pca)
+
+PlantMV Web runs in English and French. Import CSV, Excel, Parquet or SQLite data, compare process trials, fit predictive models, monitor measurements and calculate energy baselines. Imported observations are processed locally. The public example contains simulated data.
+
+To investigate an operating period, open **Trends & statistics**, select a highlight colour and drag over a time range. Choose **Open PCA scores** to find the same observations. Drag a box on the score plot to see the corresponding time intervals, then inspect **Variable loadings** to identify the signals associated with each component.
+
+![Linked PCA scores and process trends in PlantMV Web](docs/web/selection.png)
+
+The browser application lives in [web](web/). Its [tests](web-tests/) and documentation stay in the source branch. GitHub Pages serves only the browser files from `gh-pages`.
+
+---
+
 # Plant Energy Modeler — Progressive Spec Kit Package
 
 This repository specifies a local Python application for building and comparing industrial energy baseline models from plant process data.
