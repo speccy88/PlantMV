@@ -6,7 +6,6 @@ import hashlib
 from itertools import cycle
 from pathlib import Path
 
-import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
 from analysis_display import AnalysisDisplayStore
@@ -19,6 +18,7 @@ from plant_energy_modeler.sheet_layout import (
     load_layout,
     save_layout,
 )
+from plantmv_ui import st
 from sheet_help_content import PANEL_HELP, PANEL_SECTIONS
 
 SCORE_KIND = "pca_scores"

@@ -58,8 +58,8 @@ def paired_phases(hourly: pd.DataFrame) -> pd.DataFrame:
     return extract.loc[eligible & rank.isin([0, 1, 6, 7])]
 
 
-def run(path: Path, directory: Path) -> None:
-    """Write only to a new local output directory. Never extract arbitrary ZIP paths."""
+def reference_tables(path: Path) -> dict[str, pd.DataFrame]:
+    """Read the source archive in place and compute the six tables for both languages."""
     with ZipFile(path) as archive:
         daily = _read(archive, "reference_2025_quotidienne.csv")
         hourly = _read(archive, "reference_2025_horaire.csv")
@@ -108,18 +108,27 @@ def run(path: Path, directory: Path) -> None:
     )
     source = hourly[["timestamp_utc", "interval_end_utc", "site_mw", "Q", "QS", "V", "D"]].copy()
     source["retenu_reference_2025"] = selected(hourly).astype(int)
-    if directory.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
-        raise ValueError("Choisissez un dossier privé hors du dépôt.")
-    directory.mkdir(parents=True, exist_ok=False)
-    for name, table in {
+    return {
         "horaire": source,
         "jours": daily,
         "phases_grade": phases,
         "correlations": pd.DataFrame(pairs),
         "couverture": coverage,
         "contrastes": trial.tables["Contrastes"],
-    }.items():
+    }
+
+
+def write_tables(directory: Path, tables: dict[str, pd.DataFrame]) -> None:
+    """Write only to a new private directory outside the source checkout."""
+    if directory.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
+        raise ValueError("Choose a private directory outside the repository.")
+    directory.mkdir(parents=True, exist_ok=False)
+    for name, table in tables.items():
         table.to_csv(directory / (name + ".csv"), index=False, encoding="utf-8-sig")
+
+
+def run(path: Path, directory: Path) -> None:
+    write_tables(directory, reference_tables(path))
     print("Étude locale terminée. Gardez les six fichiers dans votre espace privé.")
 
 

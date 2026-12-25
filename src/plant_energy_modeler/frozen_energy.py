@@ -184,7 +184,7 @@ def evaluate_frozen_energy(
 
     Source prediction, savings, eligibility and cumulative-result columns are never used.
     H refers to the actual local day. Each interaction, hinge and category term must already
-    have been computed before aggregation. The supplied MP5 hours count uses the archive's
+    have been computed before aggregation. The supplied operating hours count uses the archive's
     simultaneous speed and feed thresholds; changing those requires the original hourly inputs.
     Partial observed energy is for coverage only. FSU is nominal under the archive convention.
     """
@@ -238,7 +238,7 @@ def evaluate_frozen_energy(
             & fed_hours[known_hours].mod(1).eq(0)
         ).all():
             raise ConfigurationError(
-                "Le nombre d'heures MP5 doit être entier et compris entre 0 et H."
+                "Le nombre d'heures de fonctionnement doit être entier et compris entre 0 et H."
             )
         q_ok = _flag(data["Q_complet"]) & q.notna()
         reached = peak.ge(rules.R4.Q_hourly_min_t_j_inclusive)

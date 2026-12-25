@@ -11,12 +11,12 @@ from itertools import batched
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 from plotly.colors import qualitative
 
 from analysis_display import AnalysisDisplayStore
 from observation_view import ObservationView, draw_selectable
 from plant_energy_modeler.quartiles import QuartileSample, summarize_quartiles
+from plantmv_ui import st
 
 
 @dataclass(frozen=True)

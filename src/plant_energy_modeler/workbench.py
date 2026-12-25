@@ -888,7 +888,7 @@ def _sanitized_source_frame() -> pd.DataFrame:
     )
 
 
-def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
+def run_sanitized_walkthrough(project_root: Path, *, english: bool = False) -> SanitizedWalkthrough:
     """Run the documented no-code sample through every accepted P0 layer."""
 
     layout = ProjectLayout.at(project_root)
@@ -903,9 +903,11 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
         frame.to_csv(index=False).encode("utf-8"),
     )
     recipe = build_preparation_recipe(
-        project_name="exemple-assaini-plantmv",
+        project_name=("energy-review" if english else "exemple-assaini-plantmv"),
         description=(
-            "Données synthétiques sans information d'usine, incluant le changement d'heure."
+            "Generated data with a clock change."
+            if english
+            else "Données synthétiques sans information d'usine, incluant le changement d'heure."
         ),
         source_path=source_path,
         sheet=None,
@@ -914,7 +916,9 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
         target_column="mill_power_mw",
         process_aggregations=[
             ProcessAggregation(
-                column="production_t_day", operation=ProcessOperation.MEAN, unit_label="t/j"
+                column="production_t_day",
+                operation=ProcessOperation.MEAN,
+                unit_label=("t/day" if english else "t/j"),
             ),
             ProcessAggregation(
                 column="ambient_temperature_c", operation=ProcessOperation.MEAN, unit_label="°C"
@@ -939,16 +943,24 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
             name="production_x_temperature",
             operation=FeatureOperation.MULTIPLY,
             inputs=["production_t_day", "ambient_temperature_c"],
-            unit_label="t/j·°C",
-            rationale="Représenter un état de procédé combinant charge et température.",
+            unit_label=("t/day·°C" if english else "t/j·°C"),
+            rationale=(
+                "Combine production load and temperature."
+                if english
+                else "Représenter un état de procédé combinant charge et température."
+            ),
             order=0,
         ),
         FeatureDefinition(
             name="production_lag_1",
             operation=FeatureOperation.LAG,
             inputs=["production_t_day"],
-            unit_label="t/j",
-            rationale="Comparer explicitement la production du jour précédent.",
+            unit_label=("t/day" if english else "t/j"),
+            rationale=(
+                "Compare production with the previous day."
+                if english
+                else "Comparer explicitement la production du jour précédent."
+            ),
             order=1,
             periods=1,
         ),
@@ -966,24 +978,36 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
             method=OutlierMethod.IQR,
             multiplier=1.5,
             tail=OutlierTail.BOTH,
-            rationale="Repérer l'événement énergétique synthétique avant toute exclusion.",
+            rationale=(
+                "Flag the generated energy event for review."
+                if english
+                else "Repérer l'événement énergétique synthétique avant toute exclusion."
+            ),
             order=0,
         )
     ]
     filters = [
         FilterDefinition(
-            name="plage_reference",
+            name=("reference_range" if english else "plage_reference"),
             operation=FilterOperation.DATE_RANGE,
             start_utc=starts[1].to_pydatetime(),
             end_utc=starts[-1].to_pydatetime(),
-            reason="Retirer les jours de bord volontairement incomplets du scénario.",
+            reason=(
+                "Remove deliberately incomplete days at the boundaries."
+                if english
+                else "Retirer les jours de bord volontairement incomplets du scénario."
+            ),
             order=0,
         ),
         FilterDefinition(
-            name="temperature_disponible",
+            name=("temperature_available" if english else "temperature_disponible"),
             operation=FilterOperation.REQUIRE_NONMISSING,
             column="ambient_temperature_c",
-            reason="Le modèle exige une mesure de température.",
+            reason=(
+                "The model requires a temperature measurement."
+                if english
+                else "Le modèle exige une mesure de température."
+            ),
             order=1,
         ),
         FilterDefinition(
@@ -991,7 +1015,11 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
             operation=FilterOperation.MINIMUM,
             column="production_t_day",
             threshold=100.0,
-            reason="Écarter une charge incompatible avec l'exploitation normale.",
+            reason=(
+                "Exclude load outside normal operation."
+                if english
+                else "Écarter une charge incompatible avec l'exploitation normale."
+            ),
             order=2,
         ),
         FilterDefinition(
@@ -999,36 +1027,52 @@ def run_sanitized_walkthrough(project_root: Path) -> SanitizedWalkthrough:
             operation=FilterOperation.MAXIMUM,
             column="production_t_day",
             threshold=1500.0,
-            reason="Écarter la valeur synthétique hors plage physique.",
+            reason=(
+                "Exclude the generated value outside the physical range."
+                if english
+                else "Écarter la valeur synthétique hors plage physique."
+            ),
             order=3,
         ),
         FilterDefinition(
-            name="arret_production",
+            name=("production_stop" if english else "arret_production"),
             operation=FilterOperation.PRODUCTION_STOP,
             column="production_t_day",
             threshold=500.0,
-            reason="Écarter les périodes d'arrêt de production.",
+            reason=(
+                "Exclude production stops."
+                if english
+                else "Écarter les périodes d'arrêt de production."
+            ),
             order=4,
         ),
         FilterDefinition(
-            name="evenement_energie_revu",
+            name=("reviewed_energy_event" if english else "evenement_energie_revu"),
             operation=FilterOperation.EXCLUDE_FLAGGED,
             flag_name="target_iqr_flag",
-            reason="Exclure l'événement synthétique après revue explicite.",
+            reason=(
+                "Exclude the generated event after review."
+                if english
+                else "Exclure l'événement synthétique après revue explicite."
+            ),
             order=5,
         ),
         FilterDefinition(
-            name="maintenance_synthetique",
+            name=("scheduled_maintenance" if english else "maintenance_synthetique"),
             operation=FilterOperation.MANUAL_EXCLUSION,
             timestamps=[starts[60].to_pydatetime()],
-            reason="Période de maintenance synthétique documentée.",
+            reason=(
+                "Documented maintenance interval."
+                if english
+                else "Période de maintenance synthétique documentée."
+            ),
             order=6,
         ),
     ]
     feature_run = run_features_and_filters(layout.root, features, flags, filters)
     model, candidate = save_candidate(
         layout.root,
-        run_name="Candidat exemple assaini",
+        run_name=("Training candidate" if english else "Candidat exemple assaini"),
         target_column="target_energy_mwh",
         model_terms=[
             "production_t_day",

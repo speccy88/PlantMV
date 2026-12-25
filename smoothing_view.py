@@ -8,7 +8,6 @@ import hashlib
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go  # type: ignore[import-untyped]
-import streamlit as st
 
 from plant_energy_modeler.preprocessing import (
     ExponentialSmooth,
@@ -17,6 +16,7 @@ from plant_energy_modeler.preprocessing import (
     prepare_exploration,
 )
 from plant_energy_modeler.timebase import display_timestamps
+from plantmv_ui import st
 
 _METHODS = {"EWMA": "ewma", "Moyenne mobile": "mean", "Médiane mobile": "median"}
 

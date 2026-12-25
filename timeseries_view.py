@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 import altair as alt
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 from plotly.colors import qualitative
 
 from analysis_display import AnalysisDisplayStore, series_clock_key
@@ -27,6 +26,7 @@ from observation_view import (
 from plant_energy_modeler.distribution import measurement_distribution
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.timeseries import ObservedSeries, prepare_observed_series
+from plantmv_ui import st
 from series_axes import (
     Bounds,
     OverlayAxes,

@@ -1,14 +1,47 @@
 # ruff: noqa: RUF001
 """Show how to evaluate a monitoring rule for one observation outside PlantMV."""
 
+import io
+import tokenize
 from collections.abc import Callable
 from pathlib import Path
-
-import streamlit as st
 
 from plant_energy_modeler.exercise_pca import ExploratoryPCA
 from plant_energy_modeler.monitoring_formula import pca_formula
 from plant_energy_modeler.pca_library import SavedPCA
+from plantmv_ui import language, st
+
+_NAMES = {
+    "mesure": "reading",
+    "valide": "valid",
+    "depassement": "exceeded",
+    "limite_basse": "lower_limit",
+    "limite_haute": "upper_limit",
+    "residu": "residual",
+    "seuil_haut": "upper_threshold",
+    "seuil": "threshold",
+    "valeur": "value",
+    "valeurs_propres": "eigenvalues",
+    "echelle": "scale",
+    "surveiller": "monitor",
+}
+
+
+def _formula_text(source: str) -> str:
+    """Translate identifiers only. Quoted channel names and numerical literals stay verbatim."""
+    if language() == "fr":
+        return source
+    tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+    return tokenize.untokenize(
+        token._replace(string=_NAMES[token.string])
+        if token.type == tokenize.NAME and token.string in _NAMES
+        else token
+        for token in tokens
+    )
+
+
+def _example(source: str, *, language: str) -> None:
+    st.code(_formula_text(source), language=language)
 
 
 def render_monitoring_formulas(
@@ -24,10 +57,15 @@ def render_monitoring_formulas(
         "Indicateur à surveiller",
         ["SPE", "T²", "Mesure individuelle", "Résidu de prédiction"],
         horizontal=True,
+        key="monitor_metric",
     )
     if metric == "Mesure individuelle":
         st.write("Utilisez cette règle pour une mesure dont les limites de procédé sont connues.")
-        variable = st.selectbox("Mesure à surveiller", variables) if variables else None
+        variable = (
+            st.selectbox("Mesure à surveiller", variables, key="monitored_sensor")
+            if variables
+            else None
+        )
         left, right = st.columns(2)
         low = left.number_input(
             "Limite basse (facultative)", value=None, key=f"formula_low_{source_key}_{variable}"
@@ -45,7 +83,7 @@ def render_monitoring_formulas(
             tests.append(f"mesure > {high!r}")
         expression = " or ".join(tests) or "mesure < limite_basse or mesure > limite_haute"
         measure = f"mesure = observation.get({variable!r})\n" if variable else ""
-        st.code(
+        _example(
             "from math import isfinite\n"
             + measure
             + "valide = mesure is not None and isfinite(mesure)\n"
@@ -63,7 +101,7 @@ def render_monitoring_formulas(
         if names:
             from plant_energy_modeler.exercise_predictive import PredictiveArtifact
 
-            name = st.selectbox("Cible du modèle transféré", names)
+            name = st.selectbox("Cible du modèle transféré", names, key="monitor_target")
             artifact = PredictiveArtifact.model_validate_json(
                 st.session_state["monitor_pending_predictions"][name]
             )
@@ -71,7 +109,7 @@ def render_monitoring_formulas(
                 f"Cible · {artifact.target}. Entrées requises · " + ", ".join(artifact.predictors)
             )
             if artifact.kind in {"ols", "pls", "ridge"}:
-                st.code(
+                _example(
                     f"variables = {artifact.predictors!r}\n"
                     f"coefficients = {artifact.coefficients!r}\n"
                     f"prediction = {artifact.intercept!r} + sum(\n"
@@ -85,7 +123,7 @@ def render_monitoring_formulas(
             "Pour suivre un écart d’efficacité, comparez la consommation mesurée à celle "
             "attendue pour la même production et les mêmes conditions de fonctionnement."
         )
-        st.code(
+        _example(
             "from math import isfinite\n"
             "valide = all(v is not None and isfinite(v) for v in (mesure, prediction))\n"
             "residu = mesure - prediction if valide else None\n"
@@ -168,7 +206,10 @@ def render_monitoring_formulas(
     if not options:
         return
     picked = st.selectbox(
-        "Modèle ACP de l’analyse", list(options), format_func=lambda k: options[k][0]
+        "Modèle ACP de l’analyse",
+        list(options),
+        format_func=lambda k: options[k][0],
+        key="monitor_model",
     )
     _, model, protocol, steps = options[picked]
     if steps:
@@ -205,7 +246,7 @@ def render_monitoring_formulas(
         "à l’ajustement. Appelez surveiller(observation) avec un dictionnaire de mesures. "
         "Le résultat contient l’indicateur et l’état du dépassement."
     )
-    code = pca_formula(model, metric, limit)
+    code = _formula_text(pca_formula(model, metric, limit))
     st.code(code, language="python")
     st.download_button(
         "Télécharger la formule Python",

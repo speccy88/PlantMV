@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-import streamlit as st
 from streamlit.components.v2.types import ComponentRenderer
 from streamlit.runtime import Runtime
+
+from plantmv_ui import language, st
 
 TUTORIAL_ROUTE = "tutoriel"
 
@@ -27,11 +28,19 @@ def _launcher(_runtime: Runtime) -> ComponentRenderer:
         a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
         """,
         js="""
-        export default function ({ parentElement }) {
+        export default function ({ parentElement, data }) {
           const link = parentElement.querySelector("a");
           const url = new URL(window.location.href);
           url.search = new URL(link.href).search;
           url.hash = "";
+          if (data.en) {
+            url.searchParams.set("lang", "en");
+            link.firstChild.textContent = "Training exercises ";
+            link.title = "Open the training guide in a separate window";
+          } else {
+            link.firstChild.textContent = "Exercices de formation ";
+            link.title = "Ouvrir le tutoriel dans une fenêtre séparée";
+          }
           link.href = url.href;
           link.target = "plantmv-formation-" + encodeURIComponent(url.pathname);
           function openTutorial(event) {
@@ -44,7 +53,8 @@ def _launcher(_runtime: Runtime) -> ComponentRenderer:
               const current = new URL(popup.location.href);
               const sameTutorial = current.origin === url.origin &&
                 current.pathname === url.pathname &&
-                current.searchParams.get("vue") === url.searchParams.get("vue");
+                current.searchParams.get("vue") === url.searchParams.get("vue") &&
+                current.searchParams.get("lang") === url.searchParams.get("lang");
               if (!sameTutorial) popup.location.replace(url.href);
             } catch {
               popup.location = url.href;
@@ -59,4 +69,4 @@ def _launcher(_runtime: Runtime) -> ComponentRenderer:
 
 
 def render_tutorial_link() -> None:
-    _launcher(Runtime.instance())(key="open_tutorial_window")
+    _launcher(Runtime.instance())(key="open_tutorial_window", data={"en": language() == "en"})

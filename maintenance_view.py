@@ -11,7 +11,6 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 from plotly.subplots import make_subplots
 
 from analysis_display import time_columns
@@ -24,6 +23,7 @@ from plant_energy_modeler.maintenance import (
     evaluate_maintenance,
 )
 from plant_energy_modeler.timebase import display_timestamps
+from plantmv_ui import st
 from plot_view import display_plotly
 
 

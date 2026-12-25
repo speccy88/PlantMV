@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from observation_view import ObservationView
@@ -20,6 +19,7 @@ from plant_energy_modeler.study import (
     load_dictionary,
     source_folder,
 )
+from plantmv_ui import st
 from scatter_view import render_pair_plot
 
 

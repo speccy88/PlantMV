@@ -7,7 +7,9 @@ import html
 import io
 import json
 import math
-from dataclasses import dataclass
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC
 from typing import Any, Literal
 
@@ -566,6 +568,57 @@ def _table_html(frame: pd.DataFrame) -> str:
     )
 
 
+def _export_view(view: ReportTables, translate: Callable[[str], str] | None) -> ReportTables:
+    """Translate only presentation fields. Do not translate identifiers, units or source values."""
+    if translate is None:
+        return view
+
+    def warning_text(item: WorkbenchWarning) -> str:
+        if item.code != "unprotected_exclusion":
+            return translate(item.message_fr)
+        # A historical candidate may have several flags outside training. Translate
+        # each saved sentence separately without recomputing the screening decision.
+        sentences = re.split(r"(?<=l'entraînement\)\.) ", item.message_fr)
+        translated = []
+        for sentence in sentences:
+            # A user-supplied flag name can itself be a label in the dictionary.
+            prefix, separator, condition = sentence.rpartition(" » doit ")
+            if separator and prefix.startswith("« "):
+                template = translate("« {flag} » doit " + condition)
+                translated.append(template.replace("{flag}", prefix[2:], 1))
+            else:
+                translated.append(translate(sentence))
+        return " ".join(translated)
+
+    limits = view.reference_limits.copy()
+    for column, labels in {
+        "Rôle": ["Aperçu", "Exclusion"],
+        "Unité": ["Non précisée"],
+        "Début inclus UTC": ["Sans borne"],
+        "Fin exclue UTC": ["Sans borne"],
+    }.items():
+        if column in limits:
+            limits[column] = limits[column].replace({key: translate(key) for key in labels})
+    return replace(
+        view,
+        reference_limits=limits.rename(columns=translate),
+        ols_status_label=translate(view.ols_status_label),
+        pls_status_label=translate(view.pls_status_label),
+        limitations=tuple(translate(text) for text in view.limitations),
+        correlation_labels={k: translate(v) for k, v in view.correlation_labels.items()},
+        warnings=tuple(
+            item.model_copy(
+                update={
+                    "title_fr": translate(item.title_fr),
+                    "message_fr": warning_text(item),
+                    "provenance": translate(item.provenance),
+                }
+            )
+            for item in view.warnings
+        ),
+    )
+
+
 def _svg_chart(
     frame: pd.DataFrame,
     columns: list[str],
@@ -573,14 +626,20 @@ def _svg_chart(
     title: str,
     width: int = 900,
     height: int = 260,
+    translate: Callable[[str], str] | None = None,
 ) -> str:
     """Render compact dependency-free inline SVG polylines for the HTML handoff."""
 
+    if translate is not None:
+        title = translate(title)
     numeric = frame.loc[:, columns].apply(pd.to_numeric, errors="coerce")
     finite_values = numeric.to_numpy(dtype=float)
     finite = finite_values[np.isfinite(finite_values)]
     if finite.size == 0 or len(frame) < 2:
-        return f"<p>Aucune donnée traçable pour {html.escape(title)}.</p>"
+        message = f"Aucune donnée traçable pour {title}."
+        if translate is not None:
+            message = translate(message)
+        return f"<p>{html.escape(message)}</p>"
     lower = float(np.min(finite))
     upper = float(np.max(finite))
     span = upper - lower if upper > lower else 1.0
@@ -619,10 +678,19 @@ def _svg_chart(
     )
 
 
-def render_html_report(candidate: SavedCandidate, tables: ReportTables | None = None) -> bytes:
+def render_html_report(
+    candidate: SavedCandidate,
+    tables: ReportTables | None = None,
+    *,
+    translate: Callable[[str], str] | None = None,
+) -> bytes:
     """Return one UTF-8 HTML file with inline CSS/SVG and no external dependencies."""
 
-    view = tables or build_report_tables(candidate)
+    view = _export_view(tables or build_report_tables(candidate), translate)
+
+    def label(source: str) -> str:
+        return html.escape(translate(source), quote=False) if translate is not None else source
+
     warnings_html = "".join(
         f'<li class="{item.level}"><strong>{html.escape(item.title_fr)}</strong> — '
         f"{html.escape(item.message_fr)} <small>{html.escape(item.provenance)}</small></li>"
@@ -637,26 +705,29 @@ def render_html_report(candidate: SavedCandidate, tables: ReportTables | None = 
     references_html = ""
     if not view.reference_limits.empty:
         references_html = (
-            "<h3>Références des drapeaux avant filtrage</h3>"
+            f"<h3>{label('Références des drapeaux avant filtrage')}</h3>"
             f'<div class="table-wrap">{_table_html(view.reference_limits)}</div>'
-            "<details><summary>Périodes utilisées pour calculer chaque seuil</summary>"
+            f"<details><summary>{label('Périodes utilisées pour calculer chaque seuil')}</summary>"
             f'<div class="table-wrap">{_table_html(view.reference_membership)}</div></details>'
         )
     prediction_chart = _svg_chart(
         view.predictions,
         ["actual", "ols_predicted", "pls_predicted"],
         title="Réel et prédit — ordre chronologique partagé",
+        translate=translate,
     )
     residual_chart = _svg_chart(
         view.residuals,
         ["ols_residual_actual_minus_predicted", "pls_residual_actual_minus_predicted"],
         title="Résidus (réel − prédit) — ordre chronologique partagé",
+        translate=translate,
     )
     configured_project_name = str(
         candidate.report_inputs.project.get("project_name", candidate.project_root.name)
     )
+    language = "en" if translate is not None else "fr"
     document = f"""<!doctype html>
-<html lang="fr">
+<html lang="{language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -684,40 +755,40 @@ margin-top:36px; }}
 </style>
 </head>
 <body><main>
-<header><h1>PlantMV — rapport de candidat</h1><p>Projet : {html.escape(configured_project_name)} ·
-Dossier : {html.escape(candidate.project_root.name)} · Candidat : {html.escape(candidate.run_name)} ·
-ID : {html.escape(candidate.candidate_id)}</p></header>
+<header><h1>{label("PlantMV — rapport de candidat")}</h1><p>{label("Projet :")} {html.escape(configured_project_name)} ·
+{label("Dossier :")} {html.escape(candidate.project_root.name)} · {label("Candidat :")} {html.escape(candidate.run_name)} ·
+{label("ID :")} {html.escape(candidate.candidate_id)}</p></header>
 <section class="status"><div class="card {view.ols_level}"><strong>OLS</strong><br>{html.escape(view.ols_status_label)}</div>
 <div class="card warning"><strong>PLS</strong><br>{html.escape(view.pls_status_label)}</div></section>
-<h2>Avertissements et limites</h2><ul>{warnings_html}</ul><h3>Limites connues</h3><ul>{limitations_html}</ul>
-<h2>Comparaison partagée OLS / PLS</h2><div class="table-wrap">{_table_html(view.comparison)}</div>
+<h2>{label("Avertissements et limites")}</h2><ul>{warnings_html}</ul><h3>{label("Limites connues")}</h3><ul>{limitations_html}</ul>
+<h2>{label("Comparaison partagée OLS / PLS")}</h2><div class="table-wrap">{_table_html(view.comparison)}</div>
 {prediction_chart}{residual_chart}
-<h2>Configuration effective</h2><div class="table-wrap">{_table_html(view.configuration)}</div>
-<h2>Jeu de données partagé et complexité du candidat</h2>
+<h2>{label("Configuration effective")}</h2><div class="table-wrap">{_table_html(view.configuration)}</div>
+<h2>{label("Jeu de données partagé et complexité du candidat")}</h2>
 <div class="table-wrap">{_table_html(view.dataset_context)}</div>
-<h2>Contexte de validation</h2><div class="table-wrap">{_table_html(view.validation_context)}</div>
-<h2>Qualité des données</h2><div class="table-wrap">{_table_html(view.quality)}</div>
-<h2>Variables structurées</h2><div class="table-wrap">{_table_html(view.features)}</div>
-<h2>Drapeaux et filtres</h2><div class="table-wrap">{_table_html(view.filters)}</div>
+<h2>{label("Contexte de validation")}</h2><div class="table-wrap">{_table_html(view.validation_context)}</div>
+<h2>{label("Qualité des données")}</h2><div class="table-wrap">{_table_html(view.quality)}</div>
+<h2>{label("Variables structurées")}</h2><div class="table-wrap">{_table_html(view.features)}</div>
+<h2>{label("Drapeaux et filtres")}</h2><div class="table-wrap">{_table_html(view.filters)}</div>
 {references_html}
-<h3>Audit des exclusions</h3><div class="table-wrap">{_table_html(view.exclusions)}</div>
-<h2>OLS — inférence conventionnelle Student-t</h2><div class="table-wrap">{_table_html(view.ols_coefficients)}</div>
-<h3>Statistiques OLS</h3><div class="table-wrap">{_table_html(view.ols_statistics)}</div>
+<h3>{label("Audit des exclusions")}</h3><div class="table-wrap">{_table_html(view.exclusions)}</div>
+<h2>{label("OLS — inférence conventionnelle Student-t")}</h2><div class="table-wrap">{_table_html(view.ols_coefficients)}</div>
+<h3>{label("Statistiques OLS")}</h3><div class="table-wrap">{_table_html(view.ols_statistics)}</div>
 <h3>VIF</h3><div class="table-wrap">{_table_html(view.ols_vif)}</div>
-<h3>Vérifications orientées guide</h3><div class="table-wrap">{_table_html(view.ols_checks)}</div>
-<h2>PLS — coefficients et VIP</h2><p>{html.escape(view.pls_status_label)}</p>
+<h3>{label("Vérifications orientées guide")}</h3><div class="table-wrap">{_table_html(view.ols_checks)}</div>
+<h2>{label("PLS — coefficients et VIP")}</h2><p>{html.escape(view.pls_status_label)}</p>
 <div class="table-wrap">{_table_html(view.pls_terms)}</div>
-<h3>Mise à l'échelle, constante et métriques PLS</h3>
+<h3>{label("Mise à l'échelle, constante et métriques PLS")}</h3>
 <div class="table-wrap">{_table_html(view.pls_scaling)}</div>
-<h3>Composantes, poids et chargements</h3><div class="table-wrap">{_table_html(view.pls_components)}</div>
-<h3>Scores PLS</h3><div class="table-wrap">{_table_html(view.pls_scores)}</div>
-<h2>Prédictions — {len(view.predictions)} lignes</h2><div class="table-wrap">{_table_html(view.predictions)}</div>
-<h2>Résidus — {len(view.residuals)} lignes</h2><div class="table-wrap">{_table_html(view.residuals)}</div>
-<h2>Lignes du modèle — {len(view.model_rows)} lignes</h2><div class="table-wrap">{_table_html(view.model_rows)}</div>
-<h2>Corrélations de Pearson par période</h2>
-<p>Une case vide indique une corrélation indéfinie. La matrice d’ensemble peut masquer un changement de régime.</p>
+<h3>{label("Composantes, poids et chargements")}</h3><div class="table-wrap">{_table_html(view.pls_components)}</div>
+<h3>{label("Scores PLS")}</h3><div class="table-wrap">{_table_html(view.pls_scores)}</div>
+<h2>{label(f"Prédictions — {len(view.predictions)} lignes")}</h2><div class="table-wrap">{_table_html(view.predictions)}</div>
+<h2>{label(f"Résidus — {len(view.residuals)} lignes")}</h2><div class="table-wrap">{_table_html(view.residuals)}</div>
+<h2>{label(f"Lignes du modèle — {len(view.model_rows)} lignes")}</h2><div class="table-wrap">{_table_html(view.model_rows)}</div>
+<h2>{label("Corrélations de Pearson par période")}</h2>
+<p>{label("Une case vide indique une corrélation indéfinie. La matrice d’ensemble peut masquer un changement de régime.")}</p>
 {correlation_html}
-<footer>Rapport autonome généré par PlantMV 0.1.0. Ce rapport décrit un candidat de modèle; il ne constitue ni une base officielle ni une déclaration d'économies vérifiées.</footer>
+<footer>{label("Rapport autonome généré par PlantMV 0.1.0. Ce rapport décrit un candidat de modèle; il ne constitue ni une base officielle ni une déclaration d'économies vérifiées.")}</footer>
 </main></body></html>"""
     return document.encode("utf-8")
 
@@ -756,10 +827,15 @@ def _excel_safe_frame(frame: pd.DataFrame) -> pd.DataFrame:
     return safe
 
 
-def render_xlsx_report(candidate: SavedCandidate, tables: ReportTables | None = None) -> bytes:
+def render_xlsx_report(
+    candidate: SavedCandidate,
+    tables: ReportTables | None = None,
+    *,
+    translate: Callable[[str], str] | None = None,
+) -> bytes:
     """Return a discussion-ready workbook without formulas or external links."""
 
-    view = tables or build_report_tables(candidate)
+    view = _export_view(tables or build_report_tables(candidate), translate)
     configured_project_name = str(
         candidate.report_inputs.project.get("project_name", candidate.project_root.name)
     )
@@ -778,6 +854,11 @@ def render_xlsx_report(candidate: SavedCandidate, tables: ReportTables | None = 
         if isinstance(validation_payload, dict)
         else "indisponible"
     )
+    if translate is not None:
+        if isinstance(complexity_label, str):
+            complexity_label = translate(complexity_label)
+        if isinstance(validation_label, str):
+            validation_label = translate(validation_label)
     summary = pd.DataFrame(
         [
             {"field": "project_name", "value": configured_project_name},
@@ -797,6 +878,9 @@ def render_xlsx_report(candidate: SavedCandidate, tables: ReportTables | None = 
     )
     warnings = pd.DataFrame([item.model_dump(mode="json") for item in view.warnings])
     limitations = pd.DataFrame({"known_limitation_fr": list(view.limitations)})
+    if translate is not None:
+        warnings = warnings.rename(columns={"title_fr": "title_en", "message_fr": "message_en"})
+        limitations = limitations.rename(columns={"known_limitation_fr": "known_limitation_en"})
     sheets = {
         "Summary": summary,
         "Configuration": view.configuration,

@@ -8,11 +8,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import streamlit as st
-
 from plant_energy_modeler.dataset_library import import_dataset, library_reference
 from plant_energy_modeler.dataset_validation import require_dataset
 from plant_energy_modeler.errors import PlantEnergyModelerError
+from plantmv_ui import language, st
 
 _DOCS = Path(__file__).resolve().parent / "docs"
 _EXPLORE = "Formation EXPLORE dans PlantMV"
@@ -218,6 +217,34 @@ def render_training(
     track = _choose(
         "Parcours", [_EXPLORE, _FUNCTIONS, _ENERGY], "track", "tutorial_track", horizontal=True
     )
+    if language() == "en":
+        _, sections = _chapters(_DOCS.parent / "README.md")
+        if track == _EXPLORE:
+            exercises = {item.title: item for item in EXERCISES}
+            name = _choose("Exercise or case study", list(exercises), "exercise", "course_case")
+            exercise = exercises[name]
+            st.caption("The training workshop is temporary and separate from your project.")
+            _launch_exercise(exercise, root, data_dir, activate)
+        options = list(sections)
+        if track == _ENERGY:
+            options = [
+                title
+                for title in options
+                if title
+                in (
+                    "Energy analysis",
+                    "Regression diagnostics",
+                    "Frozen energy model",
+                    "Worked plant studies",
+                    "Operations and troubleshooting",
+                )
+            ]
+        topic = _choose("Guide section", options, "english_topic", "english_topic_selector")
+        if topic == "Principal component analysis" and track == _FUNCTIONS:
+            diagnostic = Exercise(topic, "diagnostics_acp.csv", "Diagnostics ACP", topic)
+            _launch_exercise(diagnostic, root, _DOCS.parent / "examples" / "fixtures", activate)
+        _show_training_text(sections[topic].replace("](docs/images/", "](images/"))
+        return
     if track == _FUNCTIONS:
         _, sections = _chapters(_DOCS / "PROTOTYPE_WALKTHROUGH.md", subchapters=True)
         topic = _choose("Fonction à consulter", _FUNCTION_TOPICS, "function", "tutorial_function")

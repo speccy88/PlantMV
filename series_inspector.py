@@ -5,10 +5,9 @@ from __future__ import annotations
 from hashlib import sha256
 from pathlib import Path
 
-import streamlit as st
-
 from observation_view import ObservationView, render_observation_groups
 from plant_energy_modeler.display_filters import update_display_filters
+from plantmv_ui import st
 
 _SYMBOLS = {
     "circle": "●",

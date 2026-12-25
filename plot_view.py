@@ -18,7 +18,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 from pydantic import Field, FiniteFloat
 from streamlit.components.v2.types import ComponentRenderer
 from streamlit.elements.lib.layout_utils import Width
@@ -29,6 +28,7 @@ from plant_energy_modeler.analysis_catalog import analysis_write_lock
 from plant_energy_modeler.config import StrictModel
 from plant_energy_modeler.errors import PersistenceError
 from plant_energy_modeler.workbench import _atomic_write
+from plantmv_ui import st
 
 _AXIS = re.compile(r"[xy]axis(?:[2-9]|[1-9][0-9]+)?")
 _SCOPE = "_plantmv_plot_presentation"

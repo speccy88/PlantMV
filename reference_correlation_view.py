@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import altair as alt
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from plant_energy_modeler.correlations import reference_pearson
+from plantmv_ui import st
 
 
 def render_reference_correlations(

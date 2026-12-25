@@ -7,12 +7,12 @@ import hashlib
 from collections import Counter
 from collections.abc import Callable
 
-import streamlit as st
 from pydantic import ValidationError
 
 from analysis_display import AnalysisDisplayStore
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.series_grid import GridChart, GridCurve
+from plantmv_ui import st
 from series_axes import COMMON, INDEPENDENT, MAX_VISIBLE_AXES
 
 _MODES = ("Automatique", "Personnalisée")

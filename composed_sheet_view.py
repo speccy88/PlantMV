@@ -7,7 +7,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore, panel_display_identity
 from observation_view import ObservationView
@@ -16,6 +15,7 @@ from pca_sheet_panels import PCA_PANELS, prepare_sheet_pca, render_pca_panel
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.preprocessing import PreparedObservations
 from plant_energy_modeler.sheet_layout import SheetLayout
+from plantmv_ui import st
 from plot_view import bind_plot_view
 from series_sheet_panels import SERIES_PANELS, render_series_panel
 from sheet_help_content import PANEL_HELP

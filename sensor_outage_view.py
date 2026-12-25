@@ -7,7 +7,6 @@ import json
 
 import pandas as pd
 import plotly.express as px
-import streamlit as st
 
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.preprocessing import PreprocessingStep
@@ -17,6 +16,7 @@ from plant_energy_modeler.sensor_outages import (
     evaluate_outages,
     unavailable_outage_inputs,
 )
+from plantmv_ui import st
 from plot_view import display_plotly
 
 

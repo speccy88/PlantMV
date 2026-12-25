@@ -3,6 +3,9 @@
 export default function mountSheetHelp({ data, parentElement }) {
   const inline = parentElement.querySelector(".pm-sheet-inline");
   const tip = parentElement.querySelector(".pm-sheet-tooltip");
+  parentElement.querySelectorAll(".pm-sheet-note").forEach(node => {
+    node.textContent = data.en ? "Generated data example" : "Exemple sur données fictives";
+  });
   const form = inline.closest('[data-testid="stForm"]');
   const options = new Map(data.options.map(item => [item.label, item]));
   const selector = ".st-key-" + CSS.escape(data.widget) + ' [role="combobox"]';

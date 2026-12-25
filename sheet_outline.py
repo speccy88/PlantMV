@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from html import escape
 from typing import TYPE_CHECKING
 
-import streamlit as st
+from plantmv_ui import st, translate
 
 if TYPE_CHECKING:
     from plant_energy_modeler.sheet_layout import SheetBlock
@@ -30,8 +30,11 @@ def render_sheet_outline(rows: Sequence[Sequence[SheetBlock]]) -> None:
         occurrences[title] += 1
         suffix = f" ({occurrences[title]}/{totals[title]})" if totals[title] > 1 else ""
         fragment = escape(block_anchor(block.id), quote=True)
-        items.append(f'<li><a href="#{fragment}" target="_self">{escape(title)}{suffix}</a></li>')
+        items.append(
+            f'<li><a href="#{fragment}" target="_self">{escape(translate(title))}{suffix}</a></li>'
+        )
+    label = translate("Dans cette feuille")
     st.sidebar.html(
-        '<nav aria-label="Dans cette feuille"><strong>Dans cette feuille</strong>'
+        f'<nav aria-label="{label}"><strong>{label}</strong>'
         '<ul style="margin:.4rem 0; padding-left:1.35rem">' + "".join(items) + "</ul></nav>"
     )

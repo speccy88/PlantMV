@@ -9,7 +9,6 @@ from html import escape
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from observation_view import ObservationView, add_observation_points, draw_selectable
@@ -26,6 +25,7 @@ from plant_energy_modeler.pca_geometry import (
     spectrum_diagnostics,
     validation_blocks,
 )
+from plantmv_ui import st
 from plot_view import center_loading_axes, diagnostic_table, display_plotly
 
 _MODES = {

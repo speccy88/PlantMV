@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
-import streamlit as st
 
 from forecast_view import _horizons
 from plant_energy_modeler.errors import PlantEnergyModelerError
@@ -27,6 +26,7 @@ from plant_energy_modeler.multichannel_forecast import (
     MultichannelSettings,
     run_multichannel,
 )
+from plantmv_ui import st
 from plot_view import display_plotly
 
 

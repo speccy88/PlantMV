@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
+from plantmv_ui import st
 
 _GROUP = "Par groupe"
 _VALUE = "Par valeur de variable"

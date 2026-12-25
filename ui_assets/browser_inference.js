@@ -1,9 +1,9 @@
 // Each invocation computes one complete observation. The intercept is added in double
 // precision after reading the dot products back from the device.
-async function predictGPU(inputs, weights, rows) {
-  if (!navigator.gpu) throw new Error("WebGPU est indisponible dans ce navigateur.");
+async function predictGPU(inputs, weights, rows, tr) {
+  if (!navigator.gpu) throw new Error(tr("WebGPU est indisponible dans ce navigateur.", "WebGPU is unavailable in this browser."));
   const adapter = await navigator.gpu.requestAdapter();
-  if (!adapter) throw new Error("Aucun adaptateur WebGPU accessible.");
+  if (!adapter) throw new Error(tr("Aucun adaptateur WebGPU accessible.", "No WebGPU adapter is available."));
   const device = await adapter.requestDevice();
   const buffers = [];
   const buffer = (size, usage) => {
@@ -55,7 +55,7 @@ async function predictGPU(inputs, weights, rows) {
     const info = adapter.info;
     const label = info?.description || info?.architecture || info?.vendor;
     const fallback = info?.isFallbackAdapter || /swiftshader|llvmpipe/i.test(label || "");
-    const engine = ["WebGPU", label, fallback ? "adaptateur de repli" : ""].filter(Boolean).join(" · ");
+    const engine = ["WebGPU", label, fallback ? tr("adaptateur de repli", "fallback adapter") : ""].filter(Boolean).join(" · ");
     return {output, engine};
   } finally {
     for (const mem of buffers) mem.destroy();
@@ -63,9 +63,9 @@ async function predictGPU(inputs, weights, rows) {
   }
 }
 
-async function predictWebNN(inputs, weights, rows) {
+async function predictWebNN(inputs, weights, rows, tr) {
   if (!navigator.ml || !globalThis.MLGraphBuilder) {
-    throw new Error("WebNN est indisponible. Vérifiez la prise en charge dans Edge et les pilotes Ryzen AI.");
+    throw new Error(tr("WebNN est indisponible. Vérifiez la prise en charge dans Edge et les pilotes Ryzen AI.", "WebNN is unavailable. Check Edge support and the Ryzen AI drivers."));
   }
   // Current WebNN contexts expose preferences; older Edge versions use deviceType.
   const ctx = await navigator.ml.createContext({
@@ -86,7 +86,7 @@ async function predictWebNN(inputs, weights, rows) {
     const output = new Float32Array(await ctx.readTensor(y));
     const devices = Array.from(graph.devices || []);
     return {output, engine:devices.length ? "WebNN · " + devices.join(", ") :
-      "WebNN · périphérique physique non indiqué par le navigateur"};
+      tr("WebNN · périphérique physique non indiqué par le navigateur", "WebNN · the browser did not report the physical device")};
   } finally {
     y?.destroy();
     x?.destroy();
@@ -100,6 +100,15 @@ export default function renderInference({parentElement, data}) {
   const status = section.querySelector("[role=status]");
   const download = section.querySelector("a");
   const buttons = [...section.querySelectorAll("button")];
+  // The renderer is shared, but each render uses the current session language.
+  const tr = (fr, en) => data.language === "en" ? en : fr;
+  section.setAttribute("aria-label", tr("Calcul local des prédictions", "Local predictions"));
+  for (const button of buttons) {
+    const engine = button.dataset.engine === "gpu" ? "WebGPU" : "WebNN";
+    button.textContent = tr("Calculer avec ", "Calculate with ") + engine;
+  }
+  download.textContent = tr("Télécharger les prédictions (CSV)", "Download predictions (CSV)");
+  download.download = tr("predictions-navigateur.csv", "browser-predictions.csv");
   let active = true;
   let url;
   const clearFile = () => {
@@ -111,29 +120,29 @@ export default function renderInference({parentElement, data}) {
   const run = async (backend) => {
     clearFile();
     buttons.forEach(b => { b.disabled = true; });
-    status.textContent = "Calcul des prédictions en cours…";
+    status.textContent = tr("Calcul des prédictions en cours…", "Calculating predictions…");
     try {
-      if (!window.isSecureContext) throw new Error("Ouvrez PlantMV avec HTTPS ou localhost.");
+      if (!window.isSecureContext) throw new Error(tr("Ouvrez PlantMV avec HTTPS ou localhost.", "Open PlantMV over HTTPS or localhost."));
       const bytes = Uint8Array.from(atob(data.input), c => c.charCodeAt(0));
       const x = new Float32Array(bytes.buffer);
       const w = Float32Array.from(data.weights);
       const begin = performance.now();
-      const {output,engine} = await backend(x, w, data.positions.length);
+      const {output,engine} = await backend(x, w, data.positions.length, tr);
       if (!active) return;
       const predicted = Float64Array.from(output, dot => data.offset + data.scale * dot);
       if (predicted.length !== data.positions.length || !predicted.every(Number.isFinite)) {
-        throw new Error("Résultat numérique invalide pour ce lot.");
+        throw new Error(tr("Résultat numérique invalide pour ce lot.", "Invalid numerical result for this batch."));
       }
       let error = 0;
       data.sample.forEach((position, i) => {
         const difference = Math.abs(predicted[position] - data.reference[i]);
         error = Math.max(error, difference);
         if (difference > 5e-5 * data.scale + 1e-12 * Math.abs(data.reference[i])) {
-          throw new Error("L’écart avec la référence Python dépasse la tolérance du calcul en simple précision.");
+          throw new Error(tr("L’écart avec la référence Python dépasse la tolérance du calcul en simple précision.", "The difference from the Python reference exceeds the single-precision tolerance."));
         }
       });
       const elapsed = performance.now() - begin;
-      const records = ["Ligne source,Prédiction"];
+      const records = [tr("Ligne source,Prédiction", "Source row,Prediction")];
       let j = 0;
       data.ids.forEach((id, i) => {
         // Source indices can be textual. Keep spreadsheet formula prefixes inert.
@@ -144,11 +153,15 @@ export default function renderInference({parentElement, data}) {
       url = URL.createObjectURL(new Blob(["\uFEFF"+records.join("\r\n")],{type:"text/csv;charset=utf-8"}));
       download.href = url;
       download.hidden = false;
-      status.textContent = engine + " · " + predicted.length + " prédictions · " +
-        Math.round(elapsed) + " ms (initialisation et transfert compris). Écart maximal avec Python sur " +
-        data.sample.length + " observations de contrôle · " + error.toPrecision(3) + ".";
+      const count = predicted.length;
+      const duration = Math.round(elapsed);
+      const checks = data.sample.length;
+      status.textContent = engine + " · " + tr(
+        `${count} prédictions · ${duration} ms (initialisation et transfert compris). Écart maximal avec Python sur ${checks} observations de contrôle`,
+        `${count} predictions · ${duration} ms (including setup and transfer). Maximum difference from Python on ${checks} check observations`
+      ) + " · " + error.toPrecision(3) + ".";
     } catch (err) {
-      if (active) status.textContent = "Calcul local indisponible. " + err.message;
+      if (active) status.textContent = tr("Calcul local indisponible. ", "Local calculation unavailable. ") + err.message;
     } finally {
       if (active) buttons.forEach(b => { b.disabled = false; });
     }

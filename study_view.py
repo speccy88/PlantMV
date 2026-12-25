@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import get_args
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from association_view import render_pair_review, snapshot_controls
@@ -25,6 +24,7 @@ from plant_energy_modeler.study import (
     source_folder,
     tag_audit,
 )
+from plantmv_ui import st
 from trial_analysis_view import render_trials
 
 TASKS = ["Guide", "Dictionnaire", "Corrélation", "Essais et événements", "Archives"]

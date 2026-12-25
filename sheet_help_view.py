@@ -5,11 +5,11 @@ from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
 
-import streamlit as st
 from streamlit.components.v2.types import ComponentRenderer
 from streamlit.runtime import Runtime
 
 from plant_energy_modeler.analysis_sheets import SHEET_LABELS, SheetKind
+from plantmv_ui import language, st, translate
 from sheet_help_content import SHEET_HELP
 
 _ASSETS = Path(__file__).with_name("ui_assets")
@@ -51,7 +51,11 @@ def render_sheet_help(key: str, selected: SheetKind | None) -> None:
         key=f"sheet_help_{key}",
         data={
             "widget": f"sheet_kind_{key}",
-            "selected": SHEET_LABELS.get(selected, "") if selected else "",
-            "options": _options(),
+            "selected": translate(SHEET_LABELS.get(selected, "")) if selected else "",
+            "en": language() == "en",
+            "options": [
+                {k: translate(v) if k != "image" else v for k, v in item.items()}
+                for item in _options()
+            ],
         },
     )

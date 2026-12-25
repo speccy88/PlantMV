@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-import streamlit as st
 
 from analysis_display import time_columns
 from observation_view import ObservationView, add_observation_points, draw_selectable
@@ -26,6 +25,7 @@ from plant_energy_modeler.exercise_predictive import (
     save_predictive_model,
 )
 from plant_energy_modeler.preprocessing import PreprocessingStep
+from plantmv_ui import st
 from plot_view import center_loading_axes, display_plotly
 
 

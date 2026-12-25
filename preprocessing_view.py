@@ -8,7 +8,6 @@ from pathlib import Path
 import altair as alt
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from name_suggestions import available_name, refresh_name
 from observation_view import ObservationView
@@ -33,6 +32,7 @@ from plant_energy_modeler.preprocessing import (
     prepare_exploration,
 )
 from plant_energy_modeler.workbench import update_observation_groups
+from plantmv_ui import st
 from smoothing_view import smoothing_controls
 
 
@@ -63,11 +63,18 @@ def _calculation_form(
                 )
         else:
             if choice == custom[0]:
-                reference = st.selectbox("Numérateur", numeric)
-                operands = [st.selectbox("Dénominateur", numeric, index=min(1, len(numeric) - 1))]
+                reference = st.selectbox("Numérateur", numeric, key="ratio_numerator")
+                operands = [
+                    st.selectbox(
+                        "Dénominateur",
+                        numeric,
+                        index=min(1, len(numeric) - 1),
+                        key="ratio_denominator",
+                    )
+                ]
             else:
-                reference = st.selectbox("Terme initial", numeric)
-                operands = st.multiselect("Termes à soustraire", numeric)
+                reference = st.selectbox("Terme initial", numeric, key="difference_base")
+                operands = st.multiselect("Termes à soustraire", numeric, key="difference_terms")
             factor = st.number_input("Facteur multiplicatif appliqué au résultat", value=1.0)
             if st.form_submit_button("Ajouter la variable calculée"):
                 return CalculatedMeasurement(
@@ -307,10 +314,12 @@ def _transform_form(
                 )
     elif operation == "Remplacement de valeurs manquantes":
         with st.form(f"prep_step_{key}_{operation}"):
-            variable = st.selectbox("Variable", numeric)
+            variable = st.selectbox("Variable", numeric, key="replacement_variable")
             clock = _clock_input(frame)
             method = st.selectbox(
-                "Méthode de remplacement", ["Interpolation linéaire", "Dernière valeur observée"]
+                "Méthode de remplacement",
+                ["Interpolation linéaire", "Dernière valeur observée"],
+                key="replacement_rule",
             )
             gap = st.number_input("Écart maximal entre mesures (min)", min_value=0.01, value=60.0)
             st.caption(

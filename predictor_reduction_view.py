@@ -2,7 +2,6 @@
 """Explain the retention criteria shared by tabular sensors and energy candidates."""
 
 import pandas as pd
-import streamlit as st
 
 from plant_energy_modeler.predictor_reduction import (
     COEFFICIENT,
@@ -13,6 +12,7 @@ from plant_energy_modeler.predictor_reduction import (
     review_predictors,
 )
 from plant_energy_modeler.reporting import ReportTables
+from plantmv_ui import st
 
 
 def review_table(evidence: pd.DataFrame, key: str) -> list[str]:

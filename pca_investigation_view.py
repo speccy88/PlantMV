@@ -6,7 +6,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 from plotly.subplots import make_subplots
 
 from observation_view import ObservationView, add_observation_points, draw_selectable
@@ -20,6 +19,7 @@ from plant_energy_modeler.pca_contributions import (
 )
 from plant_energy_modeler.pca_reconstruction import reconstruct_variable, validation_errors
 from plant_energy_modeler.pca_thresholds import percentile_at
+from plantmv_ui import st
 from plot_view import diagnostic_table, display_plotly
 
 

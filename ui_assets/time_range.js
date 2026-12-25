@@ -10,13 +10,14 @@ export default function renderPeriod({data, parentElement, setTriggerValue}) {
 
   // Render all wall-clock labels in UTC. Naive source times are encoded as wall-clock
   // values on this same scale and retain their source clock on every client.
-  const dateFormat = new Intl.DateTimeFormat("fr-CA", {
+  const dateFormat = new Intl.DateTimeFormat(data.en ? "en-CA" : "fr-CA", {
     timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
     ...(data.precise ? { fractionalSecondDigits: 3 } : {})
   });
   const label = value => dateFormat.format(new Date(data.firstMs + value * data.spanMs));
-  const boundaries = ["Début", "Fin"];
+  const boundaries = data.en ? ["Start", "End"] : ["Début", "Fin"];
+  handles.forEach((handle, i) => handle.setAttribute("aria-label", boundaries[i]));
   const values = [data.start, data.end];
   const fixed = data.fixed;
   root.querySelector(".period-variable").textContent = data.name;

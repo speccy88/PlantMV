@@ -13,7 +13,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from name_suggestions import available_name, refresh_name
 from plant_energy_modeler.display_filters import (
@@ -24,6 +23,7 @@ from plant_energy_modeler.display_filters import (
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exploration import ObservationGroup, ObservationGroups
 from plant_energy_modeler.workbench import update_observation_groups
+from plantmv_ui import st
 from plot_view import remember_plot_view, scoped_chart_key
 
 _GROUP_COLORS = ("#c15330", "#27795e", "#7147a8", "#946711", "#3469a8", "#a54972")

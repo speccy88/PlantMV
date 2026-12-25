@@ -1,7 +1,7 @@
 # ruff: noqa: RUF001
 """Route predictive work by the user's measurement and decision objective."""
 
-import streamlit as st
+from plantmv_ui import st
 
 OBJECTIVES = {
     "predictive": "Estimer une mesure actuelle · Capteur logiciel",
@@ -12,7 +12,12 @@ OBJECTIVES = {
 
 
 def choose_prediction_goal() -> str:
-    goal = st.radio("Quel est votre objectif ?", list(OBJECTIVES), format_func=OBJECTIVES.get)
+    goal = st.radio(
+        "Quel est votre objectif ?",
+        list(OBJECTIVES),
+        format_func=OBJECTIVES.get,
+        key="prediction_goal",
+    )
     if goal == "predictive":
         st.write(
             "Un capteur logiciel estime une mesure de laboratoire ou de procédé à partir "

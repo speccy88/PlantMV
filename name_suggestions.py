@@ -4,14 +4,14 @@ from collections.abc import Iterable
 from itertools import count
 from unicodedata import normalize
 
-import streamlit as st
+from plantmv_ui import st, translate
 
 
 def available_name(
     base: str, names: Iterable[str], *, numbered: bool = False, max_chars: int = 150
 ) -> str:
     used = {normalize("NFC", name).casefold() for name in names}
-    base = normalize("NFC", base)[:max_chars].rstrip()
+    base = normalize("NFC", translate(base))[:max_chars].rstrip()
     if not numbered and base.casefold() not in used:
         return base
     for number in count(1 if numbered else 2):

@@ -9,7 +9,6 @@ from collections.abc import Sequence
 import altair as alt
 import numpy as np
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore, time_columns
 from observation_view import ObservationView
@@ -21,6 +20,7 @@ from plant_energy_modeler.correlations import (
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.scatter import visible_pairs
 from plant_energy_modeler.timeseries import prepare_observed_series
+from plantmv_ui import st
 from reference_correlation_view import render_reference_correlations
 from scatter_view import render_pair_plot
 from time_range_view import select_period

@@ -6,12 +6,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from observation_view import ObservationView
 from plant_energy_modeler.preprocessing import PreparedObservations
 from plant_energy_modeler.variable_catalog import variable_catalog
+from plantmv_ui import st
 
 OTHER_PANEL_TYPES = {
     "variables": "Catalogue des variables",

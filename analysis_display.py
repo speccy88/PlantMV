@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import pandas as pd
-import streamlit as st
 from pydantic import Field, field_validator
 
 from plant_energy_modeler.analysis_catalog import analysis_write_lock
@@ -19,6 +18,7 @@ from plant_energy_modeler.preprocessing import PreparedObservations
 from plant_energy_modeler.series_grid import GridChart
 from plant_energy_modeler.timebase import display_timestamps
 from plant_energy_modeler.workbench import _atomic_write
+from plantmv_ui import st
 
 
 def time_columns(frame: pd.DataFrame, preferred: str | None) -> list[str]:

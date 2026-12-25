@@ -7,9 +7,9 @@ from importlib.util import find_spec
 from time import perf_counter
 
 import pandas as pd
-import streamlit as st
 
 from plant_energy_modeler.errors import PlantEnergyModelerError
+from plantmv_ui import st
 
 
 def render_kumo(

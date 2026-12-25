@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from observation_view import ObservationView
 from plant_energy_modeler.distribution import measurement_distribution
+from plantmv_ui import st
 from plot_view import display_plotly
 from timeseries_view import _DETAIL, _GRID, _OVERLAY, _axis_label, render_time_series
 from variable_statistics_view import render_variable_statistics, statistic_rows

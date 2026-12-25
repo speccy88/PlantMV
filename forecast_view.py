@@ -13,7 +13,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from plant_energy_modeler.chronos_forecast import (
     CHRONOS_CONTEXT_LIMIT,
@@ -32,6 +31,7 @@ from plant_energy_modeler.forecasting import (
     forecast_next,
 )
 from plant_energy_modeler.timebase import display_timestamps
+from plantmv_ui import st
 from plot_view import display_plotly
 
 _BASE = "Chronos T5 Tiny"

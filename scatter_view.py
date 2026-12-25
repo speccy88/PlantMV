@@ -8,11 +8,11 @@ from html import escape
 
 import pandas as pd
 import plotly.graph_objects as go  # type: ignore[import-untyped]
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from observation_view import ObservationView, add_observation_points, draw_selectable
 from plant_energy_modeler.scatter import fit_scatter_regression, visible_pairs
+from plantmv_ui import st
 
 
 def render_scatter(

@@ -6,7 +6,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go  # type: ignore[import-untyped]
-import streamlit as st
 
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.features import PERIOD_START_UTC as TIME
@@ -16,6 +15,7 @@ from plant_energy_modeler.regression_review import (
     review_regression,
 )
 from plant_energy_modeler.workbench import SavedCandidate
+from plantmv_ui import st, translate
 
 _ERRORS = (PlantEnergyModelerError, KeyError, ValueError, TypeError, np.linalg.LinAlgError)
 _HEADERS = {
@@ -56,7 +56,10 @@ _HEADERS = {
 
 
 def _table(df: pd.DataFrame) -> None:
-    st.dataframe(df.rename(columns=_HEADERS), width="stretch", hide_index=True)
+    display = df.rename(columns=_HEADERS)
+    if "Étape" in display:
+        display["Étape"] = display["Étape"].map(translate)
+    st.dataframe(display, width="stretch", hide_index=True)
 
 
 def _scatter(frame: pd.DataFrame, row: int, x: str, y: str, label: str, key: str) -> None:

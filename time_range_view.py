@@ -8,13 +8,13 @@ from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 from streamlit.components.v2.types import ComponentRenderer
 from streamlit.runtime import Runtime
 
 from observation_view import ObservationView
 from plant_energy_modeler.time_range import brush_window, overview_bins
 from plant_energy_modeler.timeseries import ObservedSeries
+from plantmv_ui import language, st, translate
 
 _ASSETS = Path(__file__).with_name("ui_assets")
 
@@ -103,7 +103,8 @@ def select_period(
         key=widget,
         data={
             "scope": scope,
-            "name": variable or "Chronologie",
+            "name": variable or translate("Chronologie"),
+            "en": language() == "en",
             "utc": series.utc,
             "firstMs": (first - _EPOCH) / timedelta(milliseconds=1),
             "spanMs": duration / timedelta(milliseconds=1),

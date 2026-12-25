@@ -9,7 +9,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore
 from plant_energy_modeler.exploration_transforms import (
@@ -27,6 +26,7 @@ from plant_energy_modeler.preprocessing import (
     TrimRule,
     prepare_exploration,
 )
+from plantmv_ui import st
 
 RAW = "Brutes"
 PREPARED = "Préparées"

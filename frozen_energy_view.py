@@ -10,7 +10,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go  # type: ignore[import-untyped]
-import streamlit as st
 
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.frozen_energy import FrozenEnergyResult, evaluate_frozen_energy
@@ -19,6 +18,7 @@ from plant_energy_modeler.frozen_energy_archive import (
     save_energy_archive,
     saved_energy_archive,
 )
+from plantmv_ui import st
 
 _FOLLOWUP = "Suivi fourni dans le paquet"
 _REFERENCE = "Référence fournie dans le paquet"
@@ -27,7 +27,7 @@ _STATUSES = {
     2: "Arrêt ou faible charge",
     3: "Production Q incomplète",
     4: "Données du modèle ou mesure électrique incomplètes",
-    5: "Admissibilité MP5 indéterminée",
+    5: "Admissibilité de la ligne indéterminée",
 }
 _LABELS = {
     "date_locale": "Date locale",
@@ -353,11 +353,13 @@ def render_frozen_energy(root: Path) -> None:
         if followup:
             rule = archive.filters["R4"]
             st.caption(
-                f"Le filtre R4 retient une production quotidienne Q d’au moins "
+                f"Le filtre du paquet retient une production quotidienne Q d’au moins "
                 f"{_number(rule['Q_daily_min_t_j_inclusive'], 0)} t/j, ou une pointe horaire "
                 f"d’au moins {_number(rule['Q_hourly_min_t_j_inclusive'], 0)} t/j avec "
-                f"au moins {_number(rule['minimum_qualifying_hours_each'], 0)} h de MP5 alimentée. "
-                "Les heures MP5 alimentées proviennent de la préparation horaire du paquet."
+                f"au moins {_number(rule['minimum_qualifying_hours_each'], 0)} h de "
+                "fonctionnement de la ligne alimentée. "
+                "Les heures de fonctionnement de la ligne alimentée proviennent "
+                "de la préparation horaire du paquet."
             )
             counts = result.daily["statut"].value_counts()
             st.dataframe(

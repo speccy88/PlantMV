@@ -8,7 +8,6 @@ from zipfile import BadZipFile, ZipFile
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
-import streamlit as st
 from plotly.subplots import make_subplots
 
 from observation_view import ObservationView
@@ -17,6 +16,7 @@ from plant_energy_modeler.exercise_pca import DiagnosticProjection, ExploratoryP
 from plant_energy_modeler.investigation import Investigation, save_investigation
 from plant_energy_modeler.pca_library import PcaDataKey
 from plant_energy_modeler.pca_thresholds import PcaProtocol
+from plantmv_ui import st
 from plot_view import DiagnosticReportView
 
 

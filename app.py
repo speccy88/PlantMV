@@ -12,7 +12,6 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from name_suggestions import available_name, refresh_name
 from observation_view import (
@@ -89,6 +88,7 @@ from plant_energy_modeler.workbench import (
     save_candidate,
     source_format_from_path,
 )
+from plantmv_ui import english, language, language_selector, st
 from preprocessing_view import render_preprocessing, render_summary
 from sheet_help_content import PANEL_HELP
 from timeseries_view import render_time_series
@@ -202,7 +202,12 @@ def _activate_pending_project(*, preserve: tuple[str, ...] = ()) -> None:
         return
 
     switching = st.session_state.get("active_project_root") != str(root)
-    keep = {"_project_session_initialized", *preserve}
+    keep = {
+        "_project_session_initialized",
+        "_plantmv_language",
+        "_plantmv_language_selector",
+        *preserve,
+    }
     if not switching:
         keep.update({"workspace_radio", "energy_step"})
         keep.update(key for key in st.session_state if key.startswith(GROUP_NAME_DRAFT_PREFIX))
@@ -2646,8 +2651,9 @@ def _results_workspace() -> None:
         for limitation in KNOWN_LIMITATIONS_FR:
             st.markdown(f"- {limitation}")
     st.markdown("### Exporter ce candidat sauvegardé")
-    html_bytes = render_html_report(candidate, view)
-    xlsx_bytes = render_xlsx_report(candidate, view)
+    translator = english if language() == "en" else None
+    html_bytes = render_html_report(candidate, view, translate=translator)
+    xlsx_bytes = render_xlsx_report(candidate, view, translate=translator)
     downloads = st.columns(2)
     downloads[0].download_button(
         "Télécharger le rapport HTML autonome",
@@ -2751,6 +2757,7 @@ def _tutorial_workspace() -> None:
 
 
 def main() -> None:
+    language_selector()
     if st.query_params.get("vue") == TUTORIAL_ROUTE:
         _tutorial_workspace()
         return

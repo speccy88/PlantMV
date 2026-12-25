@@ -9,7 +9,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import time_columns
 from name_suggestions import available_name
@@ -26,6 +25,7 @@ from plant_energy_modeler.config import SourceFormat
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.ingestion import read_source_frame
 from plant_energy_modeler.variable_catalog import variable_catalog
+from plantmv_ui import st, translate
 from variable_selector import select_from_catalog
 
 _PAGE_SIZE = 6
@@ -94,7 +94,7 @@ def _card_caption(analysis: ProjectAnalysis, measures: list[str], clocks: list[s
     count = sum(name in chosen for name in measures)
     kind = "Basée sur le temps" if clocks else "Basée sur les observations"
     noun = "variable" if count < 2 else "variables"
-    return f"{kind} · {count} {noun}"
+    return f"{translate(kind)} · {count} {noun}"
 
 
 def _choose_variables(
@@ -179,7 +179,7 @@ def _catalog(
                 except _ERRORS:
                     caption = f"Feuille inaccessible · {entry.sheet}"
             summary = caption or _card_caption(entry, entry_measures, entry_clocks)
-            name = re.sub(r"([\\`*_{}\[\]()<>#!|])", r"\\\1", entry.name)
+            name = re.sub(r"([\\`*_{}\[\]()<>#!|])", r"\\\1", translate(entry.name))
             lines = summary.replace(" · ", "  \n", 1)
             label = f"**{name}**" + (" · Active" if is_active else "") + f"  \n{lines}"
             if (
@@ -188,7 +188,7 @@ def _catalog(
                     key=f"{key}_open_{entry.id}",
                     width="stretch",
                     type="primary" if is_active else "secondary",
-                    help=f"{entry.name} · {summary}",
+                    help=f"{translate(entry.name)} · {summary}",
                 )
                 and not is_active
             ):
@@ -227,7 +227,9 @@ def render_analysis_picker(
         _catalog(root, records, active, source, sheet, measures, clocks, key, on_switch_source)
     with st.expander("Nouvelle analyse"):
         st.caption("La nouvelle analyse utilise la source du projet et démarre sans groupe.")
-        suggested = available_name("Analyse", (entry.name for entry in records), numbered=True)
+        suggested = available_name(
+            translate("Analyse"), (entry.name for entry in records), numbered=True
+        )
         name = st.text_input("Nom de l’analyse", value=suggested, max_chars=96, key=f"{key}_name")
         subset = _choose_variables(
             measures,

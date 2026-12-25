@@ -8,7 +8,8 @@ from html import escape
 from typing import Literal
 
 import plotly.graph_objects as go
-import streamlit as st
+
+from plantmv_ui import st
 
 COMMON = "Axe Y commun"
 INDEPENDENT = "Un axe Y par variable"

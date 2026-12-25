@@ -9,7 +9,6 @@ from html import escape
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 from plotly.subplots import make_subplots
 
 from analysis_display import AnalysisDisplayStore
@@ -36,6 +35,7 @@ from plant_energy_modeler.pca_thresholds import (
     percentile_at,
 )
 from plant_energy_modeler.timebase import display_timestamps
+from plantmv_ui import st
 from plot_view import diagnostic_table, display_plotly
 
 TRAINING = "Utiliser l’apprentissage pour la calibration"

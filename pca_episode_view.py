@@ -8,7 +8,6 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from observation_view import ObservationView, set_observation_selection
 from plant_energy_modeler.errors import PlantEnergyModelerError
@@ -22,6 +21,7 @@ from plant_energy_modeler.pca_episodes import (
     observation_segments,
     sampling_minutes,
 )
+from plantmv_ui import st
 from plot_view import diagnostic_table, display_plotly, remember_plot_view, scoped_chart_key
 
 

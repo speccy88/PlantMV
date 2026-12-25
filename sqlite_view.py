@@ -8,8 +8,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import streamlit as st
-
 from plant_energy_modeler.dataset_validation import require_dataset
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.exercise_sqlite import (
@@ -26,6 +24,7 @@ from plant_energy_modeler.exercise_sqlite import (
 from plant_energy_modeler.exercise_sqlite import (
     historian_live_loader as sqlite_live_loader,
 )
+from plantmv_ui import st
 
 __all__ = ["render_sqlite_import", "sqlite_live_loader"]
 

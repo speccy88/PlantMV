@@ -7,12 +7,12 @@ import json
 
 import numpy as np
 import pandas as pd
-import streamlit as st
 from pydantic import ValidationError
 
 from plant_energy_modeler.errors import ConfigurationError
 from plant_energy_modeler.trial_analysis import TrialRecipe, TrialReport, compare_campaigns
 from plant_energy_modeler.trial_events import EventRecipe, forecast_events, validate_alarms
+from plantmv_ui import st, translate
 
 _MODES = [
     "Comparer des campagnes",
@@ -25,6 +25,14 @@ _MODES = [
 def _pick(title: str, columns: list[str], default: str, key: str) -> str:
     if not columns:
         raise ConfigurationError("Sélectionnez davantage de colonnes pour les rôles distincts.")
+    alternatives = {
+        "campagne": "campaign",
+        "charge": "load",
+        "panne": "event_onset",
+        "alarme": "alarm",
+    }
+    if default not in columns:
+        default = alternatives.get(default, default)
     choice = st.selectbox(
         title, columns, index=columns.index(default) if default in columns else 0, key=key
     )
@@ -89,7 +97,7 @@ def _campaigns(
         agg = st.selectbox(
             "Valeur par campagne et condition",
             ["Une ligne", "Moyenne", "Rapport des sommes"],
-            index=1 if outcome == "kwh_t" and "campagne" in cols else 0,
+            index=1 if outcome == "kwh_t" and ("campagne" in cols or "campaign" in cols) else 0,
             key=key + "_agg",
         )
         rest = [c for c in numeric if c not in (group, ident, outcome)]
@@ -113,7 +121,9 @@ def _campaigns(
             grade = _pick("Grade", possible, "grade", key + "_grade")
             load_cols = [c for c in rest if c != grade and c != denominator]
             if load_cols and st.checkbox(
-                "Ajuster sur la charge initiale", value="charge" in load_cols, key=key + "_use_x"
+                "Ajuster sur la charge initiale",
+                value="charge" in load_cols or "load" in load_cols,
+                key=key + "_use_x",
             ):
                 baseline = _pick("Charge avant intervention", load_cols, "charge", key + "_x")
                 slopes = st.checkbox("Pentes distinctes par condition", key=key + "_slopes")
@@ -263,12 +273,27 @@ def _show(report: TrialReport, key: str) -> dict[str, object]:
         grade = report.tables.get("Contrastes par grade")
         if grade is not None:
             st.caption(f"Effet de l’essai par grade ({report.recipe.unit})")
-            st.bar_chart(grade, x="Grade", y="Écart estimé", height=200)
+            metric = translate("Écart estimé")
+            st.bar_chart(
+                grade.rename(columns={"Écart estimé": metric}), x="Grade", y=metric, height=200
+            )
     for title, table in report.tables.items():
         if table.empty:
             continue
         with st.expander(title, expanded=len(table) <= 12):
-            st.dataframe(table, hide_index=True, width="stretch")
+            display = table.copy(deep=False)
+            for column in ("Classe", "Statut", "État", "Test", "Période", "Modèle"):
+                if column in display:
+                    display[column] = display[column].map(
+                        lambda value: (
+                            translate("Fréquence initiale des événements")
+                            if value == "Taux d’apprentissage"
+                            else translate(value)
+                            if isinstance(value, str)
+                            else value
+                        )
+                    )
+            st.dataframe(display, hide_index=True, width="stretch")
     for note in report.notes:
         st.caption(note)
     payload = report.export()

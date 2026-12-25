@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
-import streamlit as st
 
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.forecasting import ForecastSettings, forecast_next
+from plantmv_ui import st
 
 if TYPE_CHECKING:
     from plant_energy_modeler.chronos_tuning import TunedChronosForecaster

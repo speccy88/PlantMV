@@ -6,12 +6,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import pandas as pd
-import streamlit as st
 
 from analysis_display import AnalysisDisplayStore, series_clock_key, time_columns
 from observation_view import ObservationView
 from plant_energy_modeler.timeseries import prepare_observed_series
 from plant_energy_modeler.variable_statistics import STATISTIC_COLUMNS, variable_statistics
+from plantmv_ui import st
 from time_range_view import select_period
 
 _COLUMN_HELP = {

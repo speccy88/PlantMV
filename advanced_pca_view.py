@@ -10,7 +10,6 @@ from typing import get_args
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
 from analysis_display import AnalysisDisplayStore
@@ -43,6 +42,7 @@ from plant_energy_modeler.pca_geometry import ProjectionPlane, projection_plane
 from plant_energy_modeler.pca_library import DiagnosticPage, PcaDataKey, PcaDisplay, SavedPCA
 from plant_energy_modeler.pca_thresholds import PcaProtocol, assessment_protocol
 from plant_energy_modeler.timebase import display_timestamps
+from plantmv_ui import st
 from plot_view import collect_report_view, diagnostic_table, display_plotly
 from sheet_help_content import PANEL_HELP
 

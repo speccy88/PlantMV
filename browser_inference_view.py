@@ -9,11 +9,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import streamlit as st
 from streamlit.components.v2.types import ComponentRenderer
 from streamlit.runtime import Runtime
 
 from plant_energy_modeler.exercise_predictive import PredictiveArtifact
+from plantmv_ui import language, st
 
 
 @lru_cache(maxsize=1)
@@ -106,4 +106,5 @@ def render_browser_inference(
         count = len(batch["positions"])
         st.caption(f"{count} observations avec entrées complètes sur {size}.")
         if count:
+            batch["language"] = language()
             _renderer(Runtime.instance())(key=f"local_predict_{key}_{start}_{size}", data=batch)

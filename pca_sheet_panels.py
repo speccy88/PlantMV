@@ -6,7 +6,6 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pandas as pd
-import streamlit as st
 
 from advanced_pca_view import (
     PCA_TABLE_LABELS,
@@ -32,6 +31,7 @@ from pca_geometry_view import (
 )
 from pca_threshold_view import render_single_indicator
 from plant_energy_modeler.sheet_layout import ScoreStyle
+from plantmv_ui import st
 from plot_view import collect_report_view
 
 __all__ = ["PCA_PANELS", "SheetPCA", "prepare_sheet_pca", "render_pca_panel"]

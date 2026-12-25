@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pandas as pd
-import streamlit as st
 
 from plant_energy_modeler.variable_catalog import matching_variables
+from plantmv_ui import st
 
 
 def select_from_catalog(

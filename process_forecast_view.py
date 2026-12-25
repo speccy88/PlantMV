@@ -8,7 +8,6 @@ from importlib.util import find_spec
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.process_forecast import (
@@ -20,6 +19,7 @@ from plant_energy_modeler.process_forecast import (
     TimestampConvention,
     compare_process_forecasts,
 )
+from plantmv_ui import st
 from plot_view import display_plotly
 
 

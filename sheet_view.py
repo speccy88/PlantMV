@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import streamlit as st
-
 from name_suggestions import available_name, refresh_name
 from plant_energy_modeler.analysis_sheets import (
     SHEET_LABELS,
@@ -17,6 +15,7 @@ from plant_energy_modeler.analysis_sheets import (
 )
 from plant_energy_modeler.errors import PlantEnergyModelerError
 from plant_energy_modeler.sheet_layout import find_panel_sheet, load_layout
+from plantmv_ui import st
 from sheet_help_view import render_sheet_help
 
 

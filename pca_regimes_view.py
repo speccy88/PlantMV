@@ -9,7 +9,6 @@ from hashlib import sha256
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from observation_view import (
     ObservationView,
@@ -27,6 +26,7 @@ from plant_energy_modeler.regime_profiles import (
     historical_neighbors,
 )
 from plant_energy_modeler.regime_validation import compare_supervised, evaluate_pca_variant
+from plantmv_ui import st
 from plot_view import diagnostic_table, display_plotly
 
 
