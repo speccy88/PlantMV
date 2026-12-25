@@ -1,6 +1,6 @@
 # PlantMV browser guide
 
-[Open PlantMV on GitHub Pages](https://speccy88.github.io/PlantMV/)
+[Open PlantMV on GitHub Pages](https://speccy88.github.io/PlantMV/) · [Compare two example grades](https://speccy88.github.io/PlantMV/?groups=grade#compare) · [View their PCA biplot](https://speccy88.github.io/PlantMV/?groups=grade#pca)
 
 The application opens a simulated process trial. It runs in a browser with JavaScript enabled. No Python installation, account or GPU is required. Use **EN** or **FR** in the top bar to switch languages. On a phone, open the menu at the upper left. The disk and upload icons open **Save project** and **Import data**.
 
@@ -45,13 +45,27 @@ Open [Trends & statistics](https://speccy88.github.io/PlantMV/#trends) and enabl
 2. For precise selections, choose **By value**, set the variable to `grade`, select **=**, enter `1`, choose a colour and click **Apply**. With no filters, that group contains 768 rows. You can also select a range of measurements, a UTC interval or missing values. On **Worksheet**, choose a colour, click a row and Shift-click a second row on that page to mark the range.
 3. Choose **Inspect** to return to zoom mode. In stacked plots, zooming one chart updates the others. Review **Highlighted observations** for means in the original units and differences from the unmarked rows.
 4. Click **Open PCA scores**. On the score plot, choose another colour and drag a rectangle around a cluster. The standardized measurements update immediately. Click a single point to inspect its contributions. **Mean measurements by group** compares that colour to the remaining complete PCA observations.
-5. Use **Erase** and drag to remove a group from a region. **Undo** reverses the last edit. **Clear all** clears all group assignments, including hidden rows. The toolbar CSV includes all marked source rows. Save the project to preserve assignments across sessions.
+5. Use **Erase** and drag to remove a group from a region. **Undo** reverses the last edit and **Redo** reapplies it. Making a new edit removes the redo history. **Clear all** clears all group assignments, including hidden rows. The toolbar CSV includes all marked source rows. Save the project to preserve assignments across sessions.
 
 Highlights follow the original input row, including when two readings have identical timestamps. Filtering hides out-of-scope rows while retaining their colours. PCA and predictive models display only the observations eligible for those calculations. Selections do not exclude data or refit models. A point in an averaged overview trend represents a block of rows. Use **Trends & statistics** for individual readings.
 
 ![Stacked time series with two highlighted sets of observations](docs/web/marked.png)
 
 ![PCA score plot with the corresponding observations marked on three signals](docs/web/selection.png)
+
+## Compare two groups of observations
+
+[Open the grouped example](https://speccy88.github.io/PlantMV/?groups=grade#compare) to start with the two simulated grades highlighted. Use the following steps for another worksheet.
+
+1. Choose **By category**. Select a column with two to five distinct nonmissing values. Check the counts and click **Assign colours**. This replaces the previous groups and names across the whole worksheet, including rows hidden by filters. Missing categories remain unmarked. Use **Undo** to restore the previous assignments.
+2. Select **Groups** to give the colours names such as “Reference run” and “Trial run”. Use **Focus on** to inspect a single group. The worksheet displays that subset and its CSV export follows the displayed selection. Linked scatter plots isolate its points while time plots retain the other observations for context. **Show all** restores the full display. Focus leaves model fits, descriptive statistics and the comparison population unchanged.
+3. Open **Compare groups**. Choose a comparison group and a reference group. Unmarked rows can serve as either group. **Swap** reverses the direction of the differences.
+4. Select a bar in **Ranked differences**. Each bar shows the comparison mean minus the reference mean, divided by the sample standard deviation of that variable across all filtered worksheet rows. This places variables measured in different units on one scale. A dash indicates an unavailable estimate. Review the counts and missing values for each variable.
+5. Interpret the two box plots on their shared scale. The boxes span the middle half of each group. Whiskers extend to the minimum and maximum. Select **Open in Trends** to check when a difference occurred or download **Comparison** as CSV for the complete table.
+
+![Grade comparison with ranked differences and specific energy distributions](docs/web/grade-comparison.png)
+
+The two example grades have 768 observations each. For `kwh_t`, grade 1 averages 1,571.77 and grade 0 averages 1,530.30, a difference of 41.47 kWh/t. The grouping column itself separates the groups by definition. These descriptive differences can also reflect load, time or campaign composition. For an analysis with campaigns as independent units, see [Compare operating trials](#compare-operating-trials).
 
 ## Compare signals and delays
 
@@ -84,6 +98,19 @@ Highlights follow the original input row, including when two readings have ident
 3. Check variance coverage for each sensor. Masked validation hides a measurement before reconstructing it. Choose a sensor under **Reconstruction** to see where errors occur. Export the scores and review the time sequence.
 
 ![PCA reference settings and validation](docs/web/pca.png)
+
+## Read a linked PCA biplot
+
+[Open the example biplot](https://speccy88.github.io/PlantMV/?groups=grade#pca) to see the two grades in the same coordinate system. The example links configure the bundled demonstration on initial load. For your own file, fit at least two components in **PCA monitoring**.
+
+1. Under **Observation scores**, change **View** to **Biplot**. Choose two distinct components. A point represents one complete observation and an arrow represents a measured variable.
+2. **Scores and weights** pairs the score coordinates with eigenvector weights. **Standardized scores and correlations** divides each score by its reference standard deviation and rescales each arrow to the corresponding correlations. Equal plot scales keep the angles interpretable.
+3. Select the **Variable vector** or its label. Change **Arrow scale** to enlarge short arrows. The two-axis estimate accounts for that display multiplier. Select an observation to review each measurement, its two-component estimate and the difference in reference standard deviation units. The remaining components can explain part of that difference.
+4. Enable **95% reference contour** to show the empirical 95th percentile of the reference distances in the displayed standardized plane. Use the separate T² and SPE charts to review monitoring limits.
+5. Select a highlight colour and activate **Lasso**. Trace a loop around the points of interest using a mouse or touch. The linked signal trends update immediately. Switch off **Lasso** for a rectangle, select **Erase** to remove marks or return to **Inspect** to examine individual readings. Changing the selected arrow leaves group membership unchanged.
+6. Use the download icon to save the rendered plot as PNG, or **Vectors** for the numerical coordinates in CSV.
+
+![PCA biplot showing variable vectors, two grade groups and an empirical reference contour](docs/web/biplot.png)
 
 ## View loading charts
 

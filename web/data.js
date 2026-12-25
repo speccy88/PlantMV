@@ -163,7 +163,7 @@ export function apply(data) {
       return { '=': a === b, '≠': a !== b, '>': a > b, '<': a < b, '≥': a >= b, '≤': a <= b }[op] === true
     }),
   )
-  return { columns, numeric, rows, time }
+  return { columns, numeric, rows, time, all }
 }
 export function stats(arr) {
   const a = arr.filter(Number.isFinite).sort((x, y) => x - y),

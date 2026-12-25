@@ -39,6 +39,8 @@ export function validateProject(p) {
   requireValid(Array.isArray(steps) && Array.isArray(filters) && plain(settings) && plain(meta))
   for (const part of [steps, filters, settings, meta]) checkTree(part)
   requireValid(Object.values(settings).every(plain))
+  for (const [g, label] of Object.entries(settings.groupNames || {}))
+    requireValid(groups.includes(g) && typeof label === 'string' && label.length <= 60)
   for (const [i, g] of Object.entries(settings.highlights || {})) {
     requireValid(
       String(Number(i)) === i && Number.isInteger(+i) && +i >= 0 && +i < rows.length && groups.includes(g),

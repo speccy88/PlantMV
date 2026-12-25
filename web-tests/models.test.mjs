@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   applySensor,
+  biplotPlane,
   exportSensor,
   exportPCA,
   loadingRows,
@@ -206,4 +207,47 @@ test('Sorted loading coordinates reproduce sensor-score correlations and normali
       close(correlation, cross / Math.sqrt(xx * tt))
     }
   }
+})
+
+test('Biplot geometry reconstructs the same standardized measurement for both coordinate systems and every magnification', () => {
+  const fit = fitPCA(sensors, n, 2)
+  for (const correlation of [true, false]) {
+    for (const factor of [1, 2, 3]) {
+      const { xs, ys, vectors, bounds } = biplotPlane(fit, 1, 0, n, { correlation, factor })
+      assert.equal(xs.length, sensors.length)
+      if (correlation) {
+        close(xs.slice(0, n).reduce((sum, v) => sum + v * v, 0) / (n - 1), 1)
+        close(ys.slice(0, n).reduce((sum, v) => sum + v * v, 0) / (n - 1), 1)
+      }
+      for (const { x, y, j } of vectors) {
+        assert.ok(x <= bounds.xmax && x >= bounds.xmin && y <= bounds.ymax && y >= bounds.ymin)
+        for (const i of [0, 222, n - 1, n, sensors.length - 1]) {
+          const predicted = fit.inspect(sensors[i]).detail[j].estimate
+          close((xs[i] * x + ys[i] * y) / factor, (predicted - fit.center[j]) / fit.scale[j])
+        }
+      }
+    }
+  }
+})
+
+test('Biplot contour uses the empirical 95th percentile on selected reference axes only', () => {
+  const fit = fitPCA(sensors, n, 3)
+  const p = biplotPlane(fit, 2, 0, n, { contour: true })
+  const q = biplotPlane(fit, 2, 0, n, { contour: true, correlation: true, factor: 3 })
+  const distances = fit.scores
+    .slice(0, n)
+    .map((row) => Math.hypot(row[2] / Math.sqrt(fit.eigen[2].value), row[0] / Math.sqrt(fit.eigen[0].value)))
+    .sort((a, b) => a - b)
+  const pos = (n - 1) * 0.95
+  const r = (1 - (pos % 1)) * distances[Math.floor(pos)] + (pos % 1) * distances[Math.ceil(pos)]
+  close(q.ellipse.rx, r)
+  close(q.ellipse.ry, r)
+  close(p.ellipse.rx, r * Math.sqrt(fit.eigen[2].value))
+  close(p.ellipse.ry, r * Math.sqrt(fit.eigen[0].value))
+  const altered = { ...fit, scores: fit.scores.map((row, i) => (i < n ? row : [99999, 99999, 99999])) }
+  assert.deepEqual(biplotPlane(altered, 2, 0, n, { contour: true }).ellipse, p.ellipse)
+  assert.equal(biplotPlane(fit, 2, 0, n).ellipse, null)
+  assert.throws(() => biplotPlane(fit, 2, 2, n), /plane/)
+  assert.throws(() => biplotPlane(fit, 2, 0, n, { factor: 0 }), /plane/)
+  assert.throws(() => biplotPlane(fit, 0, 3, n), /plane/)
 })

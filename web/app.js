@@ -1,3 +1,5 @@
+import { selection } from './groups.js'
+import { renderComparison } from './comparison.js'
 import { createHighlights } from './highlights.js'
 import { renderMonitor } from './monitor.js'
 import { renderTrends } from './trends.js'
@@ -83,6 +85,7 @@ const pages = {
   data: ['Worksheet', 'Feuille de données', renderData],
   prepare: ['Prepare data', 'Préparation', renderPrepare],
   trends: ['Trends & statistics', 'Tendances et statistiques', renderTrends],
+  compare: ['Compare groups', 'Comparer les groupes', renderComparison],
   corr: ['Correlations', 'Corrélations', renderCorr],
   trials: ['Operating trials', 'Essais de procédé', renderTrials],
   events: ['Events & alarms', 'Événements et alarmes', renderEvents],
@@ -292,6 +295,7 @@ function render() {
   const state = (data.settings[route] ??= {})
   const ctx = {
     root,
+    allRows: view.all,
     rows,
     columns,
     numeric,
@@ -345,6 +349,13 @@ function start(raw, name, example = false, initial = false) {
     ...raw,
   }
   const applied = apply(next)
+  // The link only configures the bundled example on first navigation.
+  if (initial && example && new URLSearchParams(location.search).get('groups') === 'grade') {
+    selection(next).assign(applied.all, 'grade')
+    next.settings.pca = { scoreView: 'biplot', showContour: true, coordinates: 'correlation' }
+    next.settings.trends = { stacked: true }
+    next.settings.compare = { variable: 'kwh_t' }
+  }
   data = next
   view = applied
   modal.close()
@@ -379,6 +390,11 @@ function help() {
       'Choisissez une couleur et glissez sur une courbe ou utilisez Par valeur. Les graphiques en colonne partagent la sélection et le zoom. Choisissez Explorer pour agrandir.',
     ],
     [
+      'compare',
+      'Choose By category to colour each grade or configuration. Compare two groups and inspect their measurement distributions. Groups lets you rename or isolate a selection.',
+      'Utilisez Par catégorie pour attribuer une couleur à chaque qualité ou configuration. Comparez deux groupes et leurs distributions. Groupes permet de renommer ou d’isoler une sélection.',
+    ],
+    [
       'corr',
       'Select a cell and adjust for a third variable. Check how many complete rows remain.',
       'Choisissez une cellule et contrôlez une troisième variable. Vérifiez le nombre de lignes complètes.',
@@ -395,8 +411,8 @@ function help() {
     ],
     [
       'pca',
-      'Choose a colour and draw a box around scores to mark the same rows on all linked trends. Under Variable loadings, select an arrow or signed bar to inspect a variable, then Open in Trends.',
-      'Choisissez une couleur et encadrez des scores pour marquer les mêmes lignes sur les courbes. Sous Saturations des variables, sélectionnez une flèche ou une barre, puis Voir les tendances.',
+      'Choose a colour and draw a box or lasso around scores. Select Biplot to see the variable directions. Under Variable loadings, select an arrow or signed bar to inspect a variable, then Open in Trends.',
+      'Choisissez une couleur et entourez des scores avec un rectangle ou le lasso. Affichez les flèches des variables dans le graphique conjoint. Sous Saturations des variables, sélectionnez une flèche ou une barre, puis Voir les tendances.',
     ],
     [
       'models',

@@ -54,3 +54,40 @@ test('Overlapping groups replace only affected rows. Erase, clear and undo never
   assert.deepEqual(rows.map(s.group), ['red', 'red', 'red', 'red'])
   assert.equal(JSON.stringify(data.rows), original)
 })
+
+test('Category groups cover the whole worksheet and a single undo restores the old names and assignments', () => {
+  const p = fixture()
+  const linked = selection(p)
+  p.filters = [{ source: 'x', op: 'present', reason: 'Review numeric measurements' }]
+  const { all, rows } = apply(p)
+  linked.paint(rows, 'green')
+  linked.rename({ green: 'Original' })
+  assert.throws(() => linked.assign(rows, 'x'), /Invalid categories/)
+  linked.assign(all, 'x')
+  assert.deepEqual(all.map(linked.group), ['red', 'blue', null, 'red'])
+  assert.deepEqual(linked.labels, { red: 'x = 2', blue: 'x = 3' })
+  linked.undo()
+  assert.deepEqual(all.map(linked.group), ['green', 'green', null, 'green'])
+  assert.deepEqual(linked.labels, { green: 'Original' })
+  linked.redo()
+  const parsed = validateProject(JSON.parse(JSON.stringify(p)))
+  assert.deepEqual(selection(parsed).labels, linked.labels)
+  const replay = apply(parsed)
+  assert.deepEqual(replay.all.map(selection(parsed).group), ['red', 'blue', null, 'red'])
+})
+
+test('Undo followed by another edit cancels redo. Reject invalid saved names.', () => {
+  const p = fixture()
+  const { rows } = apply(p)
+  const s = selection(p)
+  s.paint(rows, 'red')
+  s.clear()
+  s.undo()
+  s.rename({ red: 'Reference' })
+  assert.equal(s.redo(), false)
+  assert.ok(rows.every((r) => s.group(r) === 'red'))
+  p.settings.groupNames = { red: 2 }
+  assert.throws(() => validateProject(p))
+  p.settings.groupNames = { unknown: 'Test' }
+  assert.throws(() => validateProject(p))
+})

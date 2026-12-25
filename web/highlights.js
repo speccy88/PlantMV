@@ -1,65 +1,20 @@
 import { sourceIndex, instant } from './data.js'
-
-// The identity is the input row position, independent of sorting and complete-case subsets.
-const sessions = new WeakMap()
-const styles = {
-  red: ['#de394c', 'Red', 'Rouge'],
-  blue: ['#2256e0', 'Blue', 'Bleu'],
-  gold: ['#cb7900', 'Amber', 'Ambre'],
-  purple: ['#8b35ce', 'Purple', 'Violet'],
-  green: ['#078245', 'Green', 'Vert'],
-}
-export const groups = Object.keys(styles)
-export function selection(data) {
-  const marks = (data.settings.highlights ??= {})
-  const session = sessions.get(data) || { mode: null, past: [] }
-  sessions.set(data, session)
-  const group = (r) => {
-    const id = sourceIndex(r)
-    return id != null && groups.includes(marks[id]) ? marks[id] : null
-  }
-  function edit(ids, target) {
-    const delta = []
-    for (const i of ids) {
-      if (i == null || i < 0 || i >= data.rows.length || (marks[i] || null) === target) continue
-      delta.push([i, marks[i] || null])
-      if (target) marks[i] = target
-      else delete marks[i]
-    }
-    if (delta.length) {
-      session.past.push(delta)
-      while (
-        session.past.length > 1 &&
-        (session.past.length > 30 || session.past.reduce((n, d) => n + d.length, 0) > 250000)
-      )
-        session.past.shift()
-    }
-    return delta.length
-  }
-  function paint(rows, target = session.mode) {
-    if (!target) return 0
-    if (target !== 'erase' && !groups.includes(target)) throw Error('Unknown group')
-    return edit(rows.map(sourceIndex), target === 'erase' ? null : target)
-  }
-  function undo() {
-    const delta = session.past.pop()
-    if (delta)
-      for (const [i, v] of delta) {
-        if (v) marks[i] = v
-        else delete marks[i]
-      }
-  }
-  function clear() {
-    edit(Object.keys(marks).map(Number), null)
-  }
-  return { session, marks, group, paint, undo, clear }
-}
+import { groups, styles, selection, letter, color } from './groups.js'
+import { groupDialogs } from './group-dialogs.js'
+export { groups, selection } from './groups.js'
 
 export function createHighlights(ctx, dialog, modal, route) {
   const { data, rows, t, fmt, csv, esc, root, columns, numeric, time } = ctx
-  const { session, marks, group, paint, undo, clear } = selection(data)
-  const color = (id) => styles[id]?.[0] || '#415a6b'
-  const name = (id) => (groups.includes(id) ? t(styles[id][1], styles[id][2]) : t('Unmarked', 'Sans couleur'))
+  const manager = selection(data)
+  const { session, marks, labels, group, paint, undo, redo, clear } = manager
+  const name = (id) =>
+    groups.includes(id)
+      ? labels[id]
+        ? letter(id) + ' · ' + labels[id]
+        : t(styles[id][1], styles[id][2])
+      : t('Unmarked', 'Sans couleur')
+  const shape = () => session.shape
+  const focus = () => session.focus
   const mode = () => session.mode
   const active = () => (groups.includes(session.mode) ? session.mode : null)
   const subscribers = new Map()
@@ -78,8 +33,9 @@ export function createHighlights(ctx, dialog, modal, route) {
     if (n) refresh()
     return n
   }
-  const api = { time, groups, name, color, group, track, active, mode, apply, sourceIndex }
-  if (!['overview', 'data', 'trends', 'corr', 'pca', 'models', 'monitor'].includes(route)) return api
+  const api = { time, groups, name, color, group, track, active, mode, apply, sourceIndex, shape, focus }
+  if (!['overview', 'data', 'trends', 'corr', 'compare', 'pca', 'models', 'monitor'].includes(route))
+    return api
   const panel = document.createElement('section')
   panel.className = 'brush-panel'
   panel.setAttribute('aria-label', t('Linked highlights', 'Sélections liées'))
@@ -87,14 +43,23 @@ export function createHighlights(ctx, dialog, modal, route) {
   panel.innerHTML = `<div class="brush-tools">
     <strong>${t('Highlight', 'Surligner')}</strong>
     <button type="button" data-mode="">${t('Inspect', 'Explorer')}</button>
-    ${groups.map((g, i) => `<button type="button" class="swatch" data-mode="${g}" aria-label="${name(g)}" title="${name(g)}" style="--swatch:${color(g)}"><i>${String.fromCharCode(i + 65)}</i><span></span></button>`).join('')}
+    ${groups.map((g, i) => `<button type="button" class="swatch" data-mode="${g}" aria-label="${esc(name(g))}" title="${esc(name(g))}" style="--swatch:${color(g)}"><i>${String.fromCharCode(i + 65)}</i><span></span></button>`).join('')}
     <button type="button" data-mode="erase">${t('Erase', 'Effacer')}</button>
     <button type="button" data-match>${t('By value', 'Par valeur')}</button>
+    <button type="button" data-category>${t('By category', 'Par catégorie')}</button>
+    <button type="button" data-manage>${t('Groups', 'Groupes')}</button>
     <span class="spacer"></span><span class="hint" role="status" data-count></span>
     <button type="button" data-undo>${t('Undo', 'Annuler')}</button>
+    <button type="button" data-redo>${t('Redo', 'Rétablir')}</button>
     <button type="button" data-clear>${t('Clear all', 'Tout effacer')}</button>
     <button type="button" data-download title="${t('Export highlighted rows', 'Exporter la sélection')}">CSV</button>
-    </div><div class="brush-tip" hidden></div>`
+    </div>
+    <div class="linked-legend" hidden></div>
+    <div class="brush-tools brush-detail">
+      <button type="button" data-unfocus hidden></button>
+      ${['pca', 'corr', 'models'].includes(route) ? '<button type="button" data-shape aria-pressed="false" hidden>Lasso</button>' : ''}
+      <span class="brush-tip" hidden></span>
+    </div>`
   const find = (s) => panel.querySelector(s)
   panel.querySelectorAll('[data-mode]').forEach(
     (b) =>
@@ -103,6 +68,23 @@ export function createHighlights(ctx, dialog, modal, route) {
         refresh()
       }),
   )
+  const { byCategory, manage } = groupDialogs(ctx, dialog, modal, manager, refresh)
+  find('[data-category]').onclick = byCategory
+  find('[data-manage]').onclick = manage
+  find('[data-redo]').onclick = () => {
+    redo()
+    refresh()
+  }
+  find('[data-unfocus]').onclick = () => {
+    session.focus = null
+    refresh()
+  }
+  const shapeButton = find('[data-shape]')
+  if (shapeButton)
+    shapeButton.onclick = () => {
+      session.shape = shape() === 'lasso' ? 'box' : 'lasso'
+      refresh()
+    }
   find('[data-undo]').onclick = () => {
     undo()
     refresh()
@@ -135,22 +117,44 @@ export function createHighlights(ctx, dialog, modal, route) {
     })
     find('[data-count]').textContent =
       (visible !== total ? fmt(visible) + ' / ' : '') + fmt(total) + ' ' + t('marked', 'marquées')
+    if (focus() && !counts.get(focus())) session.focus = null
+    const unfocus = find('[data-unfocus]')
+    unfocus.hidden = !focus()
+    unfocus.textContent = name(focus()) + ' · ' + t('Show all', 'Tout afficher') + ' ×'
+    const legend = find('.linked-legend')
+    const named = groups.filter((g) => labels[g] && counts.get(g))
+    legend.hidden = named.length === 0
+    legend.innerHTML = named
+      .map((g) => `<span><i class="dot" style="background:${color(g)}"></i>${esc(name(g))}</span>`)
+      .join('')
+    if (shapeButton) {
+      shapeButton.hidden = !mode()
+      shapeButton.setAttribute('aria-pressed', String(shape() === 'lasso'))
+    }
+    for (const g of groups) {
+      const swatch = find('[data-mode="' + g + '"]')
+      swatch.title = name(g)
+      swatch.setAttribute('aria-label', name(g))
+    }
+    find('[data-redo]').disabled = !session.future.length
     find('[data-undo]').disabled = !session.past.length
     find('[data-clear]').disabled = find('[data-download]').disabled = !total
     const tip = find('.brush-tip')
-    tip.hidden = !mode()
+    tip.hidden = !mode() || route === 'compare'
     tip.textContent =
       (active() ? name(active()) : t('Erase', 'Effacer')) +
       ' · ' +
-      (route === 'data'
-        ? t(
-            'Select a row. Shift-click a second row to mark a range.',
-            'Sélectionnez une ligne. Maj-clic sur la seconde pour marquer une plage.',
-          )
-        : t(
-            'Tap a point or drag across a trend or scatter plot. Choose Inspect to zoom a trend.',
-            'Touchez un point ou glissez sur une courbe ou un nuage. Choisissez Explorer pour agrandir une courbe.',
-          ))
+      (shapeButton && shape() === 'lasso'
+        ? t('Trace around the points to select them.', 'Entourez les points à sélectionner.')
+        : route === 'data'
+          ? t(
+              'Select a row. Shift-click a second row to mark a range.',
+              'Sélectionnez une ligne. Maj-clic sur la seconde pour marquer une plage.',
+            )
+          : t(
+              'Tap a point or drag across a trend or scatter plot. Choose Inspect to zoom a trend.',
+              'Touchez un point ou glissez sur une courbe ou un nuage. Choisissez Explorer pour agrandir une courbe.',
+            ))
   })
   find('[data-match]').onclick = () => {
     const ops = [
@@ -166,7 +170,7 @@ export function createHighlights(ctx, dialog, modal, route) {
       <label>${t('Variable', 'Variable')}<select name="variable">${columns.map((k, i) => `<option value="${i}" ${k === (numeric.includes('grade') ? 'grade' : numeric[0]) ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
       <label>${t('Condition', 'Condition')}<select name="comparison">${ops.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <div class="controls"><label><span></span><input name="a" required step="any"></label><label>${t('Through', 'Jusqu’à')}<input name="b" required step="any"></label></div>
-      <label>${t('Colour', 'Couleur')}<select name="brush">${groups.map((g) => `<option value="${g}" ${active() === g ? 'selected' : ''}>${name(g)}</option>`).join('')}<option value="erase">${t('Erase', 'Effacer')}</option></select></label>
+      <label>${t('Colour', 'Couleur')}<select name="brush">${groups.map((g) => `<option value="${g}" ${active() === g ? 'selected' : ''}>${esc(name(g))}</option>`).join('')}<option value="erase">${t('Erase', 'Effacer')}</option></select></label>
       <p class="hint">${t('Only rows in the filtered worksheet will change. A new colour replaces the previous one.', 'Seules les lignes de la feuille filtrée changent. La nouvelle couleur remplace la précédente.')}</p>
       <div class="row"><b role="status"></b><span class="spacer"></span><button class="primary">${t('Apply', 'Appliquer')}</button></div></form>`,
     )
